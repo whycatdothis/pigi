@@ -6,6 +6,11 @@ import { useAppStore, type SessionEntry } from '../../state/appStore';
 import {
   buildLineage,
   flattenLineage,
+  LINEAGE_COLUMN_UNITS,
+  LINEAGE_TICK_UNITS,
+  lineageColumnCount,
+  lineagePrefixUnits,
+  lineageToggleLeftUnits,
   revealPath,
   rowsOfFirstRoots,
   type LineageRow,
@@ -26,8 +31,7 @@ import { formatRelativeTime } from '../../lib/utils';
 import { formatDateTime, getSessionTitle, isSessionRunning } from './utils';
 
 // pl-7.5 (30px) puts the session title under the parent row's name text:
-// button px-2 (8) + icon (16) + gap-1.5 (6). The CollapseToggle gutter keeps
-// working: it is absolutely positioned, not in this padding.
+// button px-2 (8) + icon (16) + gap-1.5 (6).
 const SESSION_ROW_CLASS_NAME = 'w-full justify-start pl-7.5 text-left text-sidebar-foreground/85';
 
 interface SessionItemProps {
@@ -40,18 +44,11 @@ interface SessionItemProps {
 }
 
 /**
- * Fork connector: one 12px column (at the default text size) per ancestor
- * level, so a row's line runs
- * under its parent's title, plus a short tick into this row. The row's own
- * column is only as wide as the tick, and the title follows it closely: the
- * sidebar has little room. Lines stop at the row's edge, leaving a break
- * between rows.
+ * Fork connector: one column per ancestor level, so a row's line runs under
+ * its parent's title, plus a short tick into this row. Lines stop at the row's
+ * edge, leaving a break between rows.
  */
-// In --spacing units, so the columns scale with the row's padding.
-const LINEAGE_INDENT_UNITS = 3;
-const LINEAGE_TICK_UNITS = 2;
 const spacingUnits = (units: number): string => `calc(var(--spacing) * ${units})`;
-const LINEAGE_MAX_DEPTH = 3;
 
 function LineagePrefix({
   row,
@@ -61,15 +58,15 @@ function LineagePrefix({
   if (row.depth === 0) return null;
   // Deeper forks than the indent step allows keep the innermost columns:
   // a staircase off the sidebar's edge says less than the last few levels do.
-  const columnCount = Math.min(row.depth, LINEAGE_MAX_DEPTH);
+  const columnCount = lineageColumnCount(row.depth);
   const firstColumn = row.depth - columnCount;
 
   return (
     <span
       aria-hidden="true"
       data-lineage-depth={row.depth}
-      className="-mr-0.5 flex shrink-0 self-stretch"
-      style={{ width: spacingUnits((columnCount - 1) * LINEAGE_INDENT_UNITS + LINEAGE_TICK_UNITS) }}
+      className="-mr-1.5 flex shrink-0 self-stretch"
+      style={{ width: spacingUnits(lineagePrefixUnits(row.depth)) }}
     >
       {Array.from({ length: columnCount }, (_, offset) => {
         const column = firstColumn + offset;
@@ -79,7 +76,7 @@ function LineagePrefix({
           <span
             key={column}
             className="relative shrink-0"
-            style={{ width: spacingUnits(isOwnColumn ? LINEAGE_TICK_UNITS : LINEAGE_INDENT_UNITS) }}
+            style={{ width: spacingUnits(LINEAGE_COLUMN_UNITS) }}
           >
             {continues ? (
               <span className="absolute inset-y-0 left-0 w-px bg-foreground/15" />
@@ -87,7 +84,10 @@ function LineagePrefix({
               isOwnColumn && <span className="absolute left-0 top-0 h-1/2 w-px bg-foreground/15" />
             )}
             {isOwnColumn && (
-              <span className="absolute left-0 top-1/2 h-px w-full bg-foreground/15" />
+              <span
+                className="absolute left-0 top-1/2 h-px bg-foreground/15"
+                style={{ width: spacingUnits(LINEAGE_TICK_UNITS) }}
+              />
             )}
           </span>
         );
@@ -237,21 +237,22 @@ export function SessionItem({
 }
 
 /**
- * Hides or shows a session's forks and subagent group, in the row's left
- * gutter: a sibling of the row's button, which cannot hold another button.
+ * Hides or shows a session's forks and subagent group: a sibling of the
+ * row's button, which cannot hold another button, on the row's own connector
+ * column.
  */
 function CollapseToggle({ row }: { row: SessionLineageRow }): React.JSX.Element {
   const setCollapsed = useAppStore((state) => state.setSessionChildrenCollapsed);
   const Chevron = row.collapsed ? IconChevronRight : IconChevronDown;
+  const leftStyle = { left: spacingUnits(lineageToggleLeftUnits(row.depth)) };
   return (
     <button
       type="button"
       aria-expanded={!row.collapsed}
       aria-label={row.collapsed ? 'Show forks and subagents' : 'Hide forks and subagents'}
       onClick={() => setCollapsed([row.session.path], !row.collapsed)}
-      // left-1.5, not left-1: centers the 20px box on the parent rows' 16px
-      // icon slot (row px-2 + 8).
-      className="absolute left-1.5 top-1/2 z-10 flex size-5 -translate-y-1/2 items-center justify-center rounded-control text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+      style={leftStyle}
+      className="absolute top-1/2 z-10 flex size-5 -translate-y-1/2 items-center justify-center rounded-control text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
     >
       <Chevron className="size-3.5" />
     </button>

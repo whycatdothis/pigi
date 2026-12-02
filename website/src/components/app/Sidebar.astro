@@ -10,9 +10,15 @@ import {
   TOOLBAR_BUTTON,
 } from '../../lib/appUi';
 
-// Lineage geometry mirrors LineagePrefix in the app's sessionList.tsx.
-const LINEAGE_INDENT_PX = 12;
-const LINEAGE_TICK_PX = 8;
+// Lineage geometry mirrors LineagePrefix in the app's sessionList.tsx: the app
+// measures in --spacing units, this page in px (--spacing is 4px here).
+const SPACING_PX = 4;
+const LINEAGE_COLUMN_PX = 7 * SPACING_PX;
+const LINEAGE_TICK_PX = 2 * SPACING_PX;
+const LINEAGE_MAX_DEPTH = 3;
+const lineageColumns = (depth: number) => Math.min(depth, LINEAGE_MAX_DEPTH);
+const lineageTitlePx = (depth: number) => 30 + lineageColumns(depth) * LINEAGE_COLUMN_PX;
+const lineageToggleLeftPx = (depth: number) => lineageTitlePx(depth) - 5 * SPACING_PX;
 
 interface Props {
   activeTitle?: string;
@@ -93,7 +99,11 @@ const projects: { name: string; sessions?: SessionRow[] }[] = [
                   return (
                     <li class="relative" data-sidebar-row={session.title}>
                       {session.hasChildren && (
-                        <span class={SESSION_COLLAPSE_TOGGLE.classes} aria-hidden="true">
+                        <span
+                          class={SESSION_COLLAPSE_TOGGLE.classes}
+                          style={`left:${lineageToggleLeftPx(depth)}px`}
+                          aria-hidden="true"
+                        >
                           <Icon name="chevron-down" class="size-3.5" />
                         </span>
                       )}
@@ -102,16 +112,16 @@ const projects: { name: string; sessions?: SessionRow[] }[] = [
                           <span
                             aria-hidden="true"
                             data-lineage-depth={depth}
-                            class="-mr-0.5 flex shrink-0 self-stretch"
-                            style={`width:${(depth - 1) * LINEAGE_INDENT_PX + LINEAGE_TICK_PX}px`}
+                            class="-mr-1.5 flex shrink-0 self-stretch"
+                            style={`width:${lineageColumns(depth) * LINEAGE_COLUMN_PX}px`}
                           >
-                            {Array.from({ length: depth }, (_, column) => {
-                              const own = column === depth - 1;
+                            {Array.from({ length: lineageColumns(depth) }, (_, column) => {
+                              const own = column === lineageColumns(depth) - 1;
                               const runsOn = continues(project.sessions ?? [], index, column);
                               return (
                                 <span
                                   class="relative shrink-0"
-                                  style={`width:${own ? LINEAGE_TICK_PX : LINEAGE_INDENT_PX}px`}
+                                  style={`width:${LINEAGE_COLUMN_PX}px`}
                                 >
                                   {runsOn ? (
                                     <span class="absolute inset-y-0 left-0 w-px bg-foreground/15" />
@@ -121,7 +131,10 @@ const projects: { name: string; sessions?: SessionRow[] }[] = [
                                     )
                                   )}
                                   {own && (
-                                    <span class="absolute left-0 top-1/2 h-px w-full bg-foreground/15" />
+                                    <span
+                                      class="absolute left-0 top-1/2 h-px bg-foreground/15"
+                                      style={`width:${LINEAGE_TICK_PX}px`}
+                                    />
                                   )}
                                 </span>
                               );

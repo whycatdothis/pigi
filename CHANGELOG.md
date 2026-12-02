@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- In the sidebar, a session's collapse chevron now sits in its row's own connector box, just before the title, instead of the list's left edge: a forked session's chevron and its connector line now line up with its own branch, so a fork that also has a subagent group still reads as the branch point. Nested rows step one box per level, and a row's title starts in the same place whether or not it has a chevron.
+
 ## [0.6.20] - 2026-11-27
 
 ### Added

@@ -270,3 +270,34 @@ export function rowsOfFirstRoots(rows: LineageRow[], count: number): number {
   const index = rows.findIndex((row) => row.depth === 0 && ++roots > count);
   return index === -1 ? rows.length : index;
 }
+
+/**
+ * The sidebar's connector geometry, in --spacing units. One column per
+ * ancestor level, each as wide as a row's own connector — the tick and the
+ * collapse chevron's box — so a row's title starts past that box whether or
+ * not it has a chevron, and the next level's line starts under the title.
+ */
+export const LINEAGE_TICK_UNITS = 2;
+export const LINEAGE_TOGGLE_UNITS = 5;
+export const LINEAGE_COLUMN_UNITS = LINEAGE_TICK_UNITS + LINEAGE_TOGGLE_UNITS;
+export const LINEAGE_MAX_DEPTH = 3;
+// SESSION_ROW_CLASS_NAME's pl-7.5, where a root row's content starts.
+export const LINEAGE_ROOT_UNITS = 7.5;
+
+/** The innermost columns past LINEAGE_MAX_DEPTH: a staircase off the edge says less. */
+export function lineageColumnCount(depth: number): number {
+  return Math.min(depth, LINEAGE_MAX_DEPTH);
+}
+
+export function lineageTitleUnits(depth: number): number {
+  return LINEAGE_ROOT_UNITS + lineageColumnCount(depth) * LINEAGE_COLUMN_UNITS;
+}
+
+export function lineagePrefixUnits(depth: number): number {
+  return lineageColumnCount(depth) * LINEAGE_COLUMN_UNITS;
+}
+
+/** The chevron box ends exactly where the title starts. */
+export function lineageToggleLeftUnits(depth: number): number {
+  return lineageTitleUnits(depth) - LINEAGE_TOGGLE_UNITS;
+}

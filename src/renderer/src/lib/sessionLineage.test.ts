@@ -10,8 +10,16 @@ import type { PiSessionInfo } from '../../../shared/ipcContract';
 import {
   buildLineage,
   flattenLineage,
-  rowsOfFirstRoots,
+  LINEAGE_COLUMN_UNITS,
+  LINEAGE_MAX_DEPTH,
+  LINEAGE_ROOT_UNITS,
+  LINEAGE_TOGGLE_UNITS,
+  lineageColumnCount,
+  lineagePrefixUnits,
+  lineageTitleUnits,
+  lineageToggleLeftUnits,
   revealPath,
+  rowsOfFirstRoots,
   type LineageRow,
 } from './sessionLineage';
 
@@ -244,5 +252,31 @@ describe('rowsOfFirstRoots', () => {
       'b@0!',
     ]);
     expect(rowsOfFirstRoots(rows, 5)).toBe(rows.length);
+  });
+});
+
+describe('connector geometry', () => {
+  it('starts the title one column past its parent, so titles align with or without a chevron', () => {
+    expect(lineageTitleUnits(1) - lineageTitleUnits(0)).toBe(LINEAGE_COLUMN_UNITS);
+    expect(lineageTitleUnits(2) - lineageTitleUnits(1)).toBe(LINEAGE_COLUMN_UNITS);
+  });
+
+  it('ends the chevron box exactly where the title starts', () => {
+    for (const depth of [0, 1, 2, 3, 4]) {
+      expect(lineageToggleLeftUnits(depth) + LINEAGE_TOGGLE_UNITS).toBe(lineageTitleUnits(depth));
+    }
+  });
+
+  it('starts a nested row line under its parent title, past the parent chevron', () => {
+    // Past LINEAGE_MAX_DEPTH the columns are reused rather than nested further.
+    for (const depth of [1, 2, 3]) {
+      const line = LINEAGE_ROOT_UNITS + lineagePrefixUnits(depth) - LINEAGE_COLUMN_UNITS;
+      expect(line).toBe(lineageTitleUnits(depth - 1));
+    }
+  });
+
+  it('caps the columns but keeps the title past every chevron', () => {
+    expect(lineageColumnCount(4)).toBe(LINEAGE_MAX_DEPTH);
+    expect(lineageTitleUnits(9)).toBe(lineageTitleUnits(LINEAGE_MAX_DEPTH));
   });
 });

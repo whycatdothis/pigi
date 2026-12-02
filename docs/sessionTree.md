@@ -486,19 +486,21 @@ another session
   activity in the subtree (descending), children the same way. A block that is
   used while its parent is untouched therefore rises with it, instead of the
   parent sinking on its own old timestamp.
-- One 12px column per ancestor level, capped at 3 levels (deeper forks keep the
+- One column per ancestor level, capped at 3 levels (deeper forks reuse the
   innermost columns; the extra levels would be a staircase off the sidebar's
   edge).
 - Each column is a 1px div (`bg-foreground/15`), not a glyph: the corner is one
-  vertical piece plus an 8px horizontal tick, so nothing is painted twice.
-- A row's line runs under its parent's title. Its own column is only as wide as
-  the tick, with the title 4px after it, so each level's title sits 12px right
-  of its parent's. Lines stop at each row's edge: the break between rows is
-  kept.
-- A session with forks or subagents gets a chevron in its row's left gutter
-  that collapses them (expanded by default, kept in localStorage across
-  restarts); selecting a session under a collapsed one expands its ancestors
-  again.
+  vertical piece plus a horizontal tick, so nothing is painted twice.
+- A column is as wide as a row's own connector: the 8px tick plus the collapse
+  chevron's 20px box. So a nested row's title starts past that box whether or
+  not it has a chevron, its line starts exactly under its parent's title, and
+  each level steps by 28px. Lines stop at each row's edge: the break between
+  rows is kept.
+- A session with forks or subagents gets a chevron in that box, just past its
+  own tick, that collapses them (expanded by default, kept in localStorage
+  across restarts). The box ends where the title starts, so a root row's (which
+  has no tick) begins one box-width left of its title, in the left gutter.
+  Selecting a session under a collapsed one expands its ancestors again.
 - A session whose parent is not in the list renders as a root — including a fork
   of the first message, which has no file yet. That session is in the store
   while its process runs, and the store entry carries `parentSessionPath` for

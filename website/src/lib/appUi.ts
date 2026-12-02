@@ -160,7 +160,7 @@ export const SESSION_ROW = {
 
 export const SESSION_COLLAPSE_TOGGLE = {
   classes:
-    'absolute left-1.5 top-1/2 z-10 flex size-5 -translate-y-1/2 items-center justify-center rounded-control text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+    'absolute top-1/2 z-10 flex size-5 -translate-y-1/2 items-center justify-center rounded-control text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
   source: `${RENDERER}/sidebar/sessionList.tsx`,
 } satisfies CopiedClasses;
 
