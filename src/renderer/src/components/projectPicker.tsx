@@ -12,35 +12,29 @@ import {
   CommandSeparator,
 } from './ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
-import { baseName, cn } from '../lib/utils';
+import { cn } from '../lib/utils';
 
 const PROJECT_SEARCH_PLACEHOLDER = 'Search projects';
 const PROJECT_EMPTY_TEXT = 'No projects found';
-
-/** What the picker's task section shows for a task session. */
-export interface TaskPickerProjects {
-  task: ProjectDirectory;
-  workDirs: string[];
-}
 
 interface PickerEntry {
   path: string;
   name: string;
   emoji?: string | null;
-  section: 'workdir' | 'task' | 'tasklist' | 'project';
+  section: 'task' | 'tasklist' | 'project';
 }
 
 /**
  * The searchable project list. The composer uses it as a `#` chip; the Files
  * and Git sidebars use it as their title, to browse another project without
- * leaving the session. A task session prepends its working directories
- * (accent) and its own directory, divided from the ordinary projects.
+ * leaving the session. A task session prepends its own directory, divided
+ * from the ordinary projects.
  */
 export function ProjectPicker({
   projectName,
   hashActive = false,
   recentProjects,
-  taskProjects = null,
+  taskProject = null,
   pickerTasks = [],
   selectedProjectPath,
   onSelectProject,
@@ -51,7 +45,7 @@ export function ProjectPicker({
   projectName: string;
   hashActive?: boolean;
   recentProjects: ProjectDirectory[];
-  taskProjects?: TaskPickerProjects | null;
+  taskProject?: ProjectDirectory | null;
   /** Tasks offered as workspaces (the new-session composer); searchable by name. */
   pickerTasks?: TaskInfo[];
   /** Marks the list's current entry; the sidebar also shows it as the trigger title. */
@@ -79,29 +73,21 @@ export function ProjectPicker({
   );
 
   const entries = useMemo<PickerEntry[]>(() => {
-    const workDirs = (taskProjects?.workDirs ?? []).map((path) => ({
-      path,
-      name: baseName(path),
-      section: 'workdir' as const,
-    }));
-    const task = taskProjects ? [{ ...taskProjects.task, section: 'task' as const }] : [];
-    const taskPaths = new Set([
-      ...(taskProjects?.workDirs ?? []),
-      ...(taskProjects ? [taskProjects.task.path] : []),
-    ]);
+    const task = taskProject ? [{ ...taskProject, section: 'task' as const }] : [];
+    const taskPaths = new Set(taskProject ? [taskProject.path] : []);
     // Other tasks join as workspaces, skipping the one already shown above.
     const otherTasks = pickerTasks
       .filter((pickerTask) => !taskPaths.has(pickerTask.path))
       .map((pickerTask) => ({ ...pickerTask, section: 'tasklist' as const }));
-    // A recent project that is also a task work dir shows once, in the task section.
+    // A recent project that is also a task shows once, in the task section.
     const projects = recentProjects
       .filter((project) => !taskPaths.has(project.path))
       .map((project) => ({
         ...project,
         section: 'project' as const,
       }));
-    return [...workDirs, ...task, ...otherTasks, ...projects];
-  }, [taskProjects, pickerTasks, recentProjects]);
+    return [...task, ...otherTasks, ...projects];
+  }, [taskProject, pickerTasks, recentProjects]);
 
   const filtered = useMemo(() => {
     if (!search.trim()) return entries;
@@ -128,18 +114,9 @@ export function ProjectPicker({
           <IconListCheck className="size-4 shrink-0 text-muted-foreground" />
         )
       ) : (
-        <IconFolderOpen
-          className={cn(
-            'size-4 shrink-0',
-            entry.section === 'workdir' ? 'text-[var(--system-accent)]' : 'text-muted-foreground',
-          )}
-        />
+        <IconFolderOpen className="size-4 shrink-0 text-muted-foreground" />
       )}
-      <span
-        className={cn('truncate', entry.section === 'workdir' && 'text-[var(--system-accent)]')}
-      >
-        {entry.name}
-      </span>
+      <span className="truncate">{entry.name}</span>
     </CommandItem>
   );
 

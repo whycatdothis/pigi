@@ -34,10 +34,10 @@ only when something fails when it is broken. The last row is the process.
 
 ## Rendering
 
-| Invariant                                                                                                                                             | Checked by                                                           |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| In a task's composer, the first line clears the Add-directory button, later lines start at the composer's left edge, and the button wins the hit test | `src/renderer/src/components/chatInput/index.browser.test.tsx`       |
-| A nested sidebar row's connector line starts under its parent's title, and every row's title starts past the collapse chevron's box                   | `src/renderer/src/lib/sessionLineage.test.ts` (`connector geometry`) |
+| Invariant                                                                                                                                                            | Checked by                                                           |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Nothing floats over the composer's text: every line of a multi-line prompt starts at the same left edge, and the directory button below the editor wins the hit test | `src/renderer/src/components/chatInput/index.browser.test.tsx`       |
+| A nested sidebar row's connector line starts under its parent's title, and every row's title starts past the collapse chevron's box                                  | `src/renderer/src/lib/sessionLineage.test.ts` (`connector geometry`) |
 
 ## Known gaps — reviewed by hand, not checked
 

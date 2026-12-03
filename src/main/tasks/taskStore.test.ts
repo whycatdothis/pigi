@@ -1,44 +1,63 @@
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  createTask,
-  listTasks,
-  replaceWorkDirsBlock,
-  reportTaskDirs,
-  updateTask,
-} from './taskStore';
+import { createTask, listTasks, stripLegacyWorkDirs, updateTask } from './taskStore';
 
 let root: string;
-let workA: string;
-let workB: string;
+
+const legacyState = (workDirs: string[]): string =>
+  JSON.stringify(
+    {
+      workDirs,
+      removedDirs: [],
+      suggestedDirs: [],
+      activeWorkDir: workDirs[0] ?? null,
+      dirLog: [{ dir: workDirs[0] ?? '/gone', action: 'added', source: 'manual', at: 1 }],
+      hidden: true,
+    },
+    null,
+    2,
+  );
+
+const AGENTS_WITH_BLOCK = [
+  '# My notes',
+  '',
+  'keep this',
+  '',
+  '<!-- pigi:workdirs:start -->',
+  '- /old/work/dir',
+  '<!-- pigi:workdirs:end -->',
+  '',
+  'and this',
+  '',
+].join('\n');
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'pigi-tasks-'));
-  workA = mkdtempSync(join(tmpdir(), 'pigi-work-a-'));
-  workB = mkdtempSync(join(tmpdir(), 'pigi-work-b-'));
 });
 
 afterEach(() => {
-  for (const dir of [root, workA, workB]) rmSync(dir, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true });
 });
 
 describe('createTask', () => {
   it('creates the directory layout and reads back through listTasks', async () => {
     const task = await createTask('task-foo', root);
 
-    expect(task).toMatchObject({
+    expect(task).toEqual({
       name: 'task-foo',
       path: join(root, 'task-foo'),
-      workDirs: [],
-      suggestedDirs: [],
-      activeWorkDir: null,
+      hidden: false,
+      emoji: null,
     });
     expect(readFileSync(join(task.path, '.gitignore'), 'utf8')).toBe('.pigi/\n');
+    // No working-directory block: a task's sessions run in the task directory
+    // and reach other code through composer directory chips.
     const agents = readFileSync(join(task.path, 'AGENTS.md'), 'utf8');
-    expect(agents).toContain('pigi:workdirs:start');
-    expect(agents).toContain('(none yet');
+    expect(agents).toContain('pigi task: task-foo');
+    expect(agents).not.toContain('pigi:workdirs');
     expect(await listTasks(root)).toEqual([task]);
   });
 
@@ -90,99 +109,147 @@ describe('listTasks', () => {
 
     const tasks = await listTasks(root);
     expect(tasks).toHaveLength(1);
-    expect(tasks[0]).toMatchObject({ name: 'broken', workDirs: [], activeWorkDir: null });
+    expect(tasks[0]).toMatchObject({ name: 'broken', hidden: false, emoji: null });
+  });
+});
+
+describe('legacy working-directory state', () => {
+  it('strips the managed AGENTS.md block on read, keeping the text around it', async () => {
+    const taskPath = join(root, 'old-task');
+    mkdirSync(join(taskPath, '.pigi'), { recursive: true });
+    writeFileSync(join(taskPath, '.pigi', 'task.json'), legacyState(['/old/work/dir']), 'utf8');
+    writeFileSync(join(taskPath, 'AGENTS.md'), AGENTS_WITH_BLOCK, 'utf8');
+
+    const [listed] = await listTasks(root);
+
+    expect(listed).toMatchObject({ name: 'old-task', hidden: true });
+    const agents = readFileSync(join(taskPath, 'AGENTS.md'), 'utf8');
+    expect(agents).toContain('keep this');
+    expect(agents).toContain('and this');
+    expect(agents).not.toContain('pigi:workdirs');
+    expect(agents).not.toContain('/old/work/dir');
+  });
+
+  it('drops the working-directory keys from task.json', async () => {
+    const taskPath = join(root, 'old-task');
+    mkdirSync(join(taskPath, '.pigi'), { recursive: true });
+    writeFileSync(join(taskPath, '.pigi', 'task.json'), legacyState(['/old/work/dir']), 'utf8');
+
+    await listTasks(root);
+
+    const state: unknown = JSON.parse(readFileSync(join(taskPath, '.pigi', 'task.json'), 'utf8'));
+    expect(state).toEqual({ hidden: true });
+  });
+
+  it('migrates only once: a later read leaves the files alone', async () => {
+    const taskPath = join(root, 'old-task');
+    mkdirSync(join(taskPath, '.pigi'), { recursive: true });
+    writeFileSync(join(taskPath, '.pigi', 'task.json'), legacyState(['/old/work/dir']), 'utf8');
+
+    await listTasks(root);
+    const migrated = readFileSync(join(taskPath, '.pigi', 'task.json'), 'utf8');
+    // A user edit after the migration must survive the next read.
+    writeFileSync(
+      join(taskPath, '.pigi', 'task.json'),
+      `${migrated.slice(0, -2)}  ,\n  "emoji": "🐛"\n}\n`,
+      'utf8',
+    );
+
+    const [listed] = await listTasks(root);
+    expect(listed.emoji).toBe('🐛');
+  });
+
+  it('leaves an AGENTS.md without a block, or a missing one, untouched', async () => {
+    const taskPath = join(root, 'old-task');
+    mkdirSync(join(taskPath, '.pigi'), { recursive: true });
+    writeFileSync(join(taskPath, '.pigi', 'task.json'), legacyState([]), 'utf8');
+
+    await listTasks(root);
+    expect(existsSync(join(taskPath, 'AGENTS.md'))).toBe(false);
+
+    writeFileSync(join(taskPath, 'AGENTS.md'), '# mine\n', 'utf8');
+    writeFileSync(join(taskPath, '.pigi', 'task.json'), legacyState([]), 'utf8');
+    await listTasks(root);
+    expect(readFileSync(join(taskPath, 'AGENTS.md'), 'utf8')).toBe('# mine\n');
+  });
+
+  it('strips the block on marker evidence alone, with no task.json state', async () => {
+    // AGENTS.md is tracked and task.json is gitignored, so a clone keeps the
+    // block and loses the keys; the markers must be enough on their own.
+    const taskPath = join(root, 'cloned');
+    mkdirSync(taskPath, { recursive: true });
+    writeFileSync(join(taskPath, 'AGENTS.md'), AGENTS_WITH_BLOCK, 'utf8');
+
+    await listTasks(root);
+
+    const agents = readFileSync(join(taskPath, 'AGENTS.md'), 'utf8');
+    expect(agents).toContain('keep this');
+    expect(agents).not.toContain('pigi:workdirs');
+  });
+
+  it('still migrates when an edit is the first thing that touches the task', async () => {
+    const taskPath = join(root, 'old-task');
+    mkdirSync(join(taskPath, '.pigi'), { recursive: true });
+    writeFileSync(join(taskPath, '.pigi', 'task.json'), legacyState(['/old/dir']), 'utf8');
+    writeFileSync(join(taskPath, 'AGENTS.md'), AGENTS_WITH_BLOCK, 'utf8');
+
+    // A rename rewrites task.json; if that came first the keys would be gone
+    // and the block stranded.
+    await updateTask(taskPath, { renameTo: 'renamed' }, root);
+    await listTasks(root);
+
+    expect(readFileSync(join(taskPath, 'AGENTS.md'), 'utf8')).not.toContain('pigi:workdirs');
+    expect(
+      JSON.parse(readFileSync(join(taskPath, '.pigi', 'task.json'), 'utf8')),
+    ).not.toHaveProperty('workDirs');
+  });
+
+  it('keeps listing a task whose migration cannot write', async () => {
+    // A read must never turn into a failure that hides every task in the list.
+    const taskPath = join(root, 'readonly');
+    mkdirSync(join(taskPath, '.pigi'), { recursive: true });
+    writeFileSync(join(taskPath, 'AGENTS.md'), AGENTS_WITH_BLOCK, 'utf8');
+    writeFileSync(join(taskPath, '.pigi', 'task.json'), legacyState([]), 'utf8');
+    await chmod(join(taskPath, '.pigi'), 0o500);
+    try {
+      expect((await listTasks(root)).map((task) => task.name)).toEqual(['readonly']);
+    } finally {
+      await chmod(join(taskPath, '.pigi'), 0o700);
+    }
+  });
+
+  it('never truncates a corrupt task.json it cannot parse', async () => {
+    const taskPath = join(root, 'hand-edited');
+    mkdirSync(join(taskPath, '.pigi'), { recursive: true });
+    // Contains a legacy key but is not valid JSON: the user is mid-repair.
+    const raw = '{ "workDirs": ["/old"], oops }';
+    writeFileSync(join(taskPath, '.pigi', 'task.json'), raw, 'utf8');
+
+    await listTasks(root);
+
+    expect(readFileSync(join(taskPath, '.pigi', 'task.json'), 'utf8')).toBe(raw);
+  });
+});
+
+describe('stripLegacyWorkDirs', () => {
+  it('drops the block between its markers', () => {
+    expect(stripLegacyWorkDirs(AGENTS_WITH_BLOCK)).toBe('# My notes\n\nkeep this\n\nand this\n');
+  });
+
+  it('drops a lone marker without swallowing the text around it', () => {
+    const orphanEnd = 'notes\n<!-- pigi:workdirs:end -->\nuser list\n';
+    expect(stripLegacyWorkDirs(orphanEnd)).toBe('notes\nuser list\n');
+
+    const orphanStart = 'notes\n<!-- pigi:workdirs:start -->\nuser list\n';
+    expect(stripLegacyWorkDirs(orphanStart)).toBe('notes\nuser list\n');
+  });
+
+  it('returns null when there is nothing to strip', () => {
+    expect(stripLegacyWorkDirs('# mine\n')).toBeNull();
   });
 });
 
 describe('updateTask', () => {
-  it('adds, removes with a tombstone, and rewrites only the managed AGENTS.md block', async () => {
-    const task = await createTask('task-foo', root);
-    writeFileSync(
-      join(task.path, 'AGENTS.md'),
-      `# My notes\n\n<!-- pigi:workdirs:start -->\nSTALE-ENTRY\n<!-- pigi:workdirs:end -->\n\nkeep this\n`,
-      'utf8',
-    );
-
-    const added = await updateTask(
-      task.path,
-      { addWorkDirs: [workA, `${workB}/`], setActiveWorkDir: workA },
-      root,
-    );
-    expect(added.workDirs).toEqual([workA, workB]);
-    expect(added.activeWorkDir).toBe(workA);
-
-    const agents = readFileSync(join(task.path, 'AGENTS.md'), 'utf8');
-    expect(agents).toContain('# My notes');
-    expect(agents).toContain('keep this');
-    expect(agents).toContain(`- ${workA}`);
-    expect(agents).not.toContain('STALE-ENTRY');
-
-    const removed = await updateTask(task.path, { removeWorkDirs: [workA] }, root);
-    expect(removed.workDirs).toEqual([workB]);
-    expect(removed.activeWorkDir).toBeNull();
-
-    // The tombstone keeps reports from resurrecting the removed dir.
-    const reported = await reportTaskDirs(task.path, [workA], 'prompt', root);
-    expect(reported.workDirs).toEqual([workB]);
-
-    // An explicit re-add clears the tombstone.
-    const reAdded = await updateTask(task.path, { addWorkDirs: [workA] }, root);
-    expect(reAdded.workDirs).toEqual([workB, workA]);
-  });
-
-  it('rejects paths that do not exist and non-workdir active dirs', async () => {
-    const task = await createTask('task-foo', root);
-    await expect(
-      updateTask(task.path, { addWorkDirs: [join(root, 'missing')] }, root),
-    ).rejects.toThrow('does not exist');
-    await expect(updateTask(task.path, { setActiveWorkDir: workA }, root)).rejects.toThrow(
-      'one of the working directories',
-    );
-    await expect(updateTask(task.path, { addWorkDirs: [task.path] }, root)).rejects.toThrow(
-      'task directory itself',
-    );
-  });
-
-  it('dismissing a suggestion tombstones it', async () => {
-    const task = await createTask('task-foo', root);
-    const suggested = await reportTaskDirs(task.path, [workA], 'tool', root);
-    expect(suggested.suggestedDirs).toEqual([workA]);
-
-    const dismissed = await updateTask(task.path, { ignoreSuggestedDirs: [workA] }, root);
-    expect(dismissed.suggestedDirs).toEqual([]);
-
-    const again = await reportTaskDirs(task.path, [workA], 'tool', root);
-    expect(again.suggestedDirs).toEqual([]);
-  });
-
-  it('refuses directories outside the tasks root', async () => {
-    await expect(updateTask(workA, { addWorkDirs: [workB] }, root)).rejects.toThrow(
-      'Not a task directory',
-    );
-  });
-
-  it('leaves AGENTS.md alone when the work dirs did not change', async () => {
-    const task = await createTask('task-foo', root);
-    await updateTask(task.path, { addWorkDirs: [workA] }, root);
-    // The user takes the file over; a rewrite would re-append the managed block.
-    writeFileSync(join(task.path, 'AGENTS.md'), '# my own notes\n', 'utf8');
-
-    await updateTask(task.path, { renameTo: 'renamed', setHidden: true, setEmoji: '🐛' }, root);
-
-    expect(readFileSync(join(task.path, 'AGENTS.md'), 'utf8')).toBe('# my own notes\n');
-  });
-
-  it('does not recreate a deleted AGENTS.md until the work dirs change', async () => {
-    const task = await createTask('task-foo', root);
-    rmSync(join(task.path, 'AGENTS.md'));
-
-    await updateTask(task.path, { setEmoji: '🐛' }, root);
-    expect(existsSync(join(task.path, 'AGENTS.md'))).toBe(false);
-
-    await updateTask(task.path, { addWorkDirs: [workA] }, root);
-    expect(readFileSync(join(task.path, 'AGENTS.md'), 'utf8')).toContain(`- ${workA}`);
-  });
-
   it('renames the display name without moving the directory', async () => {
     const task = await createTask('task-foo', root);
 
@@ -243,142 +310,15 @@ describe('updateTask', () => {
     expect(cleared.hidden).toBe(false);
     expect(cleared.emoji).toBeNull();
   });
-});
 
-describe('reportTaskDirs', () => {
-  it('adds prompt-mentioned dirs outright, resolving files to their parent', async () => {
-    const task = await createTask('task-foo', root);
-    writeFileSync(join(workA, 'file.ts'), '', 'utf8');
-
-    const updated = await reportTaskDirs(task.path, [join(workA, 'file.ts')], 'prompt', root);
-    expect(updated.workDirs).toEqual([workA]);
-    const agents = readFileSync(join(task.path, 'AGENTS.md'), 'utf8');
-    expect(agents).toContain(`- ${workA}`);
-  });
-
-  it('suggests tool-touched dirs without adding them, skipping listed and nested ones', async () => {
-    const task = await createTask('task-foo', root);
-    await updateTask(task.path, { addWorkDirs: [workA] }, root);
-    mkdirSync(join(workA, 'src'));
-
-    const updated = await reportTaskDirs(
-      task.path,
-      [workA, join(workA, 'src'), workB],
-      'tool',
-      root,
-    );
-    expect(updated.workDirs).toEqual([workA]);
-    expect(updated.suggestedDirs).toEqual([workB]);
-  });
-
-  it('a prompt-mentioned parent swallows listed children', async () => {
-    const task = await createTask('task-foo', root);
-    const child = join(workA, 'child');
-    mkdirSync(child);
-    await updateTask(task.path, { addWorkDirs: [child], setActiveWorkDir: child }, root);
-
-    const updated = await reportTaskDirs(task.path, [workA], 'prompt', root);
-    expect(updated.workDirs).toEqual([workA]);
-    expect(updated.activeWorkDir).toBe(workA);
-  });
-});
-
-describe('dirLog', () => {
-  it('records directory-list changes with action and source, newest last', async () => {
-    const task = await createTask('task-foo', root);
-    const workC = mkdtempSync(join(tmpdir(), 'pigi-work-c-'));
-    const suggested = join(workA, 'sub');
-    mkdirSync(suggested);
-
-    await updateTask(task.path, { addWorkDirs: [workA] }, root);
-    await reportTaskDirs(task.path, [workB], 'prompt', root);
-    await reportTaskDirs(task.path, [workC], 'model', root);
-    await reportTaskDirs(task.path, [suggested], 'tool', root);
-    await updateTask(task.path, { ignoreSuggestedDirs: [suggested] }, root);
-    await updateTask(task.path, { removeWorkDirs: [workA] }, root);
-
-    const [listed] = await listTasks(root);
-    const events = listed.dirLog.map(({ dir, action, source }) => ({ dir, action, source }));
-    expect(events).toEqual([
-      { dir: workA, action: 'added', source: 'manual' },
-      { dir: workB, action: 'added', source: 'prompt' },
-      { dir: workC, action: 'added', source: 'model' },
-      { dir: suggested, action: 'dismissed', source: 'manual' },
-      { dir: workA, action: 'removed', source: 'manual' },
-    ]);
-    rmSync(workC, { recursive: true, force: true });
-  });
-
-  it('caps the log at fifty entries, keeping the newest', async () => {
-    const task = await createTask('task-foo', root);
-    for (let i = 0; i < 55; i++) {
-      await updateTask(task.path, { addWorkDirs: [workA] }, root);
+  it('refuses directories outside the tasks root', async () => {
+    const outside = mkdtempSync(join(tmpdir(), 'pigi-not-a-task-'));
+    try {
+      await expect(updateTask(outside, { setHidden: true }, root)).rejects.toThrow(
+        'Not a task directory',
+      );
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
     }
-    const [listed] = await listTasks(root);
-    expect(listed.dirLog).toHaveLength(50);
-  });
-
-  it('drops malformed log entries but keeps the rest of the file readable', async () => {
-    const taskPath = join(root, 'logged');
-    mkdirSync(join(taskPath, '.pigi'), { recursive: true });
-    writeFileSync(
-      join(taskPath, '.pigi', 'task.json'),
-      JSON.stringify({
-        workDirs: [],
-        removedDirs: [],
-        suggestedDirs: [],
-        activeWorkDir: null,
-        dirLog: [
-          { dir: '/ok', action: 'added', source: 'manual', at: 1 },
-          { dir: '/bad-action', action: 'exploded', source: 'manual', at: 2 },
-          { dir: '/bad-source', action: 'added', source: 'ghost', at: 3 },
-          { dir: 42, action: 'added', source: 'manual', at: 4 },
-          'junk',
-        ],
-      }),
-      'utf8',
-    );
-
-    const [listed] = await listTasks(root);
-    expect(listed.dirLog).toEqual([{ dir: '/ok', action: 'added', source: 'manual', at: 1 }]);
-  });
-});
-
-describe('replaceWorkDirsBlock', () => {
-  it('replaces between markers and appends when they are gone', () => {
-    const withMarkers =
-      'before\n<!-- pigi:workdirs:start -->\nx\n<!-- pigi:workdirs:end -->\nafter\n';
-    const replaced = replaceWorkDirsBlock(withMarkers, ['/a']);
-    expect(replaced).toBe(
-      'before\n<!-- pigi:workdirs:start -->\n- /a\n<!-- pigi:workdirs:end -->\nafter\n',
-    );
-
-    const appended = replaceWorkDirsBlock('user content\n', ['/a']);
-    expect(appended).toContain('user content');
-    expect(appended).toContain('- /a');
-  });
-
-  it('drops an orphaned end marker instead of appending a new block every sync', () => {
-    const orphanEnd = 'notes\n<!-- pigi:workdirs:end -->\n';
-    const once = replaceWorkDirsBlock(orphanEnd, ['/a']);
-    expect(once).toContain('notes');
-    expect(once.match(/pigi:workdirs:start/g)).toHaveLength(1);
-    expect(once.match(/pigi:workdirs:end/g)).toHaveLength(1);
-
-    // The next sync replaces in place; before the pairing fix it appended
-    // another block each time.
-    expect(replaceWorkDirsBlock(once, ['/a'])).toBe(once);
-  });
-
-  it('drops an orphaned start marker without swallowing the user content after it', () => {
-    const orphanStart = 'notes\n<!-- pigi:workdirs:start -->\nuser list\n';
-    const once = replaceWorkDirsBlock(orphanStart, ['/a']);
-    expect(once).toContain('user list');
-
-    // Before the fix, this second sync replaced everything between the orphan
-    // START and the appended block's END — deleting "user list".
-    const twice = replaceWorkDirsBlock(once, ['/a']);
-    expect(twice).toBe(once);
-    expect(twice).toContain('user list');
   });
 });

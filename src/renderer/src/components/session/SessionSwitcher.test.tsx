@@ -8,10 +8,6 @@ import SessionSwitcher from './SessionSwitcher';
 const task: TaskInfo = {
   name: 'roadmap 二期',
   path: '/tasks/roadmap',
-  workDirs: [],
-  suggestedDirs: [],
-  activeWorkDir: null,
-  dirLog: [],
   hidden: false,
   emoji: '🚀',
 };

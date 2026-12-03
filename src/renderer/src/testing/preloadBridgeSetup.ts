@@ -21,6 +21,8 @@ if (typeof window !== 'undefined' && !('piApi' in window)) {
         parsePigiSettings(change);
         return Promise.resolve();
       },
+      // The composer tilde-shortens the paths it displays.
+      getHomeDir: () => '/home/test',
     },
     configurable: true,
     writable: true,

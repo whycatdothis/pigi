@@ -7,6 +7,7 @@ import {
   createComposerExtensions,
   hasActiveSuggestion,
   insertDirectoryChip,
+  insertDirectoryChipAt,
   lineEdgeForKey,
   moveCaretToLineEdge,
   replaceComposerText,
@@ -34,6 +35,7 @@ function createEditor(content: JSONContent | '' = ''): Editor {
       placeholder: '',
       onSuggestionChange: () => {},
       onPathSuggestionChange: () => {},
+      onDirectorySuggestionChange: () => {},
     }),
     content,
   });
@@ -56,6 +58,18 @@ describe('insertDirectoryChip', () => {
     insertDirectoryChip(editor, '/work/alpha');
 
     expect(editor.getText()).toBe('/work/alpha/ ');
+    editor.destroy();
+  });
+});
+
+describe('insertDirectoryChipAt', () => {
+  it('replaces the typed $ with the chip, so the trigger never reaches the prompt', () => {
+    const editor = createEditor();
+    editor.commands.insertContent('look in $');
+    // The `$` sits at position 9; the caret is right after it.
+    insertDirectoryChipAt(editor, 9, '/work/alpha');
+
+    expect(editor.getText()).toBe('look in /work/alpha/ ');
     editor.destroy();
   });
 });

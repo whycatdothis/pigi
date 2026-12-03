@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- Every composer has one directory picker: an `Add directory` button in the bottom row beside the attachment button lists your recent projects, and typing `$` opens the same list at the caret — keep typing to filter it without leaving the prompt. A pick replaces the `$` (and the filter text) with a directory chip the prompt can keep growing after, so only the directory reaches the prompt. `$HOME` and `5$` stay ordinary text. An `@` button beside it opens the file mention picker.
+- A task no longer keeps a list of working directories. Sessions run in the task directory and reach another repository through a directory chip, exactly like any other chat — one picker in every composer instead of a task-only one. Existing tasks lose the stale list from their `AGENTS.md` and `task.json` the first time the app reads them, and their sidebar rows no longer show directory chips.
+
 ### Fixed
 
 - In the sidebar, a session's collapse chevron now sits in its row's own connector box, just before the title, instead of the list's left edge: a forked session's chevron and its connector line now line up with its own branch, so a fork that also has a subagent group still reads as the branch point. Nested rows step one box per level, and a row's title starts in the same place whether or not it has a chevron.

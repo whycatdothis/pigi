@@ -25,7 +25,6 @@ import {
 } from '../ui/context-menu';
 import { SessionList } from './sessionList';
 import { TaskEmojiPicker } from './taskEmojiPicker';
-import { TaskWorkDirChips } from './taskWorkDirChips';
 
 const NEW_TASK_SESSION_LABEL = 'New chat';
 
@@ -42,7 +41,6 @@ interface TaskItemProps {
   onResumeSession: (session: PiSessionInfo) => void;
   onRenameSession: (sessionPath: string, name: string) => void;
   onUpdateTask: (taskPath: string, update: TaskUpdate) => Promise<TaskResult>;
-  onSelectWorkDir: (taskPath: string, dir: string | null) => void;
   onDragStart: (e: React.DragEvent) => void;
   onDragOver: (e: React.DragEvent) => void;
   onDragEnd: () => void;
@@ -63,7 +61,6 @@ function TaskItem({
   onResumeSession,
   onRenameSession,
   onUpdateTask,
-  onSelectWorkDir,
   onDragStart,
   onDragOver,
   onDragEnd,
@@ -143,9 +140,7 @@ function TaskItem({
   return (
     <SidebarMenuItem
       className={cn(
-        // [&_…]:pt-0 kills the session sub-list's own top padding, scoped to
-        // task rows: the chips row above already provides the separation.
-        'group/task [&_[data-slot=sidebar-menu-sub]]:pt-0',
+        'group/task',
         isExpanded && 'mb-3',
         isDragOver && 'border-t-2 border-[var(--system-accent)]',
       )}
@@ -184,48 +179,6 @@ function TaskItem({
                     onBlur={() => void handleFinishRename()}
                     onKeyDown={handleRenameKeyDown}
                     className="min-w-0 flex-1 bg-transparent text-body outline-none caret-foreground"
-                  />
-                </div>
-              </SidebarMenuButton>
-            ) : isExpanded ? (
-              // Expanded: the working-directory chips live inside the row, so
-              // they hug the task name instead of sitting a row of padding
-              // away. A div in the row's clothes (like the rename input
-              // above): interactive chips inside a <button> would be nested
-              // interactive content, which HTML forbids.
-              <SidebarMenuButton
-                asChild
-                title={task.path}
-                className={cn(
-                  // pb-0.5 tightens the chips→sessions gap: the chips read as
-                  // part of the row, so the row's own padding can shrink.
-                  'h-auto flex-col items-stretch gap-0 pb-0.5 text-sidebar-foreground/80',
-                  task.hidden && 'opacity-60',
-                )}
-              >
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={onToggleExpand}
-                  onKeyDown={(event) => {
-                    if (event.target !== event.currentTarget) return;
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      onToggleExpand();
-                    }
-                  }}
-                >
-                  {/* h-4 re-creates the single-line row's content height
-                      (h-8 minus p-2); the spacer matches the project rows'
-                      folder icon slot. */}
-                  <div className="flex h-4 items-center gap-1.5">
-                    <span className="size-4 shrink-0" aria-hidden />
-                    <span className="truncate">{task.name}</span>
-                  </div>
-                  <TaskWorkDirChips
-                    task={task}
-                    onUpdateTask={onUpdateTask}
-                    onSelectWorkDir={onSelectWorkDir}
                   />
                 </div>
               </SidebarMenuButton>
@@ -331,7 +284,6 @@ interface TaskListProps {
   onRenameSession: (sessionPath: string, name: string) => void;
   getProjectSessions: (projectPath: string) => PiSessionInfo[];
   onUpdateTask: (taskPath: string, update: TaskUpdate) => Promise<TaskResult>;
-  onSelectWorkDir: (taskPath: string, dir: string | null) => void;
   /** Commits the full task order after a drop, hidden tasks included. */
   onReorderTasks: (paths: string[]) => void;
 }
@@ -351,7 +303,6 @@ export function TaskList({
   onRenameSession,
   getProjectSessions,
   onUpdateTask,
-  onSelectWorkDir,
   onReorderTasks,
 }: TaskListProps): React.JSX.Element {
   const [dragOverPath, setDragOverPath] = useState<string | null>(null);
@@ -418,7 +369,6 @@ export function TaskList({
             onResumeSession={onResumeSession}
             onRenameSession={onRenameSession}
             onUpdateTask={onUpdateTask}
-            onSelectWorkDir={onSelectWorkDir}
             onDragStart={(e) => handleDragStart(e, task.path)}
             onDragOver={(e) => handleDragOver(e, task.path)}
             onDragEnd={handleDragEnd}

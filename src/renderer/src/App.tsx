@@ -61,7 +61,6 @@ import {
   createTask,
   updateTask,
 } from './services/piAgentClient';
-import { startTaskDirSuggestions } from './lib/taskDirSuggestions';
 import type {
   AuthProviderInfo,
   ModelCatalogSnapshot,
@@ -99,7 +98,6 @@ import { SessionTreeHelpContext } from './components/sessionTree/sessionTreeHelp
 import SessionTreeHelpDialog from './components/sessionTree/SessionTreeHelpDialog';
 import TerminalPanel from './components/terminal/TerminalPanel';
 import ChatInput, { type ChatInputHandle } from './components/chatInput';
-import { buildWorkdirPickerSections } from './lib/workdirPickerSections';
 import RightSidebar from './components/rightSidebar/RightSidebar';
 import StreamingQueue from './components/transcript/StreamingQueue';
 import LoginDialog from './components/app/LoginDialog';
@@ -274,9 +272,9 @@ function App(): React.JSX.Element {
   const workspaceProjectPath = workspaceProject?.path ?? null;
   // The task section the Files/Git project picker shows for a task session.
   const activeTaskCwd = activeSession?.cwd;
-  const taskProjects = useMemo(() => {
+  const taskProject = useMemo(() => {
     const task = tasks.find((candidate) => candidate.path === activeTaskCwd);
-    return task ? { task: { path: task.path, name: task.name }, workDirs: task.workDirs } : null;
+    return task ? { path: task.path, name: task.name } : null;
   }, [tasks, activeTaskCwd]);
   // The new-session composer's task workspaces; hidden tasks stay out of it.
   const pickerTasks = useMemo(() => tasks.filter((task) => !task.hidden), [tasks]);
@@ -295,12 +293,6 @@ function App(): React.JSX.Element {
     enabled: workspaceTab === WORKSPACE_TABS.git,
   });
   const activeCwd = activeSession?.cwd ?? activeProjectPath ?? window.piApi.getCwd();
-  // The composer's "Add directory" list, for sessions running inside a task
-  // (and a new chat whose picked project is a task).
-  const workdirPicker = useMemo(
-    () => buildWorkdirPickerSections(tasks, activeCwd, recentProjects),
-    [tasks, activeCwd, recentProjects],
-  );
   const findSessionByPath = useCallback(
     (path: string): PiSessionInfo | undefined => {
       for (const cwd of Object.keys(projectSessions)) {
@@ -631,10 +623,6 @@ function App(): React.JSX.Element {
       }
     });
   }, [refreshProjectSessions]);
-
-  // Watches task sessions and turns the directories they touch into work dirs
-  // (prompt-mentioned) or suggestions (tool-touched).
-  useEffect(() => startTaskDirSuggestions(), []);
 
   useEffect(() => {
     // Warm the fuzzy indices for the session's project and the one Files/Git
@@ -1474,41 +1462,13 @@ function App(): React.JSX.Element {
     return result;
   }, []);
 
-  const handleSelectWorkspaceProject = useCallback(
-    (path: string) => {
-      const store = useAppStore.getState();
-      const apply = (): void => {
-        store.setWorkspaceProject(
-          store.activeSessionPath,
-          path === store.activeProject?.path ? null : path,
-        );
-      };
-      // Inside a task session the pick doubles as the task's active work dir;
-      // persist first so the UI never points at a dir the task rejected.
-      const activeCwd = store.activeSessionPath
-        ? store.sessions.get(store.activeSessionPath)?.cwd
-        : undefined;
-      const task = activeCwd
-        ? store.tasks.find((candidate) => candidate.path === activeCwd)
-        : undefined;
-      const update: TaskUpdate | null = task
-        ? task.workDirs.includes(path)
-          ? { setActiveWorkDir: path }
-          : path === task.path
-            ? { setActiveWorkDir: null }
-            : null
-        : null;
-      if (!task || !update) {
-        apply();
-        return;
-      }
-      void handleUpdateTask(task.path, update).then((result) => {
-        if (result.success) apply();
-        else console.error('Failed to set the task working directory:', result.error);
-      });
-    },
-    [handleUpdateTask],
-  );
+  const handleSelectWorkspaceProject = useCallback((path: string) => {
+    const store = useAppStore.getState();
+    store.setWorkspaceProject(
+      store.activeSessionPath,
+      path === store.activeProject?.path ? null : path,
+    );
+  }, []);
 
   const chatFiles = useMemo<ChatFiles>(
     () => ({ cwd: activeCwd, onOpenFile: handleOpenFile }),
@@ -1665,26 +1625,6 @@ function App(): React.JSX.Element {
       return result;
     },
     [handleNewSessionForProject],
-  );
-
-  /** A chip click: remembers the choice and points Files/Git at it for this session. */
-  const handleSelectTaskWorkDir = useCallback(
-    (taskPath: string, dir: string | null) => {
-      void handleUpdateTask(taskPath, { setActiveWorkDir: dir }).then((result) => {
-        if (!result.success) {
-          console.error('Failed to set the task working directory:', result.error);
-          return;
-        }
-        const store = useAppStore.getState();
-        const activeCwd = store.activeSessionPath
-          ? store.sessions.get(store.activeSessionPath)?.cwd
-          : undefined;
-        if (activeCwd === taskPath) {
-          store.setWorkspaceProject(store.activeSessionPath, dir ?? taskPath);
-        }
-      });
-    },
-    [handleUpdateTask],
   );
 
   /** A switcher task pick: resume its latest chat, or start one when it has none. */
@@ -1973,7 +1913,7 @@ function App(): React.JSX.Element {
                   projectPath={workspaceProject.path}
                   projectName={workspaceProject.name}
                   projects={recentProjects}
-                  taskProjects={taskProjects}
+                  taskProject={taskProject}
                   selectedFilePath={selectedFilePath}
                   revealedDirectory={
                     revealedDirectory?.projectPath === workspaceProjectPath
@@ -1993,7 +1933,7 @@ function App(): React.JSX.Element {
                   projectPath={workspaceProject.path}
                   projectName={workspaceProject.name}
                   projects={recentProjects}
-                  taskProjects={taskProjects}
+                  taskProject={taskProject}
                   onSelectProject={handleSelectWorkspaceProject}
                   workspace={gitWorkspace}
                   onGitBranchChanged={refreshGitBranch}
@@ -2014,7 +1954,6 @@ function App(): React.JSX.Element {
                   onNewSessionForProject={handleNewSessionForProject}
                   onCreateTask={handleCreateTask}
                   onUpdateTask={handleUpdateTask}
-                  onSelectTaskWorkDir={handleSelectTaskWorkDir}
                   onResumeSession={handleResumeSession}
                   onOpenProject={handleOpenProject}
                   onRemoveProject={handleRemoveProject}
@@ -2196,7 +2135,7 @@ function App(): React.JSX.Element {
                             onSelectThinkingLevel={handleSelectThinkingLevel}
                             onRequestModelRefresh={handleRequestModelRefresh}
                             userHistory={userHistory}
-                            workdirPicker={workdirPicker}
+                            recentProjects={recentProjects}
                           />
                         </div>
                       </div>
@@ -2231,7 +2170,6 @@ function App(): React.JSX.Element {
                               pickerTasks={pickerTasks}
                               activeProject={composerProject}
                               onSelectProject={handleSelectProject}
-                              workdirPicker={workdirPicker}
                             />
                           </div>
                         ) : (
@@ -2260,7 +2198,7 @@ function App(): React.JSX.Element {
                                 onSelectThinkingLevel={handleSelectThinkingLevel}
                                 onRequestModelRefresh={handleRequestModelRefresh}
                                 userHistory={draftUserHistory}
-                                workdirPicker={workdirPicker}
+                                recentProjects={recentProjects}
                               />
                             </div>
                           </>

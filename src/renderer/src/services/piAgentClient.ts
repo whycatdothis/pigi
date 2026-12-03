@@ -28,10 +28,6 @@ import type {
   ProjectStateResult,
   ListTasksResult,
   PickDirectoryResult,
-  ClassifyTaskDirsResult,
-  TaskDirCandidate,
-  TaskDirEvent,
-  TaskDirSource,
   TaskResult,
   TaskUpdate,
   PromptAttachment,
@@ -167,33 +163,6 @@ export async function createTask(name: string): Promise<TaskResult> {
 
 export async function updateTask(taskPath: string, update: TaskUpdate): Promise<TaskResult> {
   return window.piApi.updateTask(taskPath, update);
-}
-
-export async function reportTaskDirs(
-  taskPath: string,
-  paths: string[],
-  source: TaskDirSource,
-): Promise<TaskResult> {
-  return window.piApi.reportTaskDirs(taskPath, paths, source);
-}
-
-/**
- * One batched LLM call on the session's own worker, scoring how likely each
- * candidate dir belongs to the task's working set. Fired mid-run in batches
- * and once at run end, on the provider path the run already warmed; a failure
- * result means "keep the heuristics".
- */
-export async function classifyTaskDirs(
-  sessionPath: string,
-  request: {
-    taskName: string;
-    workDirs: string[];
-    historyDirs: string[];
-    dirLog: TaskDirEvent[];
-    candidates: TaskDirCandidate[];
-  },
-): Promise<ClassifyTaskDirsResult> {
-  return send<ClassifyTaskDirsResult>(sessionPath, { type: 'classify_task_dirs', ...request });
 }
 
 /** Native directory picker with no side effects; null path means canceled. */

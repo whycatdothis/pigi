@@ -7,10 +7,6 @@ function task(path: string): TaskInfo {
   return {
     name: path,
     path,
-    workDirs: [],
-    suggestedDirs: [],
-    activeWorkDir: null,
-    dirLog: [],
     hidden: false,
     emoji: null,
   };

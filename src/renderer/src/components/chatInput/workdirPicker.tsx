@@ -1,8 +1,8 @@
-import { Fragment, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import fuzzysort from 'fuzzysort';
 import { IconFolderOpen } from '@tabler/icons-react';
-import { baseName, cn, tildePath } from '../../lib/utils';
-import type { WorkdirPickerSections } from '../../lib/workdirPickerSections';
+import type { ProjectDirectory } from '../../../../shared/ipcContract';
+import { tildePath } from '../../lib/utils';
 import { getHomeDir, pickDirectory } from '../../services/piAgentClient';
 import {
   Command,
@@ -11,94 +11,41 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-  CommandSeparator,
 } from '../ui/command';
 import { InputGroupButton } from '../ui/input-group';
 import { Popover, PopoverAnchor, PopoverContent } from '../ui/popover';
 
-interface DirEntry {
-  path: string;
-  name: string;
-  section: 'task' | 'history' | 'project';
-}
-
 /**
- * The inline "Add directory" picker's list: the task's own directories on
- * top, every other directory (other tasks' and recent projects) merged below
- * without a divider. The filter input sits at the bottom like the git branch
- * picker's, with an Open button inside it for the system dialog. Picking a
- * row inserts a directory chip into the composer.
+ * The composer's directory picker: one list of recent projects for every
+ * composer, plus an Open button in the filter input for the system dialog.
+ * Picking a row inserts a directory chip.
  */
 export function WorkdirPicker({
   anchor,
-  sections,
+  projects,
+  query = '',
+  autoFocusFilter = true,
   onPick,
   onClose,
 }: {
-  /** The composer's inline button the popover is anchored to. */
+  /** The composer's directory button the popover is anchored to. */
   anchor: HTMLElement;
-  sections: WorkdirPickerSections;
+  projects: ProjectDirectory[];
+  /** Text typed into the prompt after the `$`; filters the list like the box would. */
+  query?: string;
+  /** False when a keystroke opened it: the caret belongs to the prompt, not the filter. */
+  autoFocusFilter?: boolean;
   onPick: (path: string) => void;
   onClose: () => void;
 }): React.JSX.Element {
   const [search, setSearch] = useState('');
   const homeDir = getHomeDir();
 
-  const groups = useMemo<DirEntry[][]>(() => {
-    // A path lists once, in the first (most specific) section that claims it.
-    const seen = new Set<string>();
-    const dedupe = (entries: DirEntry[]): DirEntry[] =>
-      entries.filter((entry) => {
-        if (seen.has(entry.path)) return false;
-        seen.add(entry.path);
-        return true;
-      });
-    const own = dedupe(
-      sections.taskDirs.map((dir) => ({
-        path: dir,
-        name: baseName(dir),
-        section: 'task' as const,
-      })),
-    );
-    const rest = dedupe([
-      ...sections.historyDirs.map((dir) => ({
-        path: dir,
-        name: baseName(dir),
-        section: 'history' as const,
-      })),
-      ...sections.projects.map((project) => ({
-        path: project.path,
-        name: project.name,
-        section: 'project' as const,
-      })),
-    ]);
-    return [own, rest].filter((group) => group.length > 0);
-  }, [sections]);
-
+  const filter = autoFocusFilter ? search : query;
   const filtered = useMemo(() => {
-    if (!search.trim()) return null;
-    return fuzzysort.go(search, groups.flat(), { key: 'name' }).map((result) => result.obj);
-  }, [search, groups]);
-
-  const renderEntry = (entry: DirEntry): React.JSX.Element => (
-    <CommandItem
-      key={entry.path}
-      value={entry.path}
-      title={tildePath(entry.path, homeDir)}
-      className="h-8"
-      onSelect={() => onPick(entry.path)}
-    >
-      <IconFolderOpen
-        className={cn(
-          'size-4 shrink-0',
-          entry.section === 'task' ? 'text-[var(--system-accent)]' : 'text-muted-foreground',
-        )}
-      />
-      <span className={cn('truncate', entry.section === 'task' && 'text-[var(--system-accent)]')}>
-        {entry.name}
-      </span>
-    </CommandItem>
-  );
+    if (!filter.trim()) return projects;
+    return fuzzysort.go(filter, projects, { key: 'name' }).map((result) => result.obj);
+  }, [filter, projects]);
 
   return (
     <Popover
@@ -114,24 +61,36 @@ export function WorkdirPicker({
         className="w-72 gap-0 p-0"
         // Focus goes back to the composer, not the widget's DOM button.
         onCloseAutoFocus={(event) => event.preventDefault()}
+        // Opened by a keystroke, the picker must not take focus: the editor's
+        // blur closes every suggestion, which would exit the very trigger that
+        // opened this. The typed text still filters the list, below.
+        onOpenAutoFocus={autoFocusFilter ? undefined : (event) => event.preventDefault()}
+        // A typeahead, not a dialog: only a click elsewhere or Escape closes
+        // it. A focus event alone can be the editor taking focus back as the
+        // popover mounts, and dismissing on that would flash it away.
+        onFocusOutside={(event) => event.preventDefault()}
       >
         <Command shouldFilter={false}>
           <CommandList className="max-h-64">
             <CommandEmpty>No directories found</CommandEmpty>
-            {filtered ? (
-              <CommandGroup>{filtered.map(renderEntry)}</CommandGroup>
-            ) : (
-              groups.map((group, index) => (
-                <Fragment key={group[0].section}>
-                  {index > 0 && <CommandSeparator className="mx-2 my-1 bg-foreground/10" />}
-                  <CommandGroup>{group.map(renderEntry)}</CommandGroup>
-                </Fragment>
-              ))
-            )}
+            <CommandGroup>
+              {filtered.map((project) => (
+                <CommandItem
+                  key={project.path}
+                  value={project.path}
+                  title={tildePath(project.path, homeDir)}
+                  className="h-8"
+                  onSelect={() => onPick(project.path)}
+                >
+                  <IconFolderOpen className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="truncate">{project.name}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
           </CommandList>
           <CommandInput
-            autoFocus
-            value={search}
+            autoFocus={autoFocusFilter}
+            value={filter}
             onValueChange={setSearch}
             placeholder="Filter directories"
             endAddon={

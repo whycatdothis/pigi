@@ -19,7 +19,6 @@ export interface SidebarProps {
   onNewSessionForProject: (path: string) => void;
   onCreateTask: (name: string) => Promise<TaskResult>;
   onUpdateTask: (taskPath: string, update: TaskUpdate) => Promise<TaskResult>;
-  onSelectTaskWorkDir: (taskPath: string, dir: string | null) => void;
   onResumeSession: (session: PiSessionInfo) => void;
   onOpenProject: () => void;
   onRemoveProject: (path: string) => void;

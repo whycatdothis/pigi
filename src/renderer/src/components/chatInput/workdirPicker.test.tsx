@@ -8,11 +8,7 @@ vi.mock('../../services/piAgentClient', () => ({
   pickDirectory: vi.fn(),
 }));
 
-import type { ProjectDirectory, TaskDirEvent, TaskInfo } from '../../../../shared/ipcContract';
-import {
-  buildWorkdirPickerSections,
-  type WorkdirPickerSections,
-} from '../../lib/workdirPickerSections';
+import type { ProjectDirectory } from '../../../../shared/ipcContract';
 import { pickDirectory } from '../../services/piAgentClient';
 import { WorkdirPicker } from './workdirPicker';
 
@@ -20,36 +16,18 @@ const pickDirectoryMock = vi.mocked(pickDirectory);
 
 const project = (path: string): ProjectDirectory => ({ path, name: path.split('/').pop() ?? path });
 
-const task = (path: string, workDirs: string[], dirLog: TaskDirEvent[] = []): TaskInfo => ({
-  name: path.split('/').pop() ?? path,
-  path,
-  workDirs,
-  suggestedDirs: [],
-  activeWorkDir: null,
-  dirLog,
-  hidden: false,
-  emoji: null,
-});
-
-const dirEvent = (dir: string, action: TaskDirEvent['action']): TaskDirEvent => ({
-  dir,
-  action,
-  source: 'manual',
-  at: 1,
-});
-
-const SECTIONS: WorkdirPickerSections = {
-  taskDirs: ['/work/alpha', '/work/beta'],
-  historyDirs: ['/work/old-thing'],
-  projects: [project('/repo/pigi'), project('/repo/main')],
-};
+const PROJECTS: ProjectDirectory[] = [
+  project('/repo/pigi'),
+  project('/repo/main'),
+  project('/work/other-thing'),
+];
 
 function renderPicker(onPick = vi.fn(), onClose = vi.fn()): { onPick: ReturnType<typeof vi.fn> } {
   render(
     <div>
       <WorkdirPicker
         anchor={document.createElement('button')}
-        sections={SECTIONS}
+        projects={PROJECTS}
         onPick={onPick}
         onClose={onClose}
       />
@@ -66,57 +44,34 @@ afterEach(() => {
 });
 
 describe('WorkdirPicker', () => {
-  it('lists the task directories first, then history and projects merged', async () => {
+  it('lists the recent projects in one flat list', async () => {
     renderPicker();
     await screen.findByPlaceholderText('Filter directories');
 
-    expect(optionNames()).toEqual(['alpha', 'beta', 'old-thing', 'pigi', 'main']);
-    // The task's own rows read in accent, like the workdir rows elsewhere.
-    expect(screen.getByText('alpha')).toHaveClass('text-[var(--system-accent)]');
-    expect(screen.getByText('old-thing')).not.toHaveClass('text-[var(--system-accent)]');
+    expect(optionNames()).toEqual(['pigi', 'main', 'other-thing']);
   });
 
-  it('lists a directory once, in the most specific section', async () => {
-    render(
-      <div>
-        <WorkdirPicker
-          anchor={document.createElement('button')}
-          sections={{
-            taskDirs: ['/work/alpha'],
-            historyDirs: ['/work/alpha', '/repo/pigi'],
-            projects: [project('/repo/pigi')],
-          }}
-          onPick={vi.fn()}
-          onClose={vi.fn()}
-        />
-      </div>,
-    );
-    await screen.findByPlaceholderText('Filter directories');
-
-    expect(optionNames()).toEqual(['alpha', 'pigi']);
-  });
-
-  it('filters across every section into one flat list', async () => {
+  it('filters the list to the matching names', async () => {
     renderPicker();
     const input = await screen.findByPlaceholderText('Filter directories');
 
-    fireEvent.change(input, { target: { value: 'old' } });
+    fireEvent.change(input, { target: { value: 'oth' } });
 
-    expect(optionNames()).toEqual(['old-thing']);
+    expect(optionNames()).toEqual(['other-thing']);
   });
 
   it('picks a row by click and by Enter on the first match', async () => {
     const { onPick } = renderPicker();
     const input = await screen.findByPlaceholderText('Filter directories');
 
-    fireEvent.change(input, { target: { value: 'beta' } });
+    fireEvent.change(input, { target: { value: 'main' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(onPick).toHaveBeenCalledWith('/work/beta');
+    expect(onPick).toHaveBeenCalledWith('/repo/main');
 
     // The app closes the popover on a pick; the mock does not, so reset the filter.
     fireEvent.change(input, { target: { value: '' } });
-    fireEvent.click(await screen.findByRole('option', { name: 'alpha' }));
-    expect(onPick).toHaveBeenCalledWith('/work/alpha');
+    fireEvent.click(await screen.findByRole('option', { name: 'pigi' }));
+    expect(onPick).toHaveBeenCalledWith('/repo/pigi');
   });
 
   it('closes on Escape', async () => {
@@ -143,58 +98,5 @@ describe('WorkdirPicker', () => {
     fireEvent.click(openButton);
     await vi.waitFor(() => expect(pickDirectoryMock).toHaveBeenCalledTimes(2));
     expect(onPick).not.toHaveBeenCalled();
-  });
-});
-
-describe('buildWorkdirPickerSections', () => {
-  it('returns null when the cwd is not a task', () => {
-    expect(buildWorkdirPickerSections([task('/tasks/a', [])], '/elsewhere', [])).toBeNull();
-  });
-
-  it('splits dirs into task, history and project sections, each claimed once', () => {
-    const sections = buildWorkdirPickerSections(
-      [task('/tasks/a', ['/work/alpha']), task('/tasks/b', ['/work/alpha', '/work/beta'])],
-      '/tasks/a',
-      [project('/work/beta'), project('/repo/pigi')],
-    );
-
-    expect(sections).toEqual({
-      taskDirs: ['/work/alpha'],
-      historyDirs: ['/work/beta'],
-      projects: [project('/repo/pigi')],
-    });
-  });
-
-  it('hides directories the user removed or dismissed from this task', () => {
-    const sections = buildWorkdirPickerSections(
-      [
-        task(
-          '/tasks/a',
-          ['/work/alpha'],
-          [
-            dirEvent('/work/removed', 'removed'),
-            dirEvent('/work/dismissed', 'dismissed'),
-            dirEvent('/work/back', 'removed'),
-            dirEvent('/work/back', 'added'),
-          ],
-        ),
-        task('/tasks/b', ['/work/removed', '/work/dismissed', '/work/back']),
-      ],
-      '/tasks/a',
-      [project('/work/removed'), project('/work/dismissed'), project('/work/back')],
-    );
-
-    expect(sections?.historyDirs).toEqual(['/work/back']);
-    expect(sections?.projects).toEqual([]);
-  });
-
-  it('only rejects for the task that removed the directory', () => {
-    const sections = buildWorkdirPickerSections(
-      [task('/tasks/a', [], [dirEvent('/work/beta', 'removed')]), task('/tasks/b', [])],
-      '/tasks/b',
-      [project('/work/beta')],
-    );
-
-    expect(sections?.projects).toEqual([project('/work/beta')]);
   });
 });

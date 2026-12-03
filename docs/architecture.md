@@ -738,6 +738,26 @@ picker. The channel accepts any directory the renderer asks for (absolute
 paths, `..`, `~`), the same trust level as file preview and the agent's own
 tools; revisit this if the renderer can ever load untrusted content.
 
+### Directory chips and the bottom-row pickers
+
+`$` opens the directory picker: a flat list of `recentProjects` plus an Open
+button that runs the native dialog, in every composer. The trigger is a
+bare `Suggestion` plugin (`directorySuggestion` in `composerExtensions.ts`)
+rather than a Mention node, because nothing is inserted — its only jobs are to
+notice a standalone `$` and to report the trigger's range. `allowedPrefixes`
+keeps `$HOME` and `costs 5$` ordinary text, exactly as `@` is kept out of
+emails. The plugin reports the range, so a pick replaces the trigger (and any
+query typed after it) with a `pathReference` chip; a programmatic text change
+exits the suggestion, so a stale offset can never delete a character of
+something else.
+
+The picker is the same component whether a keystroke or the `Add directory`
+button opened it; only the focus differs. Opened by a keystroke it must not
+take focus, because the editor's blur closes every suggestion — including the
+trigger that opened it. The button beside it presses the `@` the mention
+plugin listens for (adding the separator that plugin requires), so there is
+one file picker, not two.
+
 ## Why This Design
 
 | Decision                                | Rationale                                                                                                                                               |
@@ -1172,7 +1192,7 @@ src/
 │   ├── processes/
 │   │   └── createPiAgentProcess.ts  # Utility process spawner
 │   ├── tasks/
-│   │   └── taskStore.ts          # ~/.pigi/tasks: task.json, managed AGENTS.md block, git init
+│   │   └── taskStore.ts          # ~/.pigi/tasks: task.json, AGENTS.md, git init
 │   └── windows/
 │       ├── createMainWindow.ts
 │       └── createUpdateProgressWindow.ts  # titled, content-sized update window (see auto-update.md)
@@ -1195,7 +1215,7 @@ src/
         │   ├── rightSidebar/     # tabbed right sidebar
         │   ├── session/          # sidebar entry, session toolbar, switcher
         │   ├── sessionTree/      # tree dialog, rows, branch lines, help
-        │   ├── sidebar/          # project, task and session lists (task chips, new-task dialog)
+        │   ├── sidebar/          # project, task and session lists (new-task dialog)
         │   ├── terminal/         # terminal panel, controller, theme
         │   ├── transcript/       # message list, its rows, search, mini-map
         │   ├── update/           # the standalone update progress window (see auto-update.md)

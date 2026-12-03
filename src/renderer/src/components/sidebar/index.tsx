@@ -258,7 +258,6 @@ export default memo(function Sidebar({
   onNewSessionForProject,
   onCreateTask,
   onUpdateTask,
-  onSelectTaskWorkDir,
   onResumeSession,
   onOpenProject,
   onRemoveProject,
@@ -545,8 +544,8 @@ export default memo(function Sidebar({
                     className="max-w-64 flex-col items-start gap-1.5 text-left"
                   >
                     <span>A task groups chats around a job, not a project.</span>
-                    <span>Mention a directory and it becomes a working directory of the task.</span>
                     <span>Its own folder is a git repo, handy for notes and plans.</span>
+                    <span>Add a directory in the composer to work in another repo.</span>
                   </TooltipContent>
                 </Tooltip>
                 <div className="ml-auto flex items-center gap-1.5 pr-3">
@@ -615,7 +614,6 @@ export default memo(function Sidebar({
                     onRenameSession={onRenameSession}
                     getProjectSessions={getProjectSessions}
                     onUpdateTask={onUpdateTask}
-                    onSelectWorkDir={onSelectTaskWorkDir}
                     onReorderTasks={handleReorderTasks}
                   />
                 </SidebarGroupContent>

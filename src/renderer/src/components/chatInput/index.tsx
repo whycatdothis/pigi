@@ -12,7 +12,7 @@ import {
 } from 'react';
 import { EditorContent, useEditor, type EditorEvents, type EditorOptions } from '@tiptap/react';
 import { toast } from 'sonner';
-import { IconArrowUp, IconFolderPlus, IconSquare } from '@tabler/icons-react';
+import { IconArrowUp, IconSquare } from '@tabler/icons-react';
 import type {
   ChatAttachmentKind,
   ModelInfo,
@@ -58,23 +58,22 @@ import { SlashCommandPopover } from './slashCommandPopover';
 import { AttachmentChips, AttachmentPickerButton } from './attachmentPicker';
 import { FileMentionPopover } from './fileMentionPopover';
 import { PathMentionPopover } from './pathMentionPopover';
-import { WorkdirPicker } from './workdirPicker';
-import {
-  sameWorkdirPickerSections,
-  type WorkdirPickerSections,
-} from '../../lib/workdirPickerSections';
+import { ComposerPickerButtons } from './composerPickerButtons';
 import {
   COMPOSER_TEXT_START,
   createComposerExtensions,
+  exitDirectorySuggestion,
   exitPathSuggestion,
   exitReferenceSuggestion,
   exitReferenceSuggestions,
   hasActiveSuggestion,
   insertDirectoryChip,
+  insertDirectoryChipAt,
   lineEdgeForKey,
   moveCaretToLineEdge,
   replaceComposerText,
   type ComposerSuggestion,
+  type DirectoryTrigger,
   type PathSuggestion,
 } from './composerExtensions';
 
@@ -113,14 +112,12 @@ interface ChatInputProps {
   pickerTasks?: TaskInfo[];
   activeProject?: ProjectDirectory | null;
   onSelectProject?: (path: string) => void;
-  /** Task context: shows the inline "Add directory" button at the caret. */
-  workdirPicker?: WorkdirPickerSections | null;
 }
 
 const MODEL_FALLBACK = 'Model';
 const THINKING_FALLBACK = 'Thinking';
 const COMPOSER_PLACEHOLDER =
-  'Type @ for a file, / for a skill or command, or a path with auto complete. Paste images or files.';
+  'Type @ for a file, $ for a directory, / for a skill or command, or a path with auto complete. Paste images or files.';
 const NEW_SESSION_HEADING = 'Here we go!';
 const NO_COMMANDS: ReadonlySet<string> = new Set();
 const EMPTY_FILE_MATCHES: string[] = [];
@@ -140,17 +137,13 @@ interface ComposerHandlers {
 }
 
 /** Props are stable while a turn streams except the prompt history, which the
- *  transcript rebuilds on every batch, and the workdir picker sections, which
- *  task upserts rebuild on every report: compare those two by content, so a
- *  token arriving does not reconcile the whole composer. */
+ *  transcript rebuilds on every batch: compare it by content, so a token
+ *  arriving does not reconcile the whole composer. */
 function sameProps(previous: ChatInputProps, next: ChatInputProps): boolean {
   const keys = Object.keys(next) as (keyof ChatInputProps)[];
   if (keys.length !== Object.keys(previous).length) return false;
   return keys.every((key) => {
     if (key === 'userHistory') return sameStrings(previous.userHistory, next.userHistory);
-    if (key === 'workdirPicker') {
-      return sameWorkdirPickerSections(previous.workdirPicker, next.workdirPicker);
-    }
     return Object.is(previous[key], next[key]);
   });
 }
@@ -189,7 +182,6 @@ export default memo(function ChatInput({
   pickerTasks = [],
   activeProject = null,
   onSelectProject,
-  workdirPicker = null,
 }: ChatInputProps): React.JSX.Element {
   // Which input box currently owns the composer: the active session's path, or
   // NEW_CHAT_DRAFT_KEY while composing the first message of a new chat.
@@ -219,6 +211,9 @@ export default memo(function ChatInput({
 
   // Hash autocomplete state for project switching (#)
   const [hashMode, setHashMode] = useState(false);
+  // Where the `$` that opened the directory picker sits, so the pick can
+  // consume it. Null means the picker is closed; the button opens it on its own.
+  const [dollarTrigger, setDollarTrigger] = useState<DirectoryTrigger | null>(null);
 
   // Files and images attached to the next message. Kept in a ref alongside
   // state so async paste/picker handlers always see the latest list.
@@ -244,9 +239,6 @@ export default memo(function ChatInput({
     drop: () => false,
   });
 
-  // The "Add directory" picker's anchor: the button that opened it.
-  const [workdirAnchor, setWorkdirAnchor] = useState<HTMLElement | null>(null);
-
   const handleSuggestionChange = useCallback(
     (kind: ChatReferenceKind, next: ComposerSuggestion | null) => {
       setSuggestion((current) => next ?? (current?.kind === kind ? null : current));
@@ -260,11 +252,18 @@ export default memo(function ChatInput({
     setSelectedPathIndex(0);
   }, []);
 
+  // The plugin reports the trigger's range, not a caret guess: a programmatic
+  // text change exits it, so a stale offset can never reach a pick.
+  const handleDirectorySuggestionChange = useCallback((next: DirectoryTrigger | null) => {
+    setDollarTrigger(next);
+  }, []);
+
   const [extensions] = useState(() =>
     createComposerExtensions({
       placeholder: COMPOSER_PLACEHOLDER,
       onSuggestionChange: handleSuggestionChange,
       onPathSuggestionChange: handlePathSuggestionChange,
+      onDirectorySuggestionChange: handleDirectorySuggestionChange,
     }),
   );
   const [editorProps] = useState<EditorOptions['editorProps']>(() => ({
@@ -698,6 +697,17 @@ export default memo(function ChatInput({
     [editor, suggestion],
   );
 
+  // A pick consumes the `$` it was opened by, so the chip is all that lands in
+  // the prompt; the button's own pick just lands at the caret.
+  const handlePickDirectory = useCallback(
+    (path: string) => {
+      if (dollarTrigger === null) insertDirectoryChip(editor, path);
+      else insertDirectoryChipAt(editor, dollarTrigger.from, path);
+      setDollarTrigger(null);
+    },
+    [editor, dollarTrigger],
+  );
+
   const handleSend = useCallback(() => {
     const text = composer.getText().trim();
     const pendingAttachments = attachmentsRef.current;
@@ -740,6 +750,14 @@ export default memo(function ChatInput({
   const handleKeyDown = useCallback(
     (event: KeyboardEvent): boolean => {
       if (event.isComposing || event.key === 'Process') return false;
+
+      // The `$` picker keeps its filter in the popover, but the keyboard stays
+      // in the prompt: Esc closes it, and a typed query is discarded so the
+      // `$` alone is left behind as ordinary text.
+      if (dollarTrigger !== null && event.key === 'Escape') {
+        exitDirectorySuggestion(editor.view);
+        return true;
+      }
 
       // Cocoa's paragraph and line motions (Ctrl+A/E, Cmd+←/→, Option+↑/↓)
       // can only reach the ends of this one-paragraph document, i.e. the whole
@@ -844,6 +862,7 @@ export default memo(function ChatInput({
       clearInput,
       insertSlashCommand,
       editor,
+      dollarTrigger,
     ],
   );
 
@@ -933,20 +952,6 @@ export default memo(function ChatInput({
                 onHover={setSelectedSuggestionIndex}
               />
             )}
-            {workdirPicker && workdirAnchor && (
-              <WorkdirPicker
-                anchor={workdirAnchor}
-                sections={workdirPicker}
-                onPick={(path) => {
-                  setWorkdirAnchor(null);
-                  insertDirectoryChip(editor, path);
-                }}
-                onClose={() => {
-                  setWorkdirAnchor(null);
-                  editor.commands.focus();
-                }}
-              />
-            )}
             <InputGroup
               className={cn(
                 // `dark:bg-background` cancels the input group's translucent
@@ -959,14 +964,6 @@ export default memo(function ChatInput({
               )}
               data-has-attachments={attachments.length > 0 || undefined}
             >
-              {/* The Add-directory button floats in the composer's scroll
-                  container, before the editor: the first line starts to its
-                  right, and every line after a hard break starts at the
-                  composer's left edge, under it. h-5.5 plus mt-4 stays inside
-                  the editor's pt-4 + leading-6 first line, so only that line
-                  is shortened. It must stay out of the editor itself: a
-                  ProseMirror widget there pins Chrome's caret to the widget's
-                  box. */}
               <div
                 className={cn(
                   'max-h-[17.5vh] w-full overflow-y-auto',
@@ -974,19 +971,6 @@ export default memo(function ChatInput({
                   'in-data-has-attachments:min-h-0',
                 )}
               >
-                {workdirPicker && (
-                  <button
-                    type="button"
-                    title="Add directory"
-                    aria-label="Add directory"
-                    className="relative z-10 float-left ml-4 mr-1.5 mt-4 flex h-5.5 cursor-pointer items-center gap-1 rounded-chip bg-muted px-1.5 text-ui text-foreground"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={(event) => setWorkdirAnchor(event.currentTarget)}
-                  >
-                    <IconFolderPlus className="size-3.5 shrink-0" />
-                    Add directory
-                  </button>
-                )}
                 <EditorContent editor={editor} className="w-full" />
               </div>
               {attachments.length > 0 && (
@@ -996,8 +980,14 @@ export default memo(function ChatInput({
                 align="block-end"
                 className="min-w-0 justify-between gap-2 px-2.5 pb-2.5 pt-0"
               >
-                <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden px-1">
+                <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-1">
                   <AttachmentPickerButton onPick={(kind) => void handlePickAttachments(kind)} />
+                  <ComposerPickerButtons
+                    editor={editor}
+                    projects={recentProjects}
+                    trigger={dollarTrigger}
+                    onPickDirectory={handlePickDirectory}
+                  />
                 </div>
                 <div className="flex shrink-0 items-center gap-0.5">
                   <ModelSettingsPicker

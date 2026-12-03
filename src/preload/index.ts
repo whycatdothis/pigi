@@ -44,7 +44,6 @@ import {
   type ProjectStateResult,
   type ListTasksResult,
   type PickDirectoryResult,
-  type TaskDirSource,
   type TaskResult,
   type TaskUpdate,
   type SessionListResult,
@@ -423,9 +422,6 @@ const piApi = {
 
   updateTask: (taskPath: string, update: TaskUpdate): Promise<TaskResult> =>
     ipcRenderer.invoke(PiChannel.UpdateTask, taskPath, update),
-
-  reportTaskDirs: (taskPath: string, paths: string[], source: TaskDirSource): Promise<TaskResult> =>
-    ipcRenderer.invoke(PiChannel.ReportTaskDirs, taskPath, paths, source),
 
   /** Native directory picker with no side effects; the caller owns the picked path. */
   pickDirectory: (): Promise<PickDirectoryResult> => ipcRenderer.invoke(PiChannel.PickDirectory),

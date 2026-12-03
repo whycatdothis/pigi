@@ -393,9 +393,9 @@ function toProjectDirectory(path: string, name?: string): ProjectDirectory {
   return { path, name: name ?? baseName(path) };
 }
 
-/** The task a path belongs to: its directory or one of its working directories. */
+/** The task a path belongs to, when the path is that task's directory. */
 function taskForPath(tasks: TaskInfo[], path: string): TaskInfo | undefined {
-  return tasks.find((task) => task.path === path || task.workDirs.includes(path));
+  return tasks.find((task) => task.path === path);
 }
 
 /** The Files/Git project of a session: its own choice while that project still exists, else the active one. */
@@ -419,21 +419,12 @@ export function workspaceProjectForSession({
     const chosen = recentProjects.find((project) => project.path === chosenPath);
     if (chosen) return chosen;
     const chosenTask = taskForPath(tasks, chosenPath);
-    if (chosenTask) {
-      return chosenTask.path === chosenPath
-        ? toProjectDirectory(chosenTask.path, chosenTask.name)
-        : toProjectDirectory(chosenPath);
-    }
+    if (chosenTask) return toProjectDirectory(chosenTask.path, chosenTask.name);
   }
-  // A task session with no explicit choice browses the task's active working
-  // directory, or the task directory itself (its documents) when none is set.
+  // A task session browses the task directory: its own documents.
   const cwd = activeSessionPath ? sessions.get(activeSessionPath)?.cwd : undefined;
   const task = cwd ? tasks.find((candidate) => candidate.path === cwd) : undefined;
-  if (task) {
-    return task.activeWorkDir
-      ? toProjectDirectory(task.activeWorkDir)
-      : toProjectDirectory(task.path, task.name);
-  }
+  if (task) return toProjectDirectory(task.path, task.name);
   return activeProject;
 }
 

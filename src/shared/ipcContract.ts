@@ -64,11 +64,9 @@ export interface ProjectDirectory {
 }
 
 /**
- * A pigi task: a directory under ~/.pigi/tasks that coordinates work across
- * several working directories. The task directory is the session cwd; the
- * state below lives in `<task>/.pigi/task.json` (gitignored, validated on
- * read, rebuilt empty when corrupt). Tombstones (`removedDirs`) stay in that
- * file: they are the store's private memory, nothing the renderer shows.
+ * A pigi task: a directory under ~/.pigi/tasks that a chat runs in. The task
+ * directory is the session cwd; the state below lives in `<task>/.pigi/task.json`
+ * (gitignored, validated on read, rebuilt empty when corrupt).
  */
 export interface TaskInfo {
   /** Display name: the rename stored in task.json, or the directory name. */
@@ -76,14 +74,6 @@ export interface TaskInfo {
   /** Absolute path of the task directory. The directory keeps its birth name:
       identity and session grouping key off it, so a rename never moves it. */
   path: string;
-  /** Directories the task works in, absolute. */
-  workDirs: string[];
-  /** Dirs pigi noticed in tool calls, waiting for the user to accept or dismiss. */
-  suggestedDirs: string[];
-  /** The work dir Files/Git open for this task; null opens the task directory. */
-  activeWorkDir: string | null;
-  /** Recent changes to the directory lists, newest last; the classifier's feedback loop. */
-  dirLog: TaskDirEvent[];
   /** Hidden tasks leave the sidebar's default list but stay searchable. */
   hidden: boolean;
   /** The task's sidebar icon; null falls back to the generic task icon. */
@@ -101,16 +91,8 @@ export const TASK_NAME_PATTERN = /^[^/.][^/]{0,63}$/;
 export const TASK_NAME_ERROR =
   'Task names cannot contain / or start with a dot (max 64 characters).';
 
-/** Edits a task's directory lists; every field optional, applied in one write. */
+/** Edits a task's name or display state; every field optional, applied in one write. */
 export interface TaskUpdate {
-  /** Explicit adds (editor, or dirs the user's prompt named): clears any tombstone. */
-  addWorkDirs?: string[];
-  /** Removes a work dir and records a tombstone so it is not auto-added back. */
-  removeWorkDirs?: string[];
-  /** Dismisses suggestions, recording tombstones for them. */
-  ignoreSuggestedDirs?: string[];
-  /** Must be null (the task directory) or one of the resulting workDirs. */
-  setActiveWorkDir?: string | null;
   /** Display-name override; the directory itself is never renamed. */
   renameTo?: string;
   setHidden?: boolean;
@@ -128,53 +110,6 @@ export type PickDirectoryResult =
   | { success: false; error: string };
 
 export type TaskResult = { success: true; task: TaskInfo } | { success: false; error: string };
-
-/**
- * Where a reported path was seen: the user's own words add outright, the
- * run-end classifier's confident picks add outright too, and anything only
- * observed (tool calls, assistant messages) becomes a suggestion.
- */
-export type TaskDirSource = 'prompt' | 'tool' | 'model';
-
-/** Who changed a task's directory lists: the user's hand, a prompt's words, or the classifier. */
-export type TaskDirEventSource = 'manual' | 'prompt' | 'model';
-
-/**
- * One change to a task's directory lists, kept as classifier feedback: adds
- * are confirmed ground truth, removals and dismissals are negative examples.
- */
-export interface TaskDirEvent {
-  dir: string;
-  action: 'added' | 'removed' | 'dismissed';
-  source: TaskDirEventSource;
-  /** Epoch ms. */
-  at: number;
-}
-
-/**
- * A directory the run-end classifier judges, with the evidence that raised it.
- */
-export interface TaskDirCandidate {
-  dir: string;
-  /** Where the mention happened. Dirs typed into the prompt are added
-     outright and never become candidates; attached files do. */
-  seenIn: 'tool' | 'assistant' | 'prompt';
-  /** Short snippet around the mention, so the model sees how the dir was used. */
-  context: string;
-}
-
-/** One classification call scores at most this many candidates. */
-export const TASK_DIR_CLASSIFY_MAX_CANDIDATES = 30;
-
-/** The classifier's verdict for one candidate: probability it is a working directory. */
-export interface TaskDirVerdict {
-  dir: string;
-  p: number;
-}
-
-export type ClassifyTaskDirsResult =
-  | { success: true; verdicts: TaskDirVerdict[] }
-  | { success: false; error: string };
 
 export type ChatAttachmentKind = 'image' | 'file';
 
@@ -609,24 +544,7 @@ export type PiCommand =
   | { type: 'login_oauth'; providerId: string }
   | { type: 'login_api_key'; providerId: string; apiKey: string }
   | { type: 'logout'; providerId: string }
-  | { type: 'debug' }
-  /**
-   * Scores a run's candidate directories in one batched LLM call on this
-   * session's own worker: the provider path is already warm from the run and
-   * auto-rename, so the verdicts cost one ordinary-latency request. Carries
-   * everything the model sees, because task state lives in the main process
-   * and the transcript in the renderer — the worker only owns the model.
-   */
-  | {
-      type: 'classify_task_dirs';
-      taskName: string;
-      workDirs: string[];
-      /** Working directories the user keeps across other tasks: what "a working dir" looks like. */
-      historyDirs: string[];
-      /** This task's past adds/removals/dismissals, newest last. */
-      dirLog: TaskDirEvent[];
-      candidates: TaskDirCandidate[];
-    };
+  | { type: 'debug' };
 
 /** Wire format for a command request (renderer → utility via port) */
 export interface PiRequest {
@@ -840,11 +758,9 @@ export enum PiChannel {
   ListTasks = 'pi:list_tasks',
   /** renderer → main: create a task directory (git init, AGENTS.md, task.json) */
   CreateTask = 'pi:create_task',
-  /** renderer → main: edit a task's directory lists (TaskUpdate) */
+  /** renderer → main: edit a task (TaskUpdate) */
   UpdateTask = 'pi:update_task',
-  /** renderer → main: dirs seen in a task session; prompt dirs add, tool dirs suggest */
-  ReportTaskDirs = 'pi:report_task_dirs',
-  /** renderer → main: native directory picker with no side effects (task work dirs) */
+  /** renderer → main: native directory picker with no side effects (composer directory chips) */
   PickDirectory = 'pi:pick_directory',
   /** renderer → main: rename a persisted (non-running) session */
   RenamePersistedSession = 'pi:rename_persisted_session',

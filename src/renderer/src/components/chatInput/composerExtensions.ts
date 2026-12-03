@@ -14,7 +14,8 @@ import { Placeholder, UndoRedo } from '@tiptap/extensions';
 import { PluginKey, Selection, type EditorState } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
-import {
+import { Extension } from '@tiptap/core';
+import Suggestion, {
   exitSuggestion,
   type SuggestionMatch,
   type SuggestionOptions,
@@ -32,6 +33,7 @@ import {
 } from '../../lib/pathReferences';
 import {
   composerDocumentFromText,
+  DIRECTORY_TRIGGER,
   REFERENCE_TRIGGERS,
   referenceKindForTrigger,
   serializeReference,
@@ -55,7 +57,12 @@ const SUGGESTION_KEYS: Record<ChatReferenceKind, PluginKey> = {
   file: new PluginKey('composerFileSuggestion'),
 };
 const PATH_SUGGESTION_KEY = new PluginKey('composerPathSuggestion');
-const ALL_SUGGESTION_KEYS = [...Object.values(SUGGESTION_KEYS), PATH_SUGGESTION_KEY];
+const DIRECTORY_SUGGESTION_KEY = new PluginKey('composerDirectorySuggestion');
+const ALL_SUGGESTION_KEYS = [
+  ...Object.values(SUGGESTION_KEYS),
+  PATH_SUGGESTION_KEY,
+  DIRECTORY_SUGGESTION_KEY,
+];
 const PATH_TRIGGER = '/';
 const PATH_REFERENCE_NODE_NAME = 'pathReference';
 
@@ -69,6 +76,13 @@ export function exitReferenceSuggestion(view: EditorView, kind: ChatReferenceKin
 
 export function exitPathSuggestion(view: EditorView): void {
   if (PATH_SUGGESTION_KEY.getState(view.state)?.active) exitSuggestion(view, PATH_SUGGESTION_KEY);
+}
+
+/** Close the `$` directory picker; the typed trigger stays as plain text. */
+export function exitDirectorySuggestion(view: EditorView): void {
+  if (DIRECTORY_SUGGESTION_KEY.getState(view.state)?.active) {
+    exitSuggestion(view, DIRECTORY_SUGGESTION_KEY);
+  }
 }
 
 /**
@@ -92,6 +106,40 @@ interface ComposerExtensionOptions {
   onSuggestionChange: (kind: ChatReferenceKind, suggestion: ComposerSuggestion | null) => void;
   /** Called with the open path picker, or `null` when it closes. */
   onPathSuggestionChange: (suggestion: PathSuggestion | null) => void;
+  /** Called with the `$` directory picker's trigger range and query, or `null`. */
+  onDirectorySuggestionChange: (trigger: DirectoryTrigger | null) => void;
+}
+
+/** The plugin `Suggestion` builds, as an extension the composer's list can hold. */
+/** The open `$` picker: where its trigger sits, and the text typed after it. */
+export interface DirectoryTrigger {
+  from: number;
+  /** What the prompt has after the `$`, which filters the directory list. */
+  query: string;
+}
+
+function directorySuggestion(
+  options: Omit<SuggestionOptions<unknown, MentionNodeAttrs>, 'editor'>,
+): Extension {
+  return Extension.create({
+    name: 'directorySuggestion',
+    addProseMirrorPlugins() {
+      // The Mention extension gets its editor handed in; a bare plugin has to
+      // read it from the extension's own context.
+      return [Suggestion({ ...options, editor: this.editor })];
+    },
+  });
+}
+
+function directorySuggestionRenderer(
+  onDirectorySuggestionChange: ComposerExtensionOptions['onDirectorySuggestionChange'],
+): SuggestionOptions<unknown, MentionNodeAttrs>['render'] {
+  return () => ({
+    onStart: (props) => onDirectorySuggestionChange({ from: props.range.from, query: props.query }),
+    onUpdate: (props) =>
+      onDirectorySuggestionChange({ from: props.range.from, query: props.query }),
+    onExit: () => onDirectorySuggestionChange(null),
+  });
 }
 
 /** An open path picker in the composer. */
@@ -378,12 +426,39 @@ export function replaceComposerText(
   exitReferenceSuggestions(editor.view);
 }
 
-/** Drop a working-directory chip at the caret; the trailing space commits it. */
+/** Drop a directory chip at the caret; the trailing space commits it. */
 export function insertDirectoryChip(editor: Editor, dir: string): void {
   editor
     .chain()
     .focus()
     .insertContent([pathChipContent(dir, 'directory', ''), { type: 'text', text: ' ' }])
+    .run();
+}
+
+/**
+ * Text that separates a reference trigger from the word before it. The mention
+ * plugin accepts only a space or `(` before `@`, so a button pressing it
+ * mid-word has to add one or the typed `@` would open nothing.
+ */
+export function triggerSeparator(before: string): string {
+  return before === '' || /[\s(]$/.test(before) ? '' : ' ';
+}
+
+/**
+ * Replace the `$...` token at `from` with a directory chip. The trigger and any
+ * query typed after it are consumed, so only the chip reaches the prompt; the
+ * token is read from the document rather than assumed to be one `$`.
+ */
+export function insertDirectoryChipAt(editor: Editor, from: number, dir: string): void {
+  const state = DIRECTORY_SUGGESTION_KEY.getState(editor.state);
+  const to = state?.active && state.range.from === from ? state.range.to : from + 1;
+  editor
+    .chain()
+    .focus()
+    .insertContentAt({ from, to }, [
+      pathChipContent(dir, 'directory', ''),
+      { type: 'text', text: ' ' },
+    ])
     .run();
 }
 
@@ -395,6 +470,7 @@ export function createComposerExtensions({
   placeholder,
   onSuggestionChange,
   onPathSuggestionChange,
+  onDirectorySuggestionChange,
 }: ComposerExtensionOptions): Extensions {
   return [
     Document,
@@ -426,6 +502,16 @@ export function createComposerExtensions({
           render: suggestionRenderer('file', onSuggestionChange),
         },
       ],
+    }),
+    // A trigger-only suggestion: it exists so `$` opens the directory picker
+    // and stops at a word boundary, exactly as `@` does. Nothing is inserted,
+    // so it is the plugin alone rather than a Mention node.
+    directorySuggestion({
+      char: DIRECTORY_TRIGGER,
+      pluginKey: DIRECTORY_SUGGESTION_KEY,
+      // `$HOME` and `a$5` are ordinary text: only a standalone `$` opens it.
+      allowedPrefixes: [' ', '('],
+      render: directorySuggestionRenderer(onDirectorySuggestionChange),
     }),
     PathMention.configure({
       deleteTriggerWithBackspace: true,

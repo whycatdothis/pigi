@@ -311,14 +311,10 @@ describe('workspace project per session', () => {
     );
   });
 
-  it('resolves a task session to its active working directory, else the task directory', () => {
+  it('resolves a task session to the task directory', () => {
     const task = {
       name: 'task-foo',
       path: '/tasks/task-foo',
-      workDirs: ['/repo/a', '/repo/b'],
-      suggestedDirs: [],
-      activeWorkDir: '/repo/b',
-      dirLog: [],
       hidden: false,
       emoji: null,
     };
@@ -336,26 +332,25 @@ describe('workspace project per session', () => {
       messageCount: 0,
       error: null,
     };
+    const recentProjects = [{ path: '/project-a', name: 'a' }];
     const state = {
-      recentProjects: [],
-      activeProject: { path: '/project-a', name: 'a' },
+      recentProjects,
+      activeProject: recentProjects[0],
       activeSessionPath: '/s/a.jsonl',
       workspaceProjectBySession: new Map(),
       tasks: [task],
       sessions: new Map([['/s/a.jsonl', session]]),
     };
 
-    expect(workspaceProjectForSession(state)).toEqual({ path: '/repo/b', name: 'b' });
-    expect(
-      workspaceProjectForSession({ ...state, tasks: [{ ...task, activeWorkDir: null }] }),
-    ).toEqual({ path: task.path, name: task.name });
-    // An explicit choice inside the task wins over the default.
+    // A task session browses the task directory, named by its display name.
+    expect(workspaceProjectForSession(state)).toEqual({ path: task.path, name: task.name });
+    // An explicit pick of another project still wins.
     expect(
       workspaceProjectForSession({
         ...state,
-        workspaceProjectBySession: new Map([['/s/a.jsonl', '/repo/a']]),
+        workspaceProjectBySession: new Map([['/s/a.jsonl', '/project-a']]),
       }),
-    ).toEqual({ path: '/repo/a', name: 'a' });
+    ).toEqual({ path: '/project-a', name: 'a' });
   });
 });
 

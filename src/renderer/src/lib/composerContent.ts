@@ -16,6 +16,12 @@ export const REFERENCE_TRIGGERS = {
   file: '@',
 } as const satisfies Record<ChatReferenceKind, string>;
 
+/**
+ * Character that opens the directory picker. It is not a reference: the pick
+ * inserts a path chip and the trigger itself never reaches the prompt text.
+ */
+export const DIRECTORY_TRIGGER = '$';
+
 export function referenceKindForTrigger(trigger: unknown): ChatReferenceKind {
   return trigger === REFERENCE_TRIGGERS.skill ? 'skill' : 'file';
 }
