@@ -95,7 +95,7 @@
     "@typescript/native": "npm:typescript@^7.0.2",
     "@vitejs/plugin-react": "^5.1.1",
     "@vitest/browser-playwright": "^5.0.0",
-    "electron": "^41.7.1",
+    "electron": "^42.11.18",
     "electron-builder": "^26.0.12",
     "electron-vite": "^5.0.0",
     "eslint": "^9.39.1",
@@ -116,5 +116,17 @@
     "vite": "^7.2.6",
     "vitest": "^5.0.0",
     "vitest-browser-react": "^2.3.0"
+  },
+  "overrides": {
+    "@earendil-works/pi-coding-agent": {
+      "cross-spawn": "7.1.2",
+      "minimatch": "11.0.10"
+    },
+    "@earendil-works/pi-mcp": {
+      "cross-spawn": "7.1.2"
+    },
+    "openai": {
+      "undici": "7.30.2"
+    }
   }
 }
