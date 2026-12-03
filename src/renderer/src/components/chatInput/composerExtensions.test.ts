@@ -1,16 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import { Editor, type JSONContent } from '@tiptap/core';
+import type { Transaction } from '@tiptap/pm/state';
 import '../../testing/jsdomSetup';
 import {
   composerLineBounds,
   createComposerExtensions,
+  directoryTriggerAt,
   hasActiveSuggestion,
   insertDirectoryChip,
   insertDirectoryChipAt,
   lineEdgeForKey,
   moveCaretToLineEdge,
   replaceComposerText,
+  typedDirectoryTrigger,
 } from './composerExtensions';
 
 function docWithLines(...lines: string[]): JSONContent {
@@ -69,6 +72,53 @@ describe('insertDirectoryChipAt', () => {
     insertDirectoryChipAt(editor, 9, '/work/alpha');
 
     expect(editor.getText()).toBe('look in /work/alpha/ ');
+    editor.destroy();
+  });
+
+  it('replaces a typed ¥ the same way, since both open the same list', () => {
+    const editor = createEditor();
+    editor.commands.insertContent('look in ¥');
+
+    expect(directoryTriggerAt(editor.state.doc, editor.state.selection.from)).toBe(9);
+    insertDirectoryChipAt(editor, 9, '/work/alpha');
+    expect(editor.getText()).toBe('look in /work/alpha/ ');
+    editor.destroy();
+  });
+});
+
+describe('directoryTriggerAt', () => {
+  it.each(['$', '¥', '￥'])('takes %s as the trigger, wherever the IME produced it', (trigger) => {
+    const editor = createEditor();
+    editor.commands.insertContent(`look in ${trigger}`);
+
+    expect(directoryTriggerAt(editor.state.doc, editor.state.selection.from)).toBe(9);
+    editor.destroy();
+  });
+
+  it('still requires the trigger to start a word', () => {
+    const editor = createEditor();
+    editor.commands.insertContent('costs 5¥');
+
+    expect(directoryTriggerAt(editor.state.doc, editor.state.selection.from)).toBeNull();
+    editor.destroy();
+  });
+});
+
+describe('typedDirectoryTrigger', () => {
+  it.each(['¥', '￥'])('counts a %s typed just now', (trigger) => {
+    const editor = createEditor(docWithLines('echo '));
+    editor.commands.setTextSelection(editor.state.doc.content.size);
+
+    const inserted: boolean[] = [];
+    const handleUpdate = ({ transaction }: { transaction: Transaction }): void => {
+      inserted.push(typedDirectoryTrigger(transaction, editor.state.selection.from));
+    };
+    editor.on('update', handleUpdate);
+    editor.commands.insertContent(trigger);
+    editor.off('update', handleUpdate);
+
+    expect(inserted).toEqual([true]);
+    expect(directoryTriggerAt(editor.state.doc, editor.state.selection.from)).toBe(6);
     editor.destroy();
   });
 });

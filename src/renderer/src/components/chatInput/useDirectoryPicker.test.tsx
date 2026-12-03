@@ -51,6 +51,15 @@ describe('useDirectoryPicker', () => {
     expect(result.current.open).toBe(true);
   });
 
+  it('opens on the ¥ a Chinese IME types for the same key', () => {
+    const { editor, result } = mount('echo ');
+    act(() => {
+      editor.commands.insertContent('¥');
+    });
+
+    expect(result.current.open).toBe(true);
+  });
+
   it('stays closed when a deletion lands the caret back on an old $', () => {
     const { editor, result } = mount('echo $');
     act(() => {

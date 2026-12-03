@@ -96,6 +96,10 @@ export function WorkdirPicker({
             setSelectedIndex(0);
           }}
           onKeyDown={(event) => {
+            // A Chinese IME commits a candidate on Enter; picking a directory
+            // then would turn a keystroke meant for the candidate list into a
+            // pick. `nativeEvent` is where the flag lives for a React handler.
+            if (event.nativeEvent.isComposing) return;
             if (event.key === 'Escape') {
               event.preventDefault();
               onCancel();

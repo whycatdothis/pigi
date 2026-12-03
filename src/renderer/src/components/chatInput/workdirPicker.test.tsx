@@ -132,6 +132,19 @@ describe('WorkdirPicker', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('leaves Enter to a Chinese IME that is still composing a candidate', async () => {
+    const { onPick } = renderPicker();
+    const input = await screen.findByPlaceholderText('Filter directories');
+
+    // Enter commits the pinyin candidate; it must not pick a directory too.
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(onPick).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: 'ArrowDown', isComposing: true });
+    // The arrows belong to the candidate list as well, so the highlight stays.
+    expect(screen.getAllByRole('option')[0]?.getAttribute('aria-selected')).toBe('true');
+  });
+
   it('closes on a press outside the list', async () => {
     const { onClose } = renderPicker();
     await screen.findByPlaceholderText('Filter directories');

@@ -740,7 +740,8 @@ tools; revisit this if the renderer can ever load untrusted content.
 
 ### Directory chips and the bottom-row pickers
 
-`$` opens the directory picker: a flat list of `recentProjects` with the
+`$` opens the directory picker (and the `¥` a Chinese IME types for the same
+key): a flat list of `recentProjects` with the
 system dialog pinned as its last row, in every composer. It is the same inline
 surface as the `@` list — `absolute bottom-full` inside the composer's own
 `relative` box, same background and row styling — not a floating panel, so the
@@ -750,8 +751,11 @@ list spans the prompt and scrolls under a fixed height instead of moving.
 that starts a word, so `costs 5$` stays ordinary text, the same boundary rule
 `@` gets from the mention plugin's `allowedPrefixes`. A `$` that starts a word
 always opens the picker, `$HOME` included; Escape is how one writes a literal
-`$`, leaving it in place. The trigger's position is kept so a pick replaces
-exactly that character and never guesses at text beside it.
+`$`, leaving it in place. The `¥` a Chinese IME types for that same key — half-
+and full-width — is the same trigger, so the list opens without leaving the IME,
+and the character that opened it is the one the pick consumes. The trigger's
+position is kept so a pick replaces exactly that character and never guesses at
+text beside it.
 
 The picker owns the keyboard while it is open: the filter takes the caret on
 mount and owns the arrows and Enter, so a pick never sends, and Escape closes

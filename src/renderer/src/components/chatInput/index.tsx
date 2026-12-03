@@ -302,7 +302,7 @@ export default memo(function ChatInput({
   useImperativeHandle(ref, () => ({ focus: () => editor.commands.focus() }), [editor]);
 
   // The open directory picker and what a pick consumes; the hook watches for a
-  // typed `$`, so nothing else has to.
+  // typed `$` (or the `¥` a Chinese IME types for it), so nothing else has to.
   const directoryPicker = useDirectoryPicker(editor);
 
   const composer = useMemo<HistoryComposer>(

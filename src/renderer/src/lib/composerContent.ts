@@ -17,10 +17,23 @@ export const REFERENCE_TRIGGERS = {
 } as const satisfies Record<ChatReferenceKind, string>;
 
 /**
- * Character that opens the directory picker. It is not a reference: the pick
- * inserts a path chip and the trigger itself never reaches the prompt text.
+ * Character that opens the directory picker, and the one its button shows. It
+ * is not a reference: the pick inserts a path chip and the trigger itself never
+ * reaches the prompt text. A Chinese IME types `¥` for this same key, so the
+ * set below, not this constant, decides what is a trigger.
  */
 export const DIRECTORY_TRIGGER = '$';
+
+/**
+ * Every character that opens the directory picker: `$`, and the yen sign a
+ * Chinese IME types for the same key (half- and full-width). All are one UTF-16
+ * unit, so the trigger the caret sits after is always the last unit of text.
+ */
+const DIRECTORY_TRIGGERS: ReadonlySet<string> = new Set([DIRECTORY_TRIGGER, '¥', '￥']);
+
+export function isDirectoryTrigger(text: string): boolean {
+  return DIRECTORY_TRIGGERS.has(text);
+}
 
 export function referenceKindForTrigger(trigger: unknown): ChatReferenceKind {
   return trigger === REFERENCE_TRIGGERS.skill ? 'skill' : 'file';

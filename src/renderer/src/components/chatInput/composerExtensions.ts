@@ -33,7 +33,7 @@ import {
 } from '../../lib/pathReferences';
 import {
   composerDocumentFromText,
-  DIRECTORY_TRIGGER,
+  isDirectoryTrigger,
   REFERENCE_TRIGGERS,
   referenceKindForTrigger,
   serializeReference,
@@ -449,15 +449,16 @@ export function triggerSeparator(before: string): string {
 }
 
 /**
- * Document position of the `$` that just opened the directory picker, or null.
- * Only a `$` that starts a word counts: `$HOME`, `5$` and prices stay ordinary
+ * Document position of the trigger that just opened the directory picker, or
+ * null. `$` and both yen signs a Chinese IME types for the same key count; only
+ * a trigger that starts a word does, so `$HOME`, `5$` and prices stay ordinary
  * text, the same boundary rule `@` uses.
  */
 export function directoryTriggerAt(doc: ProseMirrorNode, caret: number): number | null {
   const before = doc.textBetween(0, caret, '\n');
-  if (!before.endsWith(DIRECTORY_TRIGGER)) return null;
-  const prefix = before.slice(0, before.length - DIRECTORY_TRIGGER.length);
-  return prefix === '' || /[\s(]$/.test(prefix) ? caret - DIRECTORY_TRIGGER.length : null;
+  if (!isDirectoryTrigger(before.slice(-1))) return null;
+  const prefix = before.slice(0, -1);
+  return prefix === '' || /[\s(]$/.test(prefix) ? caret - 1 : null;
 }
 
 /**
@@ -472,19 +473,18 @@ export function typedDirectoryTrigger(transaction: Transaction, caret: number): 
   if (!(step instanceof ReplaceStep) || step.from !== step.to) return false;
   const inserted = step.slice.content;
   if (step.to + inserted.size !== caret) return false;
-  const text = inserted.textBetween(0, inserted.size);
-  return text.endsWith(DIRECTORY_TRIGGER);
+  return isDirectoryTrigger(inserted.textBetween(0, inserted.size).slice(-1));
 }
 
 /**
- * Replace the `$` at `from` with a directory chip. Only the trigger character
- * is consumed: the pick never guesses at text typed beside it. A `from` that no
- * longer holds the `$` (the prompt was rewritten while the list was open) falls
- * back to the caret, so a pick cannot delete a character it never saw.
+ * Replace the trigger at `from` with a directory chip. Only the trigger
+ * character is consumed: the pick never guesses at text typed beside it. A
+ * `from` that no longer holds a trigger (the prompt was rewritten while the
+ * list was open) falls back to the caret, so a pick cannot delete a character
+ * it never saw.
  */
 export function insertDirectoryChipAt(editor: Editor, from: number, dir: string): void {
-  const holdsTrigger =
-    editor.state.doc.textBetween(from, from + DIRECTORY_TRIGGER.length) === DIRECTORY_TRIGGER;
+  const holdsTrigger = isDirectoryTrigger(editor.state.doc.textBetween(from, from + 1));
   if (!holdsTrigger) {
     insertDirectoryChip(editor, dir);
     return;
@@ -492,7 +492,7 @@ export function insertDirectoryChipAt(editor: Editor, from: number, dir: string)
   editor
     .chain()
     .focus()
-    .insertContentAt({ from, to: from + DIRECTORY_TRIGGER.length }, [
+    .insertContentAt({ from, to: from + 1 }, [
       pathChipContent(dir, 'directory', ''),
       { type: 'text', text: ' ' },
     ])
