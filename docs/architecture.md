@@ -762,11 +762,26 @@ list: a deletion or a paste that happens to leave the caret after an old `$`
 must not, or the filter would take the caret mid-edit. A press outside the list
 closes it like a menu; blur is not used because the Open row hands focus to the
 system dialog. `file` presses the `@` the mention plugin listens for (adding the
-separator that plugin requires), so there is one file picker, not two. Both
-bottom-row triggers tint their glyph in the accent while their picker is open;
-the tint is colour-only, and the glyph sits flush against its label (`gap-0`),
-because a background pill would need padding and that padding shows up as a gap
-between the glyph and the label.
+separator that plugin requires), so there is one file picker, not two. `command`
+types a `/` as the prompt's first character, the only position a command is read
+in, so the list opens whether the character was typed or pressed. A `/` token
+already leading the prompt is stepped into instead of doubled — `//x` is a path,
+not a command — and that press re-arms a list Escape or an earlier press
+dismissed, which the plugin otherwise keeps shut. A leading path (`/Users/me`) is
+not a command: the caret goes to its end and no command list opens.
+
+All three sit in one monospaced row beside the attach button, split from it by a
+hairline: they are the three characters the prompt itself spells (`/`, `$`, `@`,
+in that order), so the face is the one that makes that legible, and the row is as
+tall as the attach and send buttons it shares the line with. Each trigger tints
+its glyph in the accent while its picker is open; the tint is colour-only, and
+the glyph sits just off its label (`gap-px`, one pixel), because a background
+pill would need padding and that padding shows up as a gap between the glyph and
+the label. A trigger whose picker is already up closes it on the next press —
+what `aria-expanded` promises — and leaves the typed character in the prompt.
+The row is a container query rather than a breakpoint: when it is too narrow for
+three labelled triggers, the labels step aside and the glyphs keep the buttons
+whole, instead of the row's `overflow-hidden` clipping the last one away.
 
 ## Why This Design
 

@@ -113,8 +113,7 @@ interface ChatInputProps {
 
 const MODEL_FALLBACK = 'Model';
 const THINKING_FALLBACK = 'Thinking';
-const COMPOSER_PLACEHOLDER =
-  'Type @ for a file, $ for a directory, / for a skill or command, or a path with auto complete. Paste images or files.';
+const COMPOSER_PLACEHOLDER = 'Ask anything';
 const NEW_SESSION_HEADING = 'Here we go!';
 const NO_COMMANDS: ReadonlySet<string> = new Set();
 const EMPTY_FILE_MATCHES: string[] = [];
@@ -964,13 +963,17 @@ export default memo(function ChatInput({
                 align="block-end"
                 className="min-w-0 justify-between gap-2 px-2.5 pb-2.5 pt-0"
               >
-                <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-1">
+                <div className="@container flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-1">
                   <AttachmentPickerButton onPick={(kind) => void handlePickAttachments(kind)} />
+                  {/* The rule splits the one-shot attach action from the triggers
+                      that type into the prompt. */}
+                  <span className="mx-0.5 h-4 w-px shrink-0 bg-border" />
                   <ComposerPickerButtons
                     editor={editor}
                     directoryOpen={directoryPicker.open}
                     directoryTriggerRef={directoryPicker.triggerRef}
                     mentionOpen={suggestion?.kind === 'file'}
+                    commandOpen={suggestion?.kind === 'skill'}
                     onToggleDirectory={directoryPicker.toggle}
                   />
                 </div>

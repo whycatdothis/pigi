@@ -64,6 +64,56 @@ const PATH_REFERENCE_NODE_NAME = 'pathReference';
 /** Position right after the opening paragraph tag, i.e. the start of the prompt. */
 export const COMPOSER_TEXT_START = 1;
 
+/** Meta that tells a dismissed `/` list to arm again on this transaction. */
+const REOPEN_COMMAND_META = 'composerReopenCommandSuggestion';
+
+/**
+ * The `/` token that leads the prompt: where it ends as a document position,
+ * and whether it is a command rather than a path. Walks node sizes, because a
+ * hard break or a chip takes a position and contributes no character: counting
+ * characters would put the caret inside the next line.
+ */
+function leadingSlashToken(doc: ProseMirrorNode): { end: number; command: boolean } | null {
+  const paragraph = doc.firstChild;
+  if (!paragraph) return null;
+  let position = COMPOSER_TEXT_START;
+  let token = '';
+  for (let index = 0; index < paragraph.childCount; index++) {
+    const node = paragraph.child(index);
+    if (!node.isText || !node.text) break;
+    const boundary = node.text.search(/\s/);
+    token += boundary === -1 ? node.text : node.text.slice(0, boundary);
+    position += boundary === -1 ? node.text.length : boundary;
+    if (boundary !== -1) break;
+  }
+  if (!token.startsWith(REFERENCE_TRIGGERS.skill)) return null;
+  return { end: position, command: isLeadingSlashCommand(token) };
+}
+
+/**
+ * The `command` button. A command is only read as the prompt's first word, so
+ * the `/` goes there whatever the caret was doing. A token already leading the
+ * prompt is stepped into instead of doubled — `//x` is a path — and its list is
+ * re-armed even after Escape or an earlier press dismissed it, because the
+ * plugin keeps its dismissed range until a transaction asks it to forget. A
+ * leading path (`/Users/me`) is not a command: the caret goes to its end and no
+ * command list opens.
+ */
+export function openCommandSuggestion(editor: Editor): void {
+  const leading = leadingSlashToken(editor.state.doc);
+  const chain = editor.chain().focus();
+  if (leading === null) {
+    chain
+      .insertContentAt(COMPOSER_TEXT_START, REFERENCE_TRIGGERS.skill)
+      .setMeta(REOPEN_COMMAND_META, true);
+  } else if (leading.command) {
+    chain.setTextSelection(leading.end).setMeta(REOPEN_COMMAND_META, true);
+  } else {
+    chain.setTextSelection(leading.end);
+  }
+  chain.run();
+}
+
 export function exitReferenceSuggestion(view: EditorView, kind: ChatReferenceKind): void {
   const key = SUGGESTION_KEYS[kind];
   if (key.getState(view.state)?.active) exitSuggestion(view, key);
@@ -478,6 +528,10 @@ export function createComposerExtensions({
           pluginKey: SUGGESTION_KEYS.skill,
           // Commands only expand at the start of the prompt.
           allow: ({ range }) => range.from === COMPOSER_TEXT_START,
+          // The `command` button re-opens a list Escape dismissed; typing does not.
+          shouldResetDismissed: ({ transaction }) =>
+            transaction.getMeta(REOPEN_COMMAND_META) === true,
+          // The `command` button re-opens a list Escape dismissed; typing does not.
           render: suggestionRenderer('skill', onSuggestionChange),
         },
         {

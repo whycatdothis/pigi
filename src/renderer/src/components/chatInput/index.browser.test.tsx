@@ -104,7 +104,7 @@ test('every line starts at the composer’s left edge, and the directory button 
     buttonBox.left + buttonBox.width / 2,
     buttonBox.top + buttonBox.height / 2,
   );
-  expect(overButton).toBe(button);
+  expect(overButton === button || button.contains(overButton)).toBe(true);
 });
 
 test('typing $ opens the directory list above the composer with the caret in its filter', async () => {
@@ -202,4 +202,60 @@ test('a $ inside a word is ordinary text, not a trigger', async () => {
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(document.querySelector('[data-testid=directory-picker]')).toBeNull();
   expect(document.activeElement?.getAttribute('data-testid')).toBe('chat-composer');
+});
+
+test('the command button types a leading / and its second press closes the list', async () => {
+  const container = await mountComposer();
+  const composer = container.querySelector<ComposerElement>('[data-testid=chat-composer]');
+  if (!composer?.editor) throw new Error('no composer is on the page');
+  composer.editor.commands.clearContent();
+  await userEvent.click(composer);
+
+  const button = container.querySelector<HTMLButtonElement>('button[aria-label="command"]');
+  if (!button) throw new Error('no command button is on the page');
+
+  await userEvent.click(button);
+  // The `/` goes to the prompt's first character, the only place a command is
+  // read, even though the caret had been in an empty prompt.
+  await expect.poll(() => composer.editor?.getText()).toBe('/');
+  await expect.poll(() => button.getAttribute('aria-expanded')).toBe('true');
+
+  await userEvent.click(button);
+  // Closing leaves the `/` behind: dismissing a picker is not deleting text.
+  await expect.poll(() => button.getAttribute('aria-expanded')).toBe('false');
+  expect(composer.editor?.getText()).toBe('/');
+
+  await userEvent.click(button);
+  // A dismissed list comes back on the next press instead of staying shut.
+  await expect.poll(() => button.getAttribute('aria-expanded')).toBe('true');
+  expect(composer.editor?.getText()).toBe('/');
+});
+
+test('the command button never types a second slash, and walks into the one there', async () => {
+  const container = await mountComposer();
+  const composer = container.querySelector<ComposerElement>('[data-testid=chat-composer]');
+  if (!composer?.editor) throw new Error('no composer is on the page');
+  // A hard break is the case where a caret counted in characters would land
+  // inside the next line: the break takes a position and contributes none.
+  composer.editor.commands.setContent({
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: '/cmd' },
+          { type: 'hardBreak' },
+          { type: 'text', text: 'more' },
+        ],
+      },
+    ],
+  });
+  await userEvent.click(composer);
+
+  const button = container.querySelector<HTMLButtonElement>('button[aria-label="command"]');
+  if (!button) throw new Error('no command button is on the page');
+
+  await userEvent.click(button);
+  expect(composer.editor.getText()).toBe('/cmd\nmore');
+  expect(composer.editor.state.selection.from).toBe(5);
 });
