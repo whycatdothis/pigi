@@ -236,6 +236,61 @@ describe('stripLegacyWorkDirs', () => {
     expect(stripLegacyWorkDirs(AGENTS_WITH_BLOCK)).toBe('# My notes\n\nkeep this\n\nand this\n');
   });
 
+  it('rewrites the old template prose that pointed at the list', () => {
+    const legacy = [
+      '# pigi task: demo',
+      '',
+      'This directory is the home of the pigi task "demo". Sessions here',
+      'work across the working directories listed below.',
+      '',
+      'Treat each working directory as the project root for anything under it:',
+      'cd into it before running project commands, and commit code changes',
+      'there, never in this directory. Write plans, reviews, and other task',
+      'notes as markdown files in this directory.',
+      '',
+      '<!-- pigi:workdirs:start -->',
+      '- /old/work/dir',
+      '<!-- pigi:workdirs:end -->',
+      '',
+    ].join('\n');
+
+    const stripped = stripLegacyWorkDirs(legacy);
+    expect(stripped).not.toBeNull();
+    expect(stripped).not.toContain('working director');
+    expect(stripped).not.toContain('/old/work/dir');
+    expect(stripped).toContain('This directory is the home of the pigi task "demo". Sessions here');
+    expect(stripped).toContain('run in this directory.');
+  });
+
+  it('leaves a reworded body alone, so a hand-edited task keeps its own wording', () => {
+    const edited = [
+      '# pigi task: demo',
+      '',
+      'Sessions here work across the working directories listed below.',
+      'Mine, not the template: always run the tests first.',
+      '',
+    ].join('\n');
+
+    expect(stripLegacyWorkDirs(edited)).toBeNull();
+  });
+
+  it('rewrites the prose even when no block was left behind', () => {
+    const proseOnly = [
+      '# pigi task: demo',
+      '',
+      'This directory is the home of the pigi task "demo". Sessions here',
+      'work across the working directories listed below.',
+      '',
+      'Treat each working directory as the project root for anything under it:',
+      'cd into it before running project commands, and commit code changes',
+      'there, never in this directory. Write plans, reviews, and other task',
+      'notes as markdown files in this directory.',
+      '',
+    ].join('\n');
+
+    expect(stripLegacyWorkDirs(proseOnly)).toContain('run in this directory.');
+  });
+
   it('drops a lone marker without swallowing the text around it', () => {
     const orphanEnd = 'notes\n<!-- pigi:workdirs:end -->\nuser list\n';
     expect(stripLegacyWorkDirs(orphanEnd)).toBe('notes\nuser list\n');

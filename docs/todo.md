@@ -19,6 +19,10 @@ Deferred from `feat/tasks`:
 - Selecting a task session from the switcher (Ctrl+R) while the Tasks group
   is collapsed reveals nothing: the auto-reveal effect only expands
   per-project rows, never the group.
+- A task's AGENTS.md prose is written once at creation, so template wording
+  improvements never reach existing tasks. The working-directory removal
+  rewrote the one legacy body it knew verbatim; the next wording change will
+  need its own rewrite or it stays stale in every existing task.
 - Two tasks renamed to the same display name in the same tick both pass
   the taken-name check (per-task queues don't span tasks). Narrow enough
   to leave; needs a root-level lock if it ever bites.

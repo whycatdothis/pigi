@@ -740,23 +740,33 @@ tools; revisit this if the renderer can ever load untrusted content.
 
 ### Directory chips and the bottom-row pickers
 
-`$` opens the directory picker: a flat list of `recentProjects` plus an Open
-button that runs the native dialog, in every composer. The trigger is a
-bare `Suggestion` plugin (`directorySuggestion` in `composerExtensions.ts`)
-rather than a Mention node, because nothing is inserted — its only jobs are to
-notice a standalone `$` and to report the trigger's range. `allowedPrefixes`
-keeps `$HOME` and `costs 5$` ordinary text, exactly as `@` is kept out of
-emails. The plugin reports the range, so a pick replaces the trigger (and any
-query typed after it) with a `pathReference` chip; a programmatic text change
-exits the suggestion, so a stale offset can never delete a character of
-something else.
+`$` opens the directory picker: a flat list of `recentProjects` with the
+system dialog pinned as its last row, in every composer. It is the same inline
+surface as the `@` list — `absolute bottom-full` inside the composer's own
+`relative` box, same background and row styling — not a floating panel, so the
+list spans the prompt and scrolls under a fixed height instead of moving.
+`directoryTriggerAt`
+(`composerExtensions.ts`) decides what counts as a trigger: a `$` at the caret
+that starts a word, so `costs 5$` stays ordinary text, the same boundary rule
+`@` gets from the mention plugin's `allowedPrefixes`. A `$` that starts a word
+always opens the picker, `$HOME` included; Escape is how one writes a literal
+`$`, leaving it in place. The trigger's position is kept so a pick replaces
+exactly that character and never guesses at text beside it.
 
-The picker is the same component whether a keystroke or the `Add directory`
-button opened it; only the focus differs. Opened by a keystroke it must not
-take focus, because the editor's blur closes every suggestion — including the
-trigger that opened it. The button beside it presses the `@` the mention
-plugin listens for (adding the separator that plugin requires), so there is
-one file picker, not two.
+The picker owns the keyboard while it is open: the filter takes the caret on
+mount and owns the arrows and Enter, so a pick never sends, and Escape closes
+the list and leaves the typed `$` behind as ordinary text, since it was never
+consumed. The Open row is the last stop in that same arrow sequence, so the
+system dialog is reachable without the mouse. Only typing the trigger opens the
+list: a deletion or a paste that happens to leave the caret after an old `$`
+must not, or the filter would take the caret mid-edit. A press outside the list
+closes it like a menu; blur is not used because the Open row hands focus to the
+system dialog. `file` presses the `@` the mention plugin listens for (adding the
+separator that plugin requires), so there is one file picker, not two. Both
+bottom-row triggers tint their glyph in the accent while their picker is open;
+the tint is colour-only, and the glyph sits flush against its label (`gap-0`),
+because a background pill would need padding and that padding shows up as a gap
+between the glyph and the label.
 
 ## Why This Design
 

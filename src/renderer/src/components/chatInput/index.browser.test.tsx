@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import type { Editor } from '@tiptap/core';
 import ChatInput from './index';
@@ -59,6 +60,16 @@ async function mountComposer(): Promise<HTMLElement> {
   return screen.container;
 }
 
+/** Clear the composer, put the caret in it, and type like a user would. */
+async function typeInComposer(container: HTMLElement, text: string): Promise<ComposerElement> {
+  const composer = container.querySelector<ComposerElement>('[data-testid=chat-composer]');
+  if (!composer?.editor) throw new Error('no composer is on the page');
+  composer.editor.commands.clearContent();
+  await userEvent.click(composer);
+  await userEvent.type(composer, text);
+  return composer;
+}
+
 /** Left edge of the line whose text is `text`. */
 function lineLeft(container: HTMLElement, text: string): number {
   const composer = container.querySelector('[data-testid=chat-composer]');
@@ -77,8 +88,8 @@ test('every line starts at the composer’s left edge, and the directory button 
   const container = await mountComposer();
   const composer = container.querySelector('[data-testid=chat-composer]');
   if (!composer) throw new Error('no composer is on the page');
-  const button = container.querySelector('button[aria-label="Add directory"]');
-  if (!button) throw new Error('no Add-directory button is on the page');
+  const button = container.querySelector('button[aria-label="directory"]');
+  if (!button) throw new Error('no directory button is on the page');
 
   // The button lives in the bottom addon row: below the editor's box and
   // outside the text column, so no line has to make room for it.
@@ -96,77 +107,99 @@ test('every line starts at the composer’s left edge, and the directory button 
   expect(overButton).toBe(button);
 });
 
-test('typing $ opens the directory picker, and the pick consumes the trigger', async () => {
+test('typing $ opens the directory list above the composer with the caret in its filter', async () => {
   const container = await mountComposer();
-  const composer = container.querySelector<ComposerElement>('[data-testid=chat-composer]');
-  if (!composer?.editor) throw new Error('no composer is on the page');
+  await typeInComposer(container, 'look in $');
 
-  composer.editor.commands.setContent('');
-  composer.editor.commands.focus('end');
-  composer.editor.commands.insertContent('look in $');
+  // The caret moves into the filter, so the next keystroke filters the list
+  // instead of reaching the prompt.
+  await expect
+    .poll(() => document.activeElement?.getAttribute('data-testid'))
+    .toBe('directory-filter');
 
-  // The picker lists the recent projects, portalled out of the composer.
-  const row = await expect
-    .poll(() => document.querySelector('[data-slot=command-item]'))
-    .not.toBeNull()
-    .then(() => {
-      const first = document.querySelector<HTMLElement>('[data-slot=command-item]');
-      if (!first) throw new Error('the picker listed no directory');
-      return first;
-    });
-  expect(row.textContent).toContain('alpha');
-  row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-  row.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  // The same inline surface as the `@` list: above the prompt, not a dialog.
+  const list = document.querySelector('[data-testid=directory-picker]');
+  if (!list) throw new Error('the directory list is not on the page');
+  const composerBox = container
+    .querySelector('[data-testid=chat-composer]')!
+    .getBoundingClientRect();
+  expect(list.getBoundingClientRect().bottom).toBeLessThanOrEqual(composerBox.top);
+  expect(getComputedStyle(list).position).toBe('absolute');
 
-  await expect.poll(() => composer.editor?.getText()).toBe('look in /repo/alpha/ ');
+  // The trigger button reads the open state in the accent.
+  const trigger = container.querySelector('[aria-label="directory"]');
+  if (!trigger) throw new Error('no directory trigger is on the page');
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  const glyph = trigger.querySelector('span');
+  if (!glyph) throw new Error('the directory trigger has no glyph');
+  expect(getComputedStyle(glyph).color).not.toBe(getComputedStyle(trigger).color);
 });
 
-test('the keyboard stays in the prompt while the $ picker is open', async () => {
+test('the system dialog is the list’s last row, always reachable while filtering', async () => {
   const container = await mountComposer();
-  const composer = container.querySelector<ComposerElement>('[data-testid=chat-composer]');
-  if (!composer?.editor) throw new Error('no composer is on the page');
+  await typeInComposer(container, 'look in $');
+  await expect.poll(() => document.querySelector('[data-testid=directory-filter]')).not.toBeNull();
 
-  composer.editor.commands.setContent('');
-  composer.editor.commands.focus('end');
-  composer.editor.commands.insertContent('echo $');
-  await expect.poll(() => document.querySelector('[data-slot=command-item]')).not.toBeNull();
+  const rows = [...document.querySelectorAll('[data-testid=directory-picker] button')];
+  expect(rows.at(-1)?.textContent).toContain('Open directory');
+  expect(rows.filter((row) => row.getAttribute('role') === 'option')).toHaveLength(2);
+});
 
-  // A keystroke after the `$` belongs to the prompt: the popover must not have
-  // taken focus, or `$HOME` would land in the filter and the prompt would send
-  // as a bare `$`.
-  expect(document.activeElement?.getAttribute('data-testid')).toBe('chat-composer');
-  composer.editor.commands.insertContent('HOME');
-  await expect.poll(() => composer.editor?.getText()).toBe('echo $HOME');
+test('Enter in the filter picks a directory instead of sending', async () => {
+  const container = await mountComposer();
+  const composer = await typeInComposer(container, 'look in $');
+  await expect
+    .poll(() => document.activeElement?.getAttribute('data-testid'))
+    .toBe('directory-filter');
+
+  // Typed into the filter the caret is in, not into the prompt.
+  await userEvent.type(container.ownerDocument.activeElement as HTMLElement, 'bet');
+  expect(composer.editor?.getText()).toBe('look in $');
+  await expect
+    .poll(() => [...document.querySelectorAll('[role=option]')].map((item) => item.textContent))
+    .toEqual(['beta']);
+
+  await userEvent.keyboard('{Enter}');
+  // The pick replaces the `$` with a chip and closes the list.
+  await expect.poll(() => composer.editor?.getText()).toBe('look in /repo/beta/ ');
+  await expect.poll(() => document.querySelector('[data-testid=directory-picker]')).toBeNull();
+});
+
+test('Escape closes the list, keeps the $, and puts the caret back', async () => {
+  const container = await mountComposer();
+  const composer = await typeInComposer(container, 'echo $');
+  await expect.poll(() => document.querySelector('[role=option]')).not.toBeNull();
+
+  await userEvent.keyboard('{Escape}');
+  await expect.poll(() => document.querySelector('[data-testid=directory-picker]')).toBeNull();
+  // Dismissing is not a pick: the `$` is left as ordinary text, and the caret
+  // returns to the prompt so the next keystroke lands there.
+  expect(composer.editor?.getText()).toBe('echo $');
+  await expect
+    .poll(() => document.activeElement?.getAttribute('data-testid'))
+    .toBe('chat-composer');
+  await userEvent.keyboard('HOME');
+  expect(composer.editor?.getText()).toBe('echo $HOME');
+});
+
+test('the directory button toggles the list instead of reopening it', async () => {
+  const container = await mountComposer();
+  const button = container.querySelector<HTMLButtonElement>('button[aria-label="directory"]');
+  if (!button) throw new Error('no directory button is on the page');
+
+  await userEvent.click(button);
+  await expect.poll(() => document.querySelector('[data-testid=directory-picker]')).not.toBeNull();
+
+  await userEvent.click(button);
+  await expect.poll(() => document.querySelector('[data-testid=directory-picker]')).toBeNull();
 });
 
 test('a $ inside a word is ordinary text, not a trigger', async () => {
   const container = await mountComposer();
-  const composer = container.querySelector<ComposerElement>('[data-testid=chat-composer]');
-  if (!composer?.editor) throw new Error('no composer is on the page');
+  await typeInComposer(container, 'costs 5$');
 
-  composer.editor.commands.setContent('');
-  composer.editor.commands.focus('end');
-  composer.editor.commands.insertContent('costs 5$');
-
-  // Give the plugin a beat to (not) open.
+  // Give the list a beat to (not) open.
   await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(document.querySelector('[data-slot=command-item]')).toBeNull();
-});
-
-test('text typed after $ filters the list without reaching the filter box', async () => {
-  const container = await mountComposer();
-  const composer = container.querySelector<ComposerElement>('[data-testid=chat-composer]');
-  if (!composer?.editor) throw new Error('no composer is on the page');
-
-  composer.editor.commands.setContent('');
-  composer.editor.commands.focus('end');
-  composer.editor.commands.insertContent('look in $bet');
-
-  await expect
-    .poll(() =>
-      [...document.querySelectorAll('[data-slot=command-item]')].map((item) => item.textContent),
-    )
-    .toEqual(['beta']);
-  // The prompt still owns the text; the filter box only mirrors it.
-  expect(composer.editor.getText()).toBe('look in $bet');
+  expect(document.querySelector('[data-testid=directory-picker]')).toBeNull();
+  expect(document.activeElement?.getAttribute('data-testid')).toBe('chat-composer');
 });

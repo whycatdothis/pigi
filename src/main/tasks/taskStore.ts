@@ -116,32 +116,59 @@ async function writeConfig(taskDir: string, config: TaskConfig): Promise<void> {
 }
 
 /**
- * The task AGENTS.md without its legacy managed block. The markers pair as the
- * first START with the first END after it; a lone marker is dropped on its own,
- * since leaving it would swallow the text around it for any later reader.
- * Returns null when there is no marker at all, so a file with nothing to strip
- * is never rewritten.
+ * The task AGENTS.md without its legacy working-directory material: the marked
+ * block, and the template prose that pointed at it. The prose is matched
+ * verbatim and only rewritten when it is exactly what an older build wrote, so
+ * a hand-edited file keeps its own wording. The markers pair as the first START
+ * with the first END after it; a lone marker is dropped on its own, since
+ * leaving it would swallow the text around it for any later reader.
+ * Returns null when there is nothing to strip, so a file that never had the
+ * list is never rewritten.
  */
 export function stripLegacyWorkDirs(text: string): string | null {
   const isMarker = (line: string): boolean =>
     line.trim() === LEGACY_WORKDIRS_START || line.trim() === LEGACY_WORKDIRS_END;
   const lines = text.split('\n');
-  if (!lines.some(isMarker)) return null;
-
-  const start = lines.findIndex((line) => line.trim() === LEGACY_WORKDIRS_START);
-  const end =
-    start === -1
-      ? -1
-      : lines.findIndex((line, index) => index > start && line.trim() === LEGACY_WORKDIRS_END);
-  const paired = start !== -1 && end !== -1;
-  const kept = lines.filter(
-    (line, index) => !(paired && index >= start && index <= end) && !isMarker(line),
-  );
-  // The block sat between blank lines; keeping one closes the seam instead of
-  // leaving the gap it occupied.
-  if (paired && start > 0 && kept[start - 1] === '' && kept[start] === '') kept.splice(start, 1);
-  return kept.join('\n');
+  const hasMarker = lines.some(isMarker);
+  let kept = lines;
+  if (hasMarker) {
+    const start = lines.findIndex((line) => line.trim() === LEGACY_WORKDIRS_START);
+    const end =
+      start === -1
+        ? -1
+        : lines.findIndex((line, index) => index > start && line.trim() === LEGACY_WORKDIRS_END);
+    const paired = start !== -1 && end !== -1;
+    kept = lines.filter(
+      (line, index) => !(paired && index >= start && index <= end) && !isMarker(line),
+    );
+    // The block sat between blank lines; keeping one closes the seam instead of
+    // leaving the gap it occupied.
+    if (paired && start > 0 && kept[start - 1] === '' && kept[start] === '') kept.splice(start, 1);
+  }
+  const rewritten = replaceLegacyProse(kept.join('\n'));
+  if (rewritten === text) return null;
+  return rewritten;
 }
+
+/** The body of a task's AGENTS.md, after its `# pigi task: …` title line. */
+const TASK_AGENTS_BODY = [
+  'Write plans, reviews, and other task notes as markdown files in this',
+  'directory. To work in another repository, add a directory chip to the',
+  'composer and cd there before running project commands.',
+];
+
+/**
+ * What an older build wrote after the title, pointing at the block of working
+ * directories. Matched verbatim: a file the user reworded keeps its wording.
+ */
+const LEGACY_AGENTS_BODY = [
+  'work across the working directories listed below.',
+  '',
+  'Treat each working directory as the project root for anything under it:',
+  'cd into it before running project commands, and commit code changes',
+  'there, never in this directory. Write plans, reviews, and other task',
+  'notes as markdown files in this directory.',
+];
 
 function agentsTemplate(taskName: string): string {
   return [
@@ -150,11 +177,24 @@ function agentsTemplate(taskName: string): string {
     `This directory is the home of the pigi task "${taskName}". Sessions here`,
     'run in this directory.',
     '',
-    'Write plans, reviews, and other task notes as markdown files in this',
-    'directory. To work in another repository, add a directory chip to the',
-    'composer and cd there before running project commands.',
+    ...TASK_AGENTS_BODY,
     '',
   ].join('\n');
+}
+
+/**
+ * The AGENTS.md with the old template body replaced by the current one. Only a
+ * file whose body still matches the old wording verbatim is rewritten, so a
+ * hand-edited task keeps its instructions.
+ */
+function replaceLegacyProse(text: string): string {
+  const lines = text.split('\n');
+  const at = lines.findIndex((_, index) =>
+    LEGACY_AGENTS_BODY.every((line, offset) => lines[index + offset] === line),
+  );
+  if (at === -1) return text;
+  lines.splice(at, LEGACY_AGENTS_BODY.length, 'run in this directory.', '', ...TASK_AGENTS_BODY);
+  return lines.join('\n');
 }
 
 const execFileAsync = promisify(execFile);

@@ -35,7 +35,6 @@ function createEditor(content: JSONContent | '' = ''): Editor {
       placeholder: '',
       onSuggestionChange: () => {},
       onPathSuggestionChange: () => {},
-      onDirectorySuggestionChange: () => {},
     }),
     content,
   });

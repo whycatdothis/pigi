@@ -59,21 +59,18 @@ import { AttachmentChips, AttachmentPickerButton } from './attachmentPicker';
 import { FileMentionPopover } from './fileMentionPopover';
 import { PathMentionPopover } from './pathMentionPopover';
 import { ComposerPickerButtons } from './composerPickerButtons';
+import { useDirectoryPicker } from './useDirectoryPicker';
+import { WorkdirPicker } from './workdirPicker';
 import {
   COMPOSER_TEXT_START,
   createComposerExtensions,
-  exitDirectorySuggestion,
   exitPathSuggestion,
   exitReferenceSuggestion,
-  exitReferenceSuggestions,
   hasActiveSuggestion,
-  insertDirectoryChip,
-  insertDirectoryChipAt,
   lineEdgeForKey,
   moveCaretToLineEdge,
   replaceComposerText,
   type ComposerSuggestion,
-  type DirectoryTrigger,
   type PathSuggestion,
 } from './composerExtensions';
 
@@ -211,9 +208,6 @@ export default memo(function ChatInput({
 
   // Hash autocomplete state for project switching (#)
   const [hashMode, setHashMode] = useState(false);
-  // Where the `$` that opened the directory picker sits, so the pick can
-  // consume it. Null means the picker is closed; the button opens it on its own.
-  const [dollarTrigger, setDollarTrigger] = useState<DirectoryTrigger | null>(null);
 
   // Files and images attached to the next message. Kept in a ref alongside
   // state so async paste/picker handlers always see the latest list.
@@ -252,18 +246,11 @@ export default memo(function ChatInput({
     setSelectedPathIndex(0);
   }, []);
 
-  // The plugin reports the trigger's range, not a caret guess: a programmatic
-  // text change exits it, so a stale offset can never reach a pick.
-  const handleDirectorySuggestionChange = useCallback((next: DirectoryTrigger | null) => {
-    setDollarTrigger(next);
-  }, []);
-
   const [extensions] = useState(() =>
     createComposerExtensions({
       placeholder: COMPOSER_PLACEHOLDER,
       onSuggestionChange: handleSuggestionChange,
       onPathSuggestionChange: handlePathSuggestionChange,
-      onDirectorySuggestionChange: handleDirectorySuggestionChange,
     }),
   );
   const [editorProps] = useState<EditorOptions['editorProps']>(() => ({
@@ -298,18 +285,26 @@ export default memo(function ChatInput({
     editorProps,
     onUpdate: ({ editor: updatedEditor }) => {
       history.handleTyping();
+      const { doc, selection } = updatedEditor.state;
       if (isNewSession) {
-        const { doc, selection } = updatedEditor.state;
         setHashMode(doc.textBetween(0, selection.from, TEXT_BLOCK_SEPARATOR) === '#');
       }
     },
     onBlur: ({ editor: blurredEditor }) => {
-      // The popovers have no outside-click handling of their own.
-      exitReferenceSuggestions(blurredEditor.view);
+      // The mention and path popovers have no dismissal of their own, and the
+      // editor no longer owns their arrow keys. The directory picker is not
+      // one of them: focus in its filter is not a reason to close it.
+      exitReferenceSuggestion(blurredEditor.view, 'file');
+      exitReferenceSuggestion(blurredEditor.view, 'skill');
+      exitPathSuggestion(blurredEditor.view);
     },
   });
 
   useImperativeHandle(ref, () => ({ focus: () => editor.commands.focus() }), [editor]);
+
+  // The open directory picker and what a pick consumes; the hook watches for a
+  // typed `$`, so nothing else has to.
+  const directoryPicker = useDirectoryPicker(editor);
 
   const composer = useMemo<HistoryComposer>(
     () => ({
@@ -697,17 +692,6 @@ export default memo(function ChatInput({
     [editor, suggestion],
   );
 
-  // A pick consumes the `$` it was opened by, so the chip is all that lands in
-  // the prompt; the button's own pick just lands at the caret.
-  const handlePickDirectory = useCallback(
-    (path: string) => {
-      if (dollarTrigger === null) insertDirectoryChip(editor, path);
-      else insertDirectoryChipAt(editor, dollarTrigger.from, path);
-      setDollarTrigger(null);
-    },
-    [editor, dollarTrigger],
-  );
-
   const handleSend = useCallback(() => {
     const text = composer.getText().trim();
     const pendingAttachments = attachmentsRef.current;
@@ -750,14 +734,6 @@ export default memo(function ChatInput({
   const handleKeyDown = useCallback(
     (event: KeyboardEvent): boolean => {
       if (event.isComposing || event.key === 'Process') return false;
-
-      // The `$` picker keeps its filter in the popover, but the keyboard stays
-      // in the prompt: Esc closes it, and a typed query is discarded so the
-      // `$` alone is left behind as ordinary text.
-      if (dollarTrigger !== null && event.key === 'Escape') {
-        exitDirectorySuggestion(editor.view);
-        return true;
-      }
 
       // Cocoa's paragraph and line motions (Ctrl+A/E, Cmd+←/→, Option+↑/↓)
       // can only reach the ends of this one-paragraph document, i.e. the whole
@@ -862,7 +838,6 @@ export default memo(function ChatInput({
       clearInput,
       insertSlashCommand,
       editor,
-      dollarTrigger,
     ],
   );
 
@@ -952,6 +927,15 @@ export default memo(function ChatInput({
                 onHover={setSelectedSuggestionIndex}
               />
             )}
+            {directoryPicker.open && (
+              <WorkdirPicker
+                projects={recentProjects}
+                triggerRef={directoryPicker.triggerRef}
+                onPick={directoryPicker.pick}
+                onClose={directoryPicker.close}
+                onCancel={directoryPicker.cancel}
+              />
+            )}
             <InputGroup
               className={cn(
                 // `dark:bg-background` cancels the input group's translucent
@@ -984,9 +968,10 @@ export default memo(function ChatInput({
                   <AttachmentPickerButton onPick={(kind) => void handlePickAttachments(kind)} />
                   <ComposerPickerButtons
                     editor={editor}
-                    projects={recentProjects}
-                    trigger={dollarTrigger}
-                    onPickDirectory={handlePickDirectory}
+                    directoryOpen={directoryPicker.open}
+                    directoryTriggerRef={directoryPicker.triggerRef}
+                    mentionOpen={suggestion?.kind === 'file'}
+                    onToggleDirectory={directoryPicker.toggle}
                   />
                 </div>
                 <div className="flex shrink-0 items-center gap-0.5">
