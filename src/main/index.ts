@@ -47,6 +47,13 @@ import { PACKAGE_IMAGE_SCHEME } from '../shared/piPackages';
 import { handlePackageImageRequest } from './packages/packageImages';
 import { resolveLocalFile } from './protocols/localFile';
 
+// Default pi-cursor-sdk sessions to HTTP/1.1: the executor's HTTP/2 event stream
+// intermittently dies mid-run with no application-layer timeout, and every
+// observed wedge was an HTTP/2 stream death. `??=` keeps a launch-time override
+// (`PI_CURSOR_HTTP_1_1=false`) winning; remoteControlEnv() passes this to every
+// pi-agent utility fork.
+process.env['PI_CURSOR_HTTP_1_1'] ??= 'true';
+
 configureDebugPanel();
 installMainDebugHandle({ piAgent: getPiAgentDebugSnapshot });
 
