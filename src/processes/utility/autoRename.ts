@@ -91,7 +91,13 @@ export async function generateSessionTitle(
   extensionRunner?: ExtensionRunner,
 ): Promise<string | null> {
   const available = await modelRuntime.getAvailable();
-  const candidates = getCandidatesByCost(available);
+  // Never route a title call through the cursor provider: pi-cursor-sdk binds
+  // it into the session's own Cursor agent, and a second send landing mid-turn
+  // kills the active run's stream. autoRenameOnce already skips cursor
+  // sessions; this keeps a non-cursor session from picking a cursor model as
+  // its cheapest candidate (and makes the same-provider fallback a no-op for
+  // cursor sessions).
+  const candidates = getCandidatesByCost(available).filter((m) => m.provider !== 'cursor');
   if (candidates.length === 0) return null;
 
   // Providers like Cursor reject bare completeSimple calls unless the request

@@ -339,6 +339,14 @@ function autoRenameOnce(
     return;
   }
 
+  // A rename call from a cursor session would be routed onto the session's own
+  // Cursor agent by pi-cursor-sdk, and the second send kills the active run's
+  // stream (observed repeatedly). Skip without latching hasAutoRenamed, so a
+  // later switch to a non-cursor model can still rename.
+  if (session.model?.provider === 'cursor') {
+    return;
+  }
+
   const msg = event.message;
   if (msg.role !== 'user' && msg.role !== 'assistant') {
     return;
