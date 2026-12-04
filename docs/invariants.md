@@ -34,10 +34,10 @@ only when something fails when it is broken. The last row is the process.
 
 ## Rendering
 
-| Invariant                                                                                                                                                            | Checked by                                                           |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Nothing floats over the composer's text: every line of a multi-line prompt starts at the same left edge, and the directory button below the editor wins the hit test | `src/renderer/src/components/chatInput/index.browser.test.tsx`       |
-| A nested sidebar row's connector line starts under its parent's title, and every row's title starts past the collapse chevron's box                                  | `src/renderer/src/lib/sessionLineage.test.ts` (`connector geometry`) |
+| Invariant                                                                                                                                                                                                                             | Checked by                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Nothing floats over the composer's text: every line of a multi-line prompt starts at the same left edge, and the directory button below the editor wins the hit test                                                                  | `src/renderer/src/components/chatInput/index.browser.test.tsx`       |
+| A row's own column is the tick, plus the collapse chevron's box only when the row draws that chevron; a nested row's line starts under its parent's title, so a plain level steps 12px, and a chevron box ends where its title starts | `src/renderer/src/lib/sessionLineage.test.ts` (`connector geometry`) |
 
 ## Known gaps — reviewed by hand, not checked
 

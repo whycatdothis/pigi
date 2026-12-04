@@ -10,15 +10,48 @@ import {
   TOOLBAR_BUTTON,
 } from '../../lib/appUi';
 
-// Lineage geometry mirrors LineagePrefix in the app's sessionList.tsx: the app
-// measures in --spacing units, this page in px (--spacing is 4px here).
-const SPACING_PX = 4;
-const LINEAGE_COLUMN_PX = 7 * SPACING_PX;
-const LINEAGE_TICK_PX = 2 * SPACING_PX;
-const LINEAGE_MAX_DEPTH = 3;
-const lineageColumns = (depth: number) => Math.min(depth, LINEAGE_MAX_DEPTH);
-const lineageTitlePx = (depth: number) => 30 + lineageColumns(depth) * LINEAGE_COLUMN_PX;
-const lineageToggleLeftPx = (depth: number) => lineageTitlePx(depth) - 5 * SPACING_PX;
+// Lineage geometry mirrors `sessionLineage.ts` (--spacing is 4px here). A row's
+// own column is the tick, plus the chevron's box when it has one. A chevron's
+// box ends where the title starts, so only a plain row keeps air after its tick.
+const LINEAGE_SPACING_PX = 4;
+const LINEAGE_TICK_PX = 2 * LINEAGE_SPACING_PX;
+const LINEAGE_TOGGLE_PX = 4 * LINEAGE_SPACING_PX;
+const LINEAGE_GAP_PX = LINEAGE_SPACING_PX;
+const ownColumnPx = (hasChevron: boolean) =>
+  hasChevron ? LINEAGE_TICK_PX + LINEAGE_TOGGLE_PX : LINEAGE_TICK_PX;
+const titleGapPx = (hasChevron: boolean) => (hasChevron ? 0 : LINEAGE_GAP_PX);
+const stepPx = (hasChevron: boolean) => ownColumnPx(hasChevron) + titleGapPx(hasChevron);
+
+interface LineageColumns {
+  /** Every column above the row's own, outermost first: the step each ancestor hands down. */
+  ancestors: number[];
+  /** The row's own column: what it draws on its branch. */
+  own: number;
+}
+
+/** Each row's connector columns: what its ancestors step by, then what it draws itself. */
+const lineageColumnPlan = (rows: SessionRow[]): LineageColumns[] => {
+  const handedDown: number[] = [];
+  return rows.map((row) => {
+    const depth = row.depth ?? 0;
+    const hasChevron = row.hasChildren === true;
+    const plan = {
+      ancestors: handedDown.slice(0, Math.max(0, depth - 1)),
+      own: depth === 0 ? 0 : ownColumnPx(hasChevron),
+    };
+    if (depth > 0) handedDown[depth - 1] = stepPx(hasChevron);
+    return plan;
+  });
+};
+const prefixPx = (plan: LineageColumns) =>
+  plan.ancestors.reduce((sum, width) => sum + width, 0) + plan.own;
+// A chevron's box ends where the title starts, so that row cancels the list's
+// whole gap; a plain row cancels all but the air it keeps after its tick.
+const prefixMarginPx = (hasChevron: boolean) => (hasChevron ? -6 : -2);
+// The chevron's box ends at the title, so it starts one box back. A root has no
+// column, so its box sits in the left padding.
+const toggleLeftPx = (plan: LineageColumns) =>
+  plan.own === 0 ? 30 - LINEAGE_TOGGLE_PX : 30 + prefixPx(plan) - LINEAGE_TOGGLE_PX;
 
 interface Props {
   activeTitle?: string;
@@ -48,6 +81,7 @@ const projects: { name: string; sessions?: SessionRow[] }[] = [
   { name: 'pi-extension' },
   { name: 'docs-site' },
 ];
+const columnPlans = lineageColumnPlan(sessions);
 ---
 
 <aside
@@ -101,7 +135,7 @@ const projects: { name: string; sessions?: SessionRow[] }[] = [
                       {session.hasChildren && (
                         <span
                           class={SESSION_COLLAPSE_TOGGLE.classes}
-                          style={`left:${lineageToggleLeftPx(depth)}px`}
+                          style={`left:${toggleLeftPx(columnPlans[index])}px`}
                           aria-hidden="true"
                         >
                           <Icon name="chevron-down" class="size-3.5" />
@@ -112,17 +146,17 @@ const projects: { name: string; sessions?: SessionRow[] }[] = [
                           <span
                             aria-hidden="true"
                             data-lineage-depth={depth}
-                            class="-mr-1.5 flex shrink-0 self-stretch"
-                            style={`width:${lineageColumns(depth) * LINEAGE_COLUMN_PX}px`}
+                            class="flex shrink-0 self-stretch"
+                            style={`width:${prefixPx(columnPlans[index])}px;margin-right:${prefixMarginPx(session.hasChildren === true)}px`}
                           >
-                            {Array.from({ length: lineageColumns(depth) }, (_, column) => {
-                              const own = column === lineageColumns(depth) - 1;
+                            {Array.from({ length: depth }, (_, column) => {
+                              const own = column === depth - 1;
                               const runsOn = continues(project.sessions ?? [], index, column);
+                              const width = own
+                                ? columnPlans[index].own
+                                : columnPlans[index].ancestors[column];
                               return (
-                                <span
-                                  class="relative shrink-0"
-                                  style={`width:${LINEAGE_COLUMN_PX}px`}
-                                >
+                                <span class="relative shrink-0" style={`width:${width}px`}>
                                   {runsOn ? (
                                     <span class="absolute inset-y-0 left-0 w-px bg-foreground/15" />
                                   ) : (

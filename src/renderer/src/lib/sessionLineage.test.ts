@@ -10,16 +10,20 @@ import type { PiSessionInfo } from '../../../shared/ipcContract';
 import {
   buildLineage,
   flattenLineage,
-  LINEAGE_COLUMN_UNITS,
+  LINEAGE_GAP_UNITS,
   LINEAGE_MAX_DEPTH,
   LINEAGE_ROOT_UNITS,
+  LINEAGE_TICK_UNITS,
   LINEAGE_TOGGLE_UNITS,
-  lineageColumnCount,
-  lineagePrefixUnits,
+  lineageColumns,
+  lineageOwnColumnUnits,
+  lineageStepUnits,
+  lineageTitleGapUnits,
   lineageTitleUnits,
   lineageToggleLeftUnits,
-  revealPath,
   rowsOfFirstRoots,
+  revealPath,
+  type LineageColumn,
   type LineageRow,
 } from './sessionLineage';
 
@@ -142,11 +146,11 @@ describe('flattenLineage', () => {
     );
 
     // `b` opens its own column, which closes at `b`.
-    expect(byPath.get('b')?.ancestorContinues).toEqual([]);
+    expect(byPath.get('b')?.ancestorColumns).toEqual([]);
     // `d` hangs under `b`, and `b` is not the last child of `a`, so the line
     // at `b`'s column runs past `d` down to `c`.
-    expect(byPath.get('d')?.ancestorContinues).toEqual([true]);
-    expect(byPath.get('c')?.ancestorContinues).toEqual([]);
+    expect(byPath.get('d')?.ancestorColumns.map((column) => column.continues)).toEqual([true]);
+    expect(byPath.get('c')?.ancestorColumns).toEqual([]);
   });
 });
 
@@ -179,7 +183,7 @@ describe('subagent groups', () => {
     ]);
     // The group's column runs on past its sessions down to `fork`.
     const tests = rows.find((row) => row.kind === 'session' && row.session.path === 'tests');
-    expect(tests?.ancestorContinues).toEqual([true]);
+    expect(tests?.ancestorColumns.map((column) => column.continues)).toEqual([true]);
   });
 
   it('keeps a fork of a subagent a fork, nested under that subagent', () => {
@@ -256,27 +260,93 @@ describe('rowsOfFirstRoots', () => {
 });
 
 describe('connector geometry', () => {
-  it('starts the title one column past its parent, so titles align with or without a chevron', () => {
-    expect(lineageTitleUnits(1) - lineageTitleUnits(0)).toBe(LINEAGE_COLUMN_UNITS);
-    expect(lineageTitleUnits(2) - lineageTitleUnits(1)).toBe(LINEAGE_COLUMN_UNITS);
+  const rowAt = (
+    depth: number,
+    ancestorColumns: LineageColumn[],
+    isLast = true,
+  ): { depth: number; isLast: boolean; ancestorColumns: LineageColumn[] } => ({
+    depth,
+    isLast,
+    ancestorColumns,
+  });
+  const plainStep = lineageStepUnits(false);
+  const chevronStep = lineageStepUnits(true);
+  const plainColumn = lineageOwnColumnUnits(false);
+  const chevronColumn = lineageOwnColumnUnits(true);
+
+  it('steps 12px per level for a plain row, exactly as in 0.6.18', () => {
+    expect(plainStep).toBe(LINEAGE_TICK_UNITS + LINEAGE_GAP_UNITS);
+    expect(plainStep).toBe(3);
   });
 
-  it('ends the chevron box exactly where the title starts', () => {
-    for (const depth of [0, 1, 2, 3, 4]) {
-      expect(lineageToggleLeftUnits(depth) + LINEAGE_TOGGLE_UNITS).toBe(lineageTitleUnits(depth));
+  it('keeps no air after a chevron row, so its box ends on the title', () => {
+    // A chevron row hands its children its column exactly: the box is the last
+    // thing before the title, and nothing sits between them.
+    expect(lineageTitleGapUnits(true)).toBe(0);
+    expect(chevronStep).toBe(chevronColumn);
+    expect(lineageTitleGapUnits(false)).toBe(LINEAGE_GAP_UNITS);
+  });
+
+  it("reserves the chevron's box only in rows that draw a chevron", () => {
+    expect(plainColumn).toBe(LINEAGE_TICK_UNITS);
+    expect(chevronColumn).toBe(LINEAGE_TICK_UNITS + LINEAGE_TOGGLE_UNITS);
+
+    const plainRow = lineageColumns(rowAt(1, []), false);
+    const chevronRow = lineageColumns(rowAt(1, []), true);
+    expect(lineageTitleUnits(plainRow, false)).toBe(
+      LINEAGE_ROOT_UNITS + LINEAGE_TICK_UNITS + LINEAGE_GAP_UNITS,
+    );
+    expect(lineageTitleUnits(chevronRow, true)).toBe(
+      LINEAGE_ROOT_UNITS + LINEAGE_TICK_UNITS + LINEAGE_TOGGLE_UNITS,
+    );
+  });
+
+  it('ends the chevron box exactly where the title starts, with no margin between them', () => {
+    const chevronRow = lineageColumns(rowAt(1, []), true);
+    expect(lineageToggleLeftUnits(chevronRow)).toBe(LINEAGE_ROOT_UNITS + LINEAGE_TICK_UNITS);
+    expect(lineageToggleLeftUnits(chevronRow) + LINEAGE_TOGGLE_UNITS).toBe(
+      lineageTitleUnits(chevronRow, true),
+    );
+
+    // A root's box ends at its title, in the left padding.
+    expect(lineageToggleLeftUnits([]) + LINEAGE_TOGGLE_UNITS).toBe(LINEAGE_ROOT_UNITS);
+  });
+
+  it("starts a child's line under its parent's title", () => {
+    const plainParent = lineageColumns(rowAt(1, []), false);
+    const plainChild = lineageColumns(rowAt(2, [{ continues: true, width: plainStep }]), false);
+    const chevronParent = lineageColumns(rowAt(1, []), true);
+    const chevronChild = lineageColumns(rowAt(2, [{ continues: true, width: chevronStep }]), false);
+
+    // The child's own column starts where the parent's title does.
+    for (const [parent, child, parentHasChevron] of [
+      [plainParent, plainChild, false],
+      [chevronParent, chevronChild, true],
+    ] as const) {
+      expect(
+        lineageTitleUnits(child, false) - lineageOwnColumnUnits(false) - LINEAGE_GAP_UNITS,
+      ).toBe(lineageTitleUnits(parent, parentHasChevron));
     }
   });
 
-  it('starts a nested row line under its parent title, past the parent chevron', () => {
-    // Past LINEAGE_MAX_DEPTH the columns are reused rather than nested further.
-    for (const depth of [1, 2, 3]) {
-      const line = LINEAGE_ROOT_UNITS + lineagePrefixUnits(depth) - LINEAGE_COLUMN_UNITS;
-      expect(line).toBe(lineageTitleUnits(depth - 1));
-    }
+  it('keeps the innermost columns past LINEAGE_MAX_DEPTH', () => {
+    const deep = Array.from({ length: LINEAGE_MAX_DEPTH + 3 }, () => ({
+      continues: true,
+      width: plainStep,
+    }));
+
+    expect(lineageColumns(rowAt(LINEAGE_MAX_DEPTH + 4, deep), false)).toHaveLength(
+      LINEAGE_MAX_DEPTH,
+    );
   });
 
-  it('caps the columns but keeps the title past every chevron', () => {
-    expect(lineageColumnCount(4)).toBe(LINEAGE_MAX_DEPTH);
-    expect(lineageTitleUnits(9)).toBe(lineageTitleUnits(LINEAGE_MAX_DEPTH));
+  it("gives a subagent group's label the tick alone, no chevron box", () => {
+    const group = lineageColumns(rowAt(1, []), false);
+    const child = lineageColumns(rowAt(2, [{ continues: true, width: plainStep }]), false);
+
+    expect(lineageTitleUnits(group, false)).toBe(
+      LINEAGE_ROOT_UNITS + LINEAGE_TICK_UNITS + LINEAGE_GAP_UNITS,
+    );
+    expect(lineageTitleUnits(child, false) - lineageTitleUnits(group, false)).toBe(plainStep);
   });
 });

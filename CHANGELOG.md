@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- In the sidebar, a subagent group's label and the sessions inside an expanded group no longer carry the width of a collapse chevron they do not draw: a row's own column holds the chevron's box only when that row has forks or subagents, and a row without one follows its connector tick directly, so a plain level steps 0.6.18's 12px instead of 28px. Rows with forks or subagents keep their chevron on their own branch, just past the tick, instead of in the list's left gutter, and the chevron now ends exactly where the title starts — no margin between the icon and the text.
+
 ## [0.6.21] - 2026-12-03
 
 ### Added

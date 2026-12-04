@@ -486,21 +486,27 @@ another session
   activity in the subtree (descending), children the same way. A block that is
   used while its parent is untouched therefore rises with it, instead of the
   parent sinking on its own old timestamp.
-- One column per ancestor level, capped at 3 levels (deeper forks reuse the
+- One column per ancestor level, capped at 3 levels (deeper forks keep the
   innermost columns; the extra levels would be a staircase off the sidebar's
   edge).
 - Each column is a 1px div (`bg-foreground/15`), not a glyph: the corner is one
-  vertical piece plus a horizontal tick, so nothing is painted twice.
-- A column is as wide as a row's own connector: the 8px tick plus the collapse
-  chevron's 20px box. So a nested row's title starts past that box whether or
-  not it has a chevron, its line starts exactly under its parent's title, and
-  each level steps by 28px. Lines stop at each row's edge: the break between
-  rows is kept.
-- A session with forks or subagents gets a chevron in that box, just past its
-  own tick, that collapses them (expanded by default, kept in localStorage
-  across restarts). The box ends where the title starts, so a root row's (which
-  has no tick) begins one box-width left of its title, in the left gutter.
-  Selecting a session under a collapsed one expands its ancestors again.
+  vertical piece plus an 8px horizontal tick, so nothing is painted twice.
+- A row's own column is as wide as what it draws: the 8px tick, plus the
+  chevron box when the row has forks or subagents. A row with no chevron — a
+  subagent group, a session without children — keeps the tick alone, so its
+  title follows the line instead of a box it never fills. What a row hands its
+  children is its own column plus the air before its title, so a child's line
+  starts under its parent's title: a plain row therefore steps 12px, as in
+  0.6.18, and a row with a chevron steps past its box. Lines stop at each row's
+  edge: the break between rows is kept.
+- The chevron box ends exactly where its title starts — no margin between the
+  icon and the text, and the row's own `gap-1.5` is cancelled on the prefix so
+  the title follows the box directly. A plain row cancels all but 4px, which is
+  the air between its tick and its title.
+- A session with forks or subagents gets a chevron in its row's own column,
+  just past its tick, that collapses them (expanded by default, kept in
+  localStorage across restarts); selecting a session under a collapsed one
+  expands its ancestors again.
 - A session whose parent is not in the list renders as a root — including a fork
   of the first message, which has no file yet. That session is in the store
   while its process runs, and the store entry carries `parentSessionPath` for

@@ -6,9 +6,8 @@ import { useAppStore, type SessionEntry } from '../../state/appStore';
 import {
   buildLineage,
   flattenLineage,
-  LINEAGE_COLUMN_UNITS,
   LINEAGE_TICK_UNITS,
-  lineageColumnCount,
+  lineageColumns,
   lineagePrefixUnits,
   lineageToggleLeftUnits,
   revealPath,
@@ -31,7 +30,8 @@ import { formatRelativeTime } from '../../lib/utils';
 import { formatDateTime, getSessionTitle, isSessionRunning } from './utils';
 
 // pl-7.5 (30px) puts the session title under the parent row's name text:
-// button px-2 (8) + icon (16) + gap-1.5 (6).
+// button px-2 (8) + icon (16) + gap-1.5 (6). The CollapseToggle gutter keeps
+// working: it is absolutely positioned, not in this padding.
 const SESSION_ROW_CLASS_NAME = 'w-full justify-start pl-7.5 text-left text-sidebar-foreground/85';
 
 interface SessionItemProps {
@@ -44,41 +44,46 @@ interface SessionItemProps {
 }
 
 /**
- * Fork connector: one column per ancestor level, so a row's line runs under
- * its parent's title, plus a short tick into this row. Lines stop at the row's
- * edge, leaving a break between rows.
+ * Fork connector: one 12px column per ancestor level, so a row's line runs
+ * under its parent's title, plus the row's own column: its 8px tick, and the
+ * chevron's box when the row has one. A row without a chevron keeps the tick
+ * alone, so its title follows the line closely. Lines stop at the row's edge,
+ * leaving a break between rows.
  */
 const spacingUnits = (units: number): string => `calc(var(--spacing) * ${units})`;
 
 function LineagePrefix({
   row,
+  hasChevron,
 }: {
-  row: Pick<LineageRow, 'depth' | 'isLast' | 'ancestorContinues'>;
+  row: Pick<LineageRow, 'depth' | 'isLast' | 'ancestorColumns'>;
+  hasChevron: boolean;
 }): React.JSX.Element | null {
   if (row.depth === 0) return null;
-  // Deeper forks than the indent step allows keep the innermost columns:
-  // a staircase off the sidebar's edge says less than the last few levels do.
-  const columnCount = lineageColumnCount(row.depth);
-  const firstColumn = row.depth - columnCount;
+  const columns = lineageColumns(row, hasChevron);
+  const ownColumn = columns.length - 1;
 
   return (
     <span
       aria-hidden="true"
       data-lineage-depth={row.depth}
-      className="-mr-1.5 flex shrink-0 self-stretch"
-      style={{ width: spacingUnits(lineagePrefixUnits(row.depth)) }}
+      // A chevron's box ends where the title starts, so the row's own gap-1.5
+      // is cancelled; a row with no chevron keeps 4px of air after its tick.
+      style={{
+        width: spacingUnits(lineagePrefixUnits(columns)),
+        marginRight: spacingUnits(hasChevron ? -1.5 : -0.5),
+      }}
+      className="flex shrink-0 self-stretch"
     >
-      {Array.from({ length: columnCount }, (_, offset) => {
-        const column = firstColumn + offset;
-        const isOwnColumn = column === row.depth - 1;
-        const continues = isOwnColumn ? !row.isLast : (row.ancestorContinues[column] ?? false);
+      {columns.map((column, index) => {
+        const isOwnColumn = index === ownColumn;
         return (
           <span
-            key={column}
+            key={index}
             className="relative shrink-0"
-            style={{ width: spacingUnits(LINEAGE_COLUMN_UNITS) }}
+            style={{ width: spacingUnits(column.width) }}
           >
-            {continues ? (
+            {column.continues ? (
               <span className="absolute inset-y-0 left-0 w-px bg-foreground/15" />
             ) : (
               isOwnColumn && <span className="absolute left-0 top-0 h-1/2 w-px bg-foreground/15" />
@@ -212,7 +217,7 @@ export function SessionItem({
           {row.hasChildren && <CollapseToggle row={row} />}
           <SidebarMenuSubButton asChild isActive={isActive} className={SESSION_ROW_CLASS_NAME}>
             <button type="button" onClick={onSwitch} onDoubleClick={handleStartRename}>
-              <LineagePrefix row={row} />
+              <LineagePrefix row={row} hasChevron={row.hasChildren} />
               <span className="min-w-0 flex-1 truncate text-left" title={getSessionTitle(session)}>
                 {displayTitle}
               </span>
@@ -237,14 +242,14 @@ export function SessionItem({
 }
 
 /**
- * Hides or shows a session's forks and subagent group: a sibling of the
- * row's button, which cannot hold another button, on the row's own connector
- * column.
+ * Hides or shows a session's forks and subagent group: a sibling of the row's
+ * button, which cannot hold another button, sitting on the row's own connector
+ * just before its title.
  */
 function CollapseToggle({ row }: { row: SessionLineageRow }): React.JSX.Element {
   const setCollapsed = useAppStore((state) => state.setSessionChildrenCollapsed);
   const Chevron = row.collapsed ? IconChevronRight : IconChevronDown;
-  const leftStyle = { left: spacingUnits(lineageToggleLeftUnits(row.depth)) };
+  const leftStyle = { left: spacingUnits(lineageToggleLeftUnits(lineageColumns(row, true))) };
   return (
     <button
       type="button"
@@ -252,7 +257,7 @@ function CollapseToggle({ row }: { row: SessionLineageRow }): React.JSX.Element 
       aria-label={row.collapsed ? 'Show forks and subagents' : 'Hide forks and subagents'}
       onClick={() => setCollapsed([row.session.path], !row.collapsed)}
       style={leftStyle}
-      className="absolute top-1/2 z-10 flex size-5 -translate-y-1/2 items-center justify-center rounded-control text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+      className="absolute top-1/2 z-10 flex size-4 -translate-y-1/2 items-center justify-center rounded-control text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
     >
       <Chevron className="size-3.5" />
     </button>
@@ -294,7 +299,7 @@ function SubagentGroupItem({
           aria-expanded={row.expanded}
           onClick={() => setExpanded([row.parentPath], !row.expanded)}
         >
-          <LineagePrefix row={row} />
+          <LineagePrefix row={row} hasChevron={false} />
           <span className="min-w-0 flex-1 truncate text-left text-muted-foreground">{label}</span>
           <SessionTrailing
             session={latest}

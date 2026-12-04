@@ -23,17 +23,21 @@ export interface LineageNode {
   subagents: LineageNode[];
 }
 
+/** One column of a row's connector: an ancestor's, or the row's own. */
+export interface LineageColumn {
+  /** The line at this column runs on below the row: its owner has a later sibling. */
+  continues: boolean;
+  /** How much this column indents the next level, in --spacing units. */
+  width: number;
+}
+
 interface RowGeometry {
   /** 0 for a root session, 1 for a direct fork, and so on. */
   depth: number;
   /** Last of its siblings: the row closes its indent column. */
   isLast: boolean;
-  /**
-   * One entry per ancestor level above the row's own column (`length ===
-   * depth - 1`): whether that ancestor has a following sibling, i.e. whether
-   * the indent line at that column runs on below the row.
-   */
-  ancestorContinues: boolean[];
+  /** One entry per column above the row's own, outermost first. */
+  ancestorColumns: LineageColumn[];
 }
 
 export interface SessionLineageRow extends RowGeometry {
@@ -217,11 +221,11 @@ export function flattenLineage(
 ): LineageRow[] {
   const rows: LineageRow[] = [];
 
-  function walkSiblings(nodes: LineageNode[], depth: number, above: boolean[]): void {
+  function walkSiblings(nodes: LineageNode[], depth: number, above: LineageColumn[]): void {
     nodes.forEach((child, index) => walk(child, depth, index === nodes.length - 1, above));
   }
 
-  function walk(node: LineageNode, depth: number, isLast: boolean, above: boolean[]): void {
+  function walk(node: LineageNode, depth: number, isLast: boolean, above: LineageColumn[]): void {
     const hasChildren = node.children.length > 0 || node.subagents.length > 0;
     const collapsed = hasChildren && collapsedParents.has(node.session.path);
     rows.push({
@@ -231,27 +235,34 @@ export function flattenLineage(
       collapsed,
       depth,
       isLast,
-      ancestorContinues: above,
+      ancestorColumns: above,
     });
     if (collapsed) return;
-    // A depth-1 row opens the first column itself; deeper rows inherit the
-    // columns above them, and the parent's column runs on when the parent has
-    // a sibling below it.
-    const childAbove = depth === 0 ? [] : [...above, !isLast];
+    // A root opens no column of its own: its children's lines start at its
+    // title. Below that a row's column is as wide as its own connector, and its
+    // children's lines start at its title.
+    const ownColumn: LineageColumn = {
+      continues: !isLast,
+      width: lineageStepUnits(hasChildren),
+    };
+    const childAbove: LineageColumn[] = depth === 0 ? [] : [...above, ownColumn];
     if (node.subagents.length > 0) {
-      const groupIsLast = node.children.length === 0;
       const expanded = expandedGroups.has(node.session.path);
+      // The group's column runs on into the sessions it labels and down to the
+      // forks after them; only a collapsed group with no forks closes here.
+      const continues = expanded || node.children.length > 0;
+      const groupColumn: LineageColumn = { continues, width: lineageStepUnits(false) };
       rows.push({
         kind: 'subagents',
         parentPath: node.session.path,
         sessions: subtreeSessions(node.subagents),
         expanded,
         depth: depth + 1,
-        isLast: groupIsLast,
-        ancestorContinues: childAbove,
+        isLast: !continues,
+        ancestorColumns: childAbove,
       });
       if (expanded) {
-        walkSiblings(node.subagents, depth + 2, [...childAbove, !groupIsLast]);
+        walkSiblings(node.subagents, depth + 2, [...childAbove, groupColumn]);
       }
     }
     walkSiblings(node.children, depth + 1, childAbove);
@@ -272,32 +283,69 @@ export function rowsOfFirstRoots(rows: LineageRow[], count: number): number {
 }
 
 /**
- * The sidebar's connector geometry, in --spacing units. One column per
- * ancestor level, each as wide as a row's own connector — the tick and the
- * collapse chevron's box — so a row's title starts past that box whether or
- * not it has a chevron, and the next level's line starts under the title.
+ * The sidebar's connector geometry, in --spacing units.
+ *
+ * A row's own column is as wide as the connector it draws: the 8px tick, plus
+ * the 16px collapse-chevron box when the row has forks or subagents. A row that
+ * draws no chevron — a subagent group, a session without children — spends the
+ * tick alone, so its title follows the line instead of a box it never fills.
+ *
+ * A chevron's box ends where the title starts, so a chevron row's text follows
+ * the box directly; a row with no chevron keeps a little air after its tick.
+ *
+ * What a row hands its children is its own column plus that air, so every
+ * branch starts under its parent's title. A chevron-less row therefore steps
+ * 12px, exactly as in 0.6.18.
  */
 export const LINEAGE_TICK_UNITS = 2;
-export const LINEAGE_TOGGLE_UNITS = 5;
-export const LINEAGE_COLUMN_UNITS = LINEAGE_TICK_UNITS + LINEAGE_TOGGLE_UNITS;
+/** The collapse chevron's `size-4` box. */
+export const LINEAGE_TOGGLE_UNITS = 4;
+/** Between a plain row's tick and its title: the row's gap-1.5 less the prefix's -mr-0.5. */
+export const LINEAGE_GAP_UNITS = 1;
 export const LINEAGE_MAX_DEPTH = 3;
 // SESSION_ROW_CLASS_NAME's pl-7.5, where a root row's content starts.
 export const LINEAGE_ROOT_UNITS = 7.5;
 
-/** The innermost columns past LINEAGE_MAX_DEPTH: a staircase off the edge says less. */
-export function lineageColumnCount(depth: number): number {
-  return Math.min(depth, LINEAGE_MAX_DEPTH);
+/** A row's own column: the tick, plus the chevron's box when the row draws one. */
+export function lineageOwnColumnUnits(hasChevron: boolean): number {
+  return hasChevron ? LINEAGE_TICK_UNITS + LINEAGE_TOGGLE_UNITS : LINEAGE_TICK_UNITS;
 }
 
-export function lineageTitleUnits(depth: number): number {
-  return LINEAGE_ROOT_UNITS + lineageColumnCount(depth) * LINEAGE_COLUMN_UNITS;
+/** The column a row opens for its children: its own, and the air before its title. */
+export function lineageStepUnits(hasChevron: boolean): number {
+  return lineageOwnColumnUnits(hasChevron) + lineageTitleGapUnits(hasChevron);
 }
 
-export function lineagePrefixUnits(depth: number): number {
-  return lineageColumnCount(depth) * LINEAGE_COLUMN_UNITS;
+/** A chevron's box ends exactly where the title starts: that row keeps no air after its column. */
+export function lineageTitleGapUnits(hasChevron: boolean): number {
+  return hasChevron ? 0 : LINEAGE_GAP_UNITS;
 }
 
-/** The chevron box ends exactly where the title starts. */
-export function lineageToggleLeftUnits(depth: number): number {
-  return lineageTitleUnits(depth) - LINEAGE_TOGGLE_UNITS;
+/** The columns a row draws, outermost first. A root draws none. */
+export function lineageColumns(
+  row: Pick<LineageRow, 'depth' | 'isLast' | 'ancestorColumns'>,
+  hasChevron: boolean,
+): LineageColumn[] {
+  if (row.depth === 0) return [];
+  const ancestors = row.ancestorColumns.slice(-(LINEAGE_MAX_DEPTH - 1));
+  return [...ancestors, { continues: !row.isLast, width: lineageOwnColumnUnits(hasChevron) }];
+}
+
+/** The connector before the title: every column the row draws. */
+export function lineagePrefixUnits(columns: readonly LineageColumn[]): number {
+  return columns.reduce((sum, column) => sum + column.width, 0);
+}
+
+/** Where a row's title starts, from the row's left edge. A root has no prefix, so no gap after one. */
+export function lineageTitleUnits(columns: readonly LineageColumn[], hasChevron: boolean): number {
+  const gap = columns.length === 0 ? 0 : lineageTitleGapUnits(hasChevron);
+  return LINEAGE_ROOT_UNITS + lineagePrefixUnits(columns) + gap;
+}
+
+/**
+ * Where the collapse chevron's box starts: it ends exactly where the title
+ * starts. A root has no column, so its box sits in the padding before its title.
+ */
+export function lineageToggleLeftUnits(columns: readonly LineageColumn[]): number {
+  return lineageTitleUnits(columns, true) - LINEAGE_TOGGLE_UNITS;
 }
