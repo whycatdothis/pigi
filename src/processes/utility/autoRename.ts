@@ -88,12 +88,9 @@ export async function generateSessionTitle(
   sessionProvider?: string,
 ): Promise<string | null> {
   const available = await modelRuntime.getAvailable();
-  // Never route a title call through the cursor provider: pi-cursor-sdk binds
-  // it into the session's own Cursor agent, and a second send landing mid-turn
-  // kills the active run's stream. autoRenameOnce already skips cursor
-  // sessions; this keeps a non-cursor session from picking a cursor model as
-  // its cheapest candidate (and makes the same-provider fallback a no-op for
-  // cursor sessions).
+  // Same race as the cursor-session skip in autoRenameOnce: a non-cursor
+  // session must not pick a cursor model for its title call either (this also
+  // makes the same-provider fallback a no-op for cursor sessions).
   const candidates = getCandidatesByCost(available).filter((m) => m.provider !== 'cursor');
   if (candidates.length === 0) return null;
 
