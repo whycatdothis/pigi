@@ -32,7 +32,10 @@ import { formatDateTime, getSessionTitle, isSessionRunning } from './utils';
 // pl-7.5 (30px) puts the session title under the parent row's name text:
 // button px-2 (8) + icon (16) + gap-1.5 (6). The CollapseToggle gutter keeps
 // working: it is absolutely positioned, not in this padding.
-const SESSION_ROW_CLASS_NAME = 'w-full justify-start pl-7.5 text-left text-sidebar-foreground/85';
+// The active row keeps the same ink: the tint carries the selection. The
+// primitive used to paint its active text in the accent foreground, which put
+// the current session at its folder's ink and flattened the level above it.
+const SESSION_ROW_CLASS_NAME = 'w-full justify-start pl-7.5 text-left text-sidebar-foreground/70';
 
 interface SessionItemProps {
   row: SessionLineageRow;

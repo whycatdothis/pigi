@@ -153,7 +153,7 @@ export const SIDEBAR_MENU_BUTTON = {
 
 export const SESSION_ROW = {
   classes:
-    'flex h-7 min-w-0 items-center gap-1.5 overflow-hidden rounded-control px-2 outline-hidden hover:bg-primary/5 hover:text-sidebar-accent-foreground data-active:bg-primary/10 data-active:text-sidebar-accent-foreground w-full justify-start pl-7.5 text-left text-sidebar-foreground/85',
+    'flex h-7 min-w-0 items-center gap-1.5 overflow-hidden rounded-control px-2 outline-hidden hover:bg-primary/5 data-active:bg-primary/10 w-full justify-start pl-7.5 text-left text-sidebar-foreground/70',
   source: `${UI}/sidebar.tsx`,
   alsoFrom: [`${RENDERER}/sidebar/sessionList.tsx`],
 } satisfies CopiedClasses;

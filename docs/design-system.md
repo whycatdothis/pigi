@@ -81,8 +81,16 @@ need a tighter or looser rhythm say so with a `leading-*` class — the composer
 editor is the one place that does.
 
 Weights carry hierarchy, not size: 400 body, 500 row labels and control values,
-600 page and group headings. Tracking is reserved for display-size type — the
-page title (`-0.02em`) and the two top markdown headings (`-0.015em`,
+600 page and group headings. A sidebar tree separates its levels by ink, not
+weight: the `Tasks` / `Projects` labels are caption 600 at `/80`, the folder rows
+(project, task) are body 400 at full `--sidebar-foreground`, and their sessions
+are body 400 at `/70`. Bolding the folder instead reads as a second "Tasks"
+heading, and at near-equal ink (`/80` over `/85`) a long Chinese or lowercase
+task name was indistinguishable from the session under it. A session's ink
+never moves: hover, press and selection are `bg-primary/5` or `bg-primary/10`,
+with no `text-*` swap — the accent foreground that used to come with those
+states painted the child at its parent's ink. Tracking is reserved for display-size
+type — the page title (`-0.02em`) and the two top markdown headings (`-0.015em`,
 `-0.011em`); at h3 and below the whole-line difference is a pixel or two and the
 declaration earns nothing.
 

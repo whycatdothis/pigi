@@ -113,7 +113,7 @@ const columnPlans = lineageColumnPlan(sessions);
 
   <div class="flex min-h-0 flex-1 flex-col overflow-hidden p-2">
     <p
-      class="flex h-8 shrink-0 items-center px-2 text-caption font-semibold text-sidebar-foreground/60"
+      class="flex h-8 shrink-0 items-center px-2 text-caption font-semibold text-sidebar-foreground/80"
     >
       Projects
     </p>
@@ -121,7 +121,7 @@ const columnPlans = lineageColumnPlan(sessions);
       {
         projects.map((project) => (
           <li class:list={[project.sessions && 'mb-3']}>
-            <div class:list={[SIDEBAR_MENU_BUTTON.classes, 'text-sidebar-foreground/80']}>
+            <div class:list={[SIDEBAR_MENU_BUTTON.classes, 'text-sidebar-foreground']}>
               <Icon name={project.sessions ? 'lucide-folder-open' : 'lucide-folder-closed'} />
               <span>{project.name}</span>
             </div>

@@ -523,7 +523,7 @@ export default memo(function Sidebar({
                   label="tasks"
                   onToggle={() => toggleGroupCollapsed('tasks')}
                 />
-                <SidebarGroupLabel className="pl-0 font-semibold text-sidebar-foreground/60">
+                <SidebarGroupLabel className="pl-0 font-semibold text-sidebar-foreground/80">
                   Tasks
                 </SidebarGroupLabel>
                 {/* The help button belongs to the label, not the action cluster. */}
@@ -631,7 +631,7 @@ export default memo(function Sidebar({
                 label="projects"
                 onToggle={() => toggleGroupCollapsed('projects')}
               />
-              <SidebarGroupLabel className="pl-0 font-semibold text-sidebar-foreground/60">
+              <SidebarGroupLabel className="pl-0 font-semibold text-sidebar-foreground/80">
                 Projects
               </SidebarGroupLabel>
               <div className="ml-auto flex items-center gap-1.5 pr-3">

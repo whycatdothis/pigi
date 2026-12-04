@@ -162,7 +162,7 @@ function TaskItem({
               <SidebarMenuButton
                 asChild
                 title={task.path}
-                className={cn('text-sidebar-foreground/80', task.hidden && 'opacity-60')}
+                className={cn('text-sidebar-foreground', task.hidden && 'opacity-60')}
               >
                 <div>
                   <span className="size-4 shrink-0" aria-hidden />
@@ -186,7 +186,7 @@ function TaskItem({
               <SidebarMenuButton
                 onClick={onToggleExpand}
                 title={task.path}
-                className={cn('text-sidebar-foreground/80', task.hidden && 'opacity-60')}
+                className={cn('text-sidebar-foreground', task.hidden && 'opacity-60')}
               >
                 {/* Spacer under the absolutely-positioned emoji button below;
                   size-4 matches the project rows' folder icon slot. */}
@@ -230,9 +230,9 @@ function TaskItem({
           )}
         >
           {task.emoji ?? (
-            // The row button's own color (text-sidebar-foreground/80), so the
-            // default icon is as dark as a project row's folder icon.
-            <IconListCheck className="size-4 text-sidebar-foreground/80" aria-hidden />
+            // The row button's own color, so the default icon is as dark as a
+            // project row's folder icon.
+            <IconListCheck className="size-4 text-sidebar-foreground" aria-hidden />
           )}
         </button>
       </TaskEmojiPicker>

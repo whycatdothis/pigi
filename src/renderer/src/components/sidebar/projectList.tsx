@@ -100,7 +100,7 @@ function ProjectItem({
             <SidebarMenuButton
               onClick={onToggleExpand}
               title={project.path}
-              className="text-sidebar-foreground/80"
+              className="text-sidebar-foreground"
             >
               {isExpanded ? (
                 <FolderOpen data-icon="inline-start" />
