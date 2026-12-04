@@ -371,16 +371,14 @@ function autoRenameOnce(
   const capturedSessionManager = session.sessionManager;
   const capturedCwd = process.cwd();
   const capturedSnippets = snippets;
-  void generateSessionTitle(
-    capturedSnippets,
-    rt.services.modelRuntime,
-    sessionProvider,
-  ).then((title) => {
-    if (title && runtime?.session.sessionManager === capturedSessionManager) {
-      capturedSessionManager.appendSessionInfo(title);
-      push({ type: 'auto_title', title, cwd: capturedCwd });
-    }
-  });
+  void generateSessionTitle(capturedSnippets, rt.services.modelRuntime, sessionProvider).then(
+    (title) => {
+      if (title && runtime?.session.sessionManager === capturedSessionManager) {
+        capturedSessionManager.appendSessionInfo(title);
+        push({ type: 'auto_title', title, cwd: capturedCwd });
+      }
+    },
+  );
 }
 
 function subscribeToSession(rt: AgentSessionRuntime, port: Port, batch: StreamBatcher): () => void {
