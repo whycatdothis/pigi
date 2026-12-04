@@ -375,7 +375,6 @@ function autoRenameOnce(
     capturedSnippets,
     rt.services.modelRuntime,
     sessionProvider,
-    session.extensionRunner,
   ).then((title) => {
     if (title && runtime?.session.sessionManager === capturedSessionManager) {
       capturedSessionManager.appendSessionInfo(title);
