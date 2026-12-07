@@ -7,6 +7,10 @@
 - A sidebar tree now reads as three levels instead of one. The `Tasks` and `Projects` labels are no longer faded, a project or task row is at full strength, and the sessions under it are lighter, so a long Chinese or lowercase task name no longer looks like the session below it. Bolding the folder was tried and dropped: at that weight every folder looked like a second section label.
 - Hovering, pressing or selecting a session no longer darkens its text — the row keeps the session level's own colour, and the background tint alone says what the pointer or the selection is on. The tint used to lift the current session to its folder's colour, which flattened the level it sits under.
 
+### Fixed
+
+- Scrolling with the trackpad over a code block or a table scrolls the transcript instead of stretching the block. Chrome makes a nested scroll container bounce on the axis it cannot scroll, and a markdown block used to scroll vertically as well as sideways; code blocks, tables and tool output are sideways-only now. The block also no longer takes the whole gesture when a flick carries a sideways component, which is why the second attempt used to work.
+
 ## [0.6.22] - 2026-12-04
 
 ### Fixed

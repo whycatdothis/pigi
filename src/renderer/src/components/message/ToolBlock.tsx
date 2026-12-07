@@ -104,7 +104,7 @@ function CodePreview({
   const trimmed = content.endsWith('\n') ? content.slice(0, -1) : content;
   return (
     <div className="overflow-hidden font-mono text-code-compact leading-5">
-      <pre className="overflow-x-auto overscroll-x-none whitespace-pre text-muted-foreground">
+      <pre className="overflow-x-auto overflow-y-hidden whitespace-pre text-muted-foreground">
         <SyntaxHighlightedCode code={trimmed} language={language} isStreaming={isStreaming} />
         {isStreaming && <span className="animate-pulse text-muted-foreground/50">▋</span>}
       </pre>
@@ -155,7 +155,7 @@ function CodemodeBody({
       {hasOutput && (
         <div className={CODE_WELL_CLASS_NAME}>
           <OverflowClamp maxHeight={CODEMODE_WELL_MAX_HEIGHT} tailAnchor>
-            <pre className="overflow-x-auto overscroll-x-none whitespace-pre font-mono text-code leading-5 text-muted-foreground">
+            <pre className="overflow-x-auto overflow-y-hidden whitespace-pre font-mono text-code leading-5 text-muted-foreground">
               {output}
             </pre>
           </OverflowClamp>
@@ -375,7 +375,7 @@ export default function ToolBlock({ node }: ToolBlockProps): React.JSX.Element |
     ((node.name !== 'edit' && node.name !== 'write') || node.status === 'error') ? (
       <pre
         key="output"
-        className="overflow-x-auto overscroll-x-none whitespace-pre font-mono text-code leading-5 text-muted-foreground"
+        className="overflow-x-auto overflow-y-hidden whitespace-pre font-mono text-code leading-5 text-muted-foreground"
       >
         <SyntaxHighlightedCode
           code={cleanedOutput}

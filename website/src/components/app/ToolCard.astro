@@ -75,7 +75,7 @@ const diffLineClassName = {
     output.length > 0 && (
       // set:text, not a child: the formatter's whitespace inside <pre> would render.
       <pre
-        class="overflow-x-auto overscroll-x-none whitespace-pre font-mono text-code leading-5 text-muted-foreground"
+        class="overflow-x-auto overflow-y-hidden whitespace-pre font-mono text-code leading-5 text-muted-foreground"
         set:text={output.join('\n')}
       />
     )

@@ -402,10 +402,14 @@
     border-color: var(--border);
   }
 
+  /* Sideways only: `overflow-x: auto` alone computes `overflow-y: auto` too, and
+     a vertical axis lets Chrome stretch the block on a wheel it cannot use
+     (see the "Scrollable blocks scroll sideways only" note in
+     docs/architecture.md). */
   .markdown-body pre {
     max-width: 100%;
     overflow-x: auto;
-    overscroll-behavior-x: none;
+    overflow-y: hidden;
     border-radius: var(--radius-control);
     background: var(--muted);
     padding: 10px 14px;
@@ -498,7 +502,7 @@
     border-radius: 0 0 var(--radius-control) var(--radius-control);
     background: var(--muted);
     overflow-x: auto;
-    overscroll-behavior-x: none;
+    overflow-y: hidden;
   }
 
   .mermaid-diagram-graphic {
@@ -559,7 +563,7 @@
   .markdown-table-wrapper {
     margin-bottom: var(--markdown-block-spacing);
     overflow-x: auto;
-    overscroll-behavior-x: none;
+    overflow-y: hidden;
   }
 
   /* border-collapse: separate + border-spacing: 0 because border-radius does

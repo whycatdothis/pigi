@@ -151,7 +151,7 @@
   .markdown-body pre {
     max-width: 100%;
     overflow-x: auto;
-    overscroll-behavior-x: none;
+    overflow-y: hidden;
     border-radius: calc(var(--radius) * 0.8);
     background: var(--muted);
     padding: 10px 14px;

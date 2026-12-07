@@ -36,7 +36,10 @@ export default function FileTabs({
   }, [activePath, paths]);
 
   return (
-    <div className="no-scrollbar flex h-8 shrink-0 overflow-x-auto overscroll-x-none tab-bar-rule">
+    // `overscroll-x-none` (beaea814) stays: this strip is horizontal-only, so
+    // cutting the x chain to a parent costs nothing, and it is what stops the
+    // tab bar itself bouncing at its ends.
+    <div className="no-scrollbar flex h-8 shrink-0 overflow-x-auto overflow-y-hidden overscroll-x-none tab-bar-rule">
       {/* Arrow keys move focus only: activation reads and highlights a file. */}
       <Tabs
         value={activePath ?? ''}

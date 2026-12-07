@@ -164,7 +164,7 @@ export default function TerminalPanel({
       <div className="flex shrink-0 items-center gap-1 h-10 px-2">
         {/* Tabs and the new-tab button share one scrollable row so "+" always sits
             right after the last tab; the close-panel X stays pinned at the far right. */}
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden">
           <Tabs
             value={activeTabId ?? ''}
             onValueChange={(id) => terminalController.activateTab(id)}

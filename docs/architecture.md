@@ -163,8 +163,9 @@ file opens to the right of the active tab; past eight, the tab shown longest
 ago goes (the history says which), never the active one. Closing the active tab
 activates its right neighbour, else its left. The list is persisted with the
 active file, so a project reopens as it was left. The strip scrolls sideways
-without a scrollbar and stops overscroll at its ends, so a trackpad flick cannot
-bounce the whole tab bar.
+only — no vertical axis — so a trackpad flick cannot stretch it or take the
+gesture from the page (see the markdown block rule below), and it draws no
+scrollbar.
 
 ⌘[ and ⌘] step a per-project history of file visits (50 of them, this run only)
 while the Files tab is showing; elsewhere they step sessions. A visit records the
@@ -985,6 +986,35 @@ a long block would otherwise put one stop per line in the reader's way. The
 gutter cell is `select-none`, because a quote sends the text it covers.
 
 Any other info string is a language as before.
+
+### Scrollable blocks scroll sideways only
+
+Code blocks, tables and the mermaid body scroll horizontally and have no
+vertical overflow (`.markdown-body pre`, `.markdown-table-wrapper`,
+`.mermaid-diagram-body`, and the tool output `<pre>`s).
+
+`overflow-x: auto` on its own computes `overflow-y: auto` too, so the block is a
+scroll container on both axes. A wheel gesture that latches onto it then hands
+the vertical half to Chrome, which has an axis it cannot consume: the block has
+no vertical scroll range, and there is nothing else for that delta to do. Since
+Chrome 145 (Electron 42 ships Chromium 148) the macOS elastic overscroll applies
+to nested scroll containers, so that leftover delta is spent stretching the
+block. `overflow-y: hidden` takes the axis away — `ConstrainOverscrollDelta`
+zeroes a delta on an axis the node is not user-scrollable on — so the stretch
+cannot happen whatever latches.
+
+The other half of the bug was `overscroll-behavior-x: none`, which the blocks
+used to carry. `InputHandler::FindNodeToLatch` asks `CanPropagate` per axis and
+cuts the scroll chain when a non-zero axis is not `auto`/`chain`, so a flick
+with any sideways component — which a real trackpad flick usually has, and a
+second, straighter attempt does not, which is why the bug looked intermittent —
+stopped scrolling the list and left the whole gesture to the block. Neither
+declaration is needed now: the block keeps its x scrolling and lets a vertical
+gesture through, and it has no y axis to stretch.
+
+`markdownOverflow.browser.test.tsx` pins the shape that makes that true: the
+blocks overflow horizontally, they are `auto` on x and `hidden` on y, and
+nothing on them sets an `overscroll-behavior` that could cut the chain.
 
 ## Mermaid Diagrams
 
