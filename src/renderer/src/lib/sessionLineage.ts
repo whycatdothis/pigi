@@ -298,8 +298,8 @@ export function rowsOfFirstRoots(rows: LineageRow[], count: number): number {
  * 12px, exactly as in 0.6.18.
  */
 export const LINEAGE_TICK_UNITS = 2;
-/** The collapse chevron's `size-4` box. */
-export const LINEAGE_TOGGLE_UNITS = 4;
+/** The collapse chevron's `size-5` box. */
+export const LINEAGE_TOGGLE_UNITS = 5;
 /** Between a plain row's tick and its title: the row's gap-1.5 less the prefix's -mr-0.5. */
 export const LINEAGE_GAP_UNITS = 1;
 export const LINEAGE_MAX_DEPTH = 3;

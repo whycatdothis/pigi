@@ -35,7 +35,7 @@ import { formatDateTime, getSessionTitle, isSessionRunning } from './utils';
 // The active row keeps the same ink: the tint carries the selection. The
 // primitive used to paint its active text in the accent foreground, which put
 // the current session at its folder's ink and flattened the level above it.
-const SESSION_ROW_CLASS_NAME = 'w-full justify-start pl-7.5 text-left text-sidebar-foreground/70';
+const SESSION_ROW_CLASS_NAME = 'w-full justify-start pl-7.5 text-left text-sidebar-foreground/85';
 
 interface SessionItemProps {
   row: SessionLineageRow;
@@ -260,7 +260,7 @@ function CollapseToggle({ row }: { row: SessionLineageRow }): React.JSX.Element 
       aria-label={row.collapsed ? 'Show forks and subagents' : 'Hide forks and subagents'}
       onClick={() => setCollapsed([row.session.path], !row.collapsed)}
       style={leftStyle}
-      className="absolute top-1/2 z-10 flex size-4 -translate-y-1/2 items-center justify-center rounded-control text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+      className="absolute top-1/2 z-10 flex size-5 -translate-y-1/2 items-center justify-center rounded-control text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
     >
       <Chevron className="size-3.5" />
     </button>

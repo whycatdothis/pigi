@@ -154,35 +154,38 @@ function TaskItem({
         onDragEnd={onDragEnd}
         onDrop={onDrop}
       >
-        <ContextMenuRoot>
-          <ContextMenuTrigger asChild>
-            {isEditing ? (
-              // A div in the row's clothes: an input inside the row's <button>
-              // would be nested interactive content, which HTML forbids.
-              <SidebarMenuButton
-                asChild
-                title={task.path}
-                className={cn('text-sidebar-foreground', task.hidden && 'opacity-60')}
-              >
-                <div>
-                  <span className="size-4 shrink-0" aria-hidden />
-                  <input
-                    ref={inputRef}
-                    type="text"
-                    value={editValue}
-                    aria-invalid={renameError !== null}
-                    autoFocus
-                    onChange={(event) => {
-                      setEditValue(event.target.value);
-                      setRenameError(null);
-                    }}
-                    onBlur={() => void handleFinishRename()}
-                    onKeyDown={handleRenameKeyDown}
-                    className="min-w-0 flex-1 bg-transparent text-body outline-none caret-foreground"
-                  />
-                </div>
-              </SidebarMenuButton>
-            ) : (
+        {/* The menu unmounts while renaming: Radix's focus scope traps focus
+            until it goes, and it would pull the caret out of the input that
+            replaces the row. */}
+        {isEditing ? (
+          // A div in the row's clothes: an input inside the row's <button>
+          // would be nested interactive content, which HTML forbids.
+          <SidebarMenuButton
+            asChild
+            title={task.path}
+            className={cn('text-sidebar-foreground', task.hidden && 'opacity-60')}
+          >
+            <div>
+              <span className="size-4 shrink-0" aria-hidden />
+              <input
+                ref={inputRef}
+                type="text"
+                value={editValue}
+                aria-invalid={renameError !== null}
+                autoFocus
+                onChange={(event) => {
+                  setEditValue(event.target.value);
+                  setRenameError(null);
+                }}
+                onBlur={() => void handleFinishRename()}
+                onKeyDown={handleRenameKeyDown}
+                className="min-w-0 flex-1 bg-transparent text-body outline-none caret-foreground"
+              />
+            </div>
+          </SidebarMenuButton>
+        ) : (
+          <ContextMenuRoot>
+            <ContextMenuTrigger asChild>
               <SidebarMenuButton
                 onClick={onToggleExpand}
                 title={task.path}
@@ -193,21 +196,21 @@ function TaskItem({
                 <span className="size-4 shrink-0" aria-hidden />
                 <span>{task.name}</span>
               </SidebarMenuButton>
-            )}
-          </ContextMenuTrigger>
-          <ContextMenuContent className="menu-content">
-            <ContextMenuItem onClick={handleStartRename}>
-              <IconPencil />
-              Rename
-            </ContextMenuItem>
-            <ContextMenuItem
-              onClick={() => void onUpdateTask(task.path, { setHidden: !task.hidden })}
-            >
-              {task.hidden ? <IconEye /> : <IconEyeOff />}
-              {task.hidden ? 'Unhide' : 'Hide'}
-            </ContextMenuItem>
-          </ContextMenuContent>
-        </ContextMenuRoot>
+            </ContextMenuTrigger>
+            <ContextMenuContent className="menu-content">
+              <ContextMenuItem onClick={handleStartRename}>
+                <IconPencil />
+                Rename
+              </ContextMenuItem>
+              <ContextMenuItem
+                onClick={() => void onUpdateTask(task.path, { setHidden: !task.hidden })}
+              >
+                {task.hidden ? <IconEye /> : <IconEyeOff />}
+                {task.hidden ? 'Unhide' : 'Hide'}
+              </ContextMenuItem>
+            </ContextMenuContent>
+          </ContextMenuRoot>
+        )}
       </div>
       {/* Sibling of the row button, not a child: interactive content inside
           a <button> is invalid HTML, so the trigger sits over the row's icon

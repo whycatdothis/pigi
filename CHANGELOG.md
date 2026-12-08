@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- The sidebar's collapse chevron has a 20px hit box again instead of 16px, so the arrow a fork or a subagent group draws is as easy to hit as it was before 0.6.23. The connector still stops exactly where the title starts.
+
+### Fixed
+
+- Renaming a task from its right-click menu puts the caret in the name instead of leaving the row focused nowhere. The menu unmounts before the name becomes editable now, so nothing takes the caret back; typing, Enter, Escape and clicking away behave as before.
+- The session rows in the sidebar are lighter than their project or task row but no longer as light as `/70`: they sit at `/85`, which keeps the folder darker than both its label and its sessions.
+
 ## [0.6.23] - 2026-12-07
 
 ### Changed

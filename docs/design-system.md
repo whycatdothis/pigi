@@ -84,9 +84,9 @@ Weights carry hierarchy, not size: 400 body, 500 row labels and control values,
 600 page and group headings. A sidebar tree separates its levels by ink, not
 weight: the `Tasks` / `Projects` labels are caption 600 at `/80`, the folder rows
 (project, task) are body 400 at full `--sidebar-foreground`, and their sessions
-are body 400 at `/70`. Bolding the folder instead reads as a second "Tasks"
-heading, and at near-equal ink (`/80` over `/85`) a long Chinese or lowercase
-task name was indistinguishable from the session under it. A session's ink
+are body 400 at `/85`. Bolding the folder instead reads as a second "Tasks"
+heading, so the folder leads by being darker than both of its neighbours rather
+than by weight. A session's ink
 never moves: hover, press and selection are `bg-primary/5` or `bg-primary/10`,
 with no `text-*` swap — the accent foreground that used to come with those
 states painted the child at its parent's ink. Tracking is reserved for display-size
