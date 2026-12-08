@@ -732,6 +732,7 @@ export enum PiChannel {
   SetActiveProject = 'pi:set_active_project',
   /** renderer → main: open a native directory picker for project cwd selection */
   OpenProjectDirectory = 'pi:open_project_directory',
+  OpenOneOffChat = 'pi:open_one_off_chat',
   /** renderer → main: list persisted pi sessions for a project cwd */
   ListProjectSessions = 'pi:list_project_sessions',
   /** main → renderer: persisted pi sessions for one project cwd */

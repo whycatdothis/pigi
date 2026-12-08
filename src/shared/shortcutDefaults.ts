@@ -17,6 +17,16 @@ export const SHORTCUT_DEFAULTS: ShortcutEntry[] = [
     defaultBinding: { key: 'n', meta: true },
   },
   {
+    id: 'sidebar.newOneOffChat',
+    label: 'New one-off chat',
+    defaultBinding: { key: 'n', meta: true, shift: true },
+  },
+  {
+    id: 'sidebar.newTask',
+    label: 'New task',
+    defaultBinding: { key: 't', meta: true },
+  },
+  {
     id: 'sidebar.openProject',
     label: 'Open project',
     defaultBinding: { key: 'o', meta: true },

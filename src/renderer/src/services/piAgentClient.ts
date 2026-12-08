@@ -145,6 +145,10 @@ export async function openProjectDirectory(): Promise<ProjectStateResult> {
   return window.piApi.openProjectDirectory();
 }
 
+export async function openOneOffChat(): Promise<ProjectStateResult> {
+  return window.piApi.openOneOffChat();
+}
+
 export async function removeProject(path: string): Promise<ProjectStateResult> {
   return window.piApi.removeProject(path);
 }

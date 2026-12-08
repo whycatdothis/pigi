@@ -1,4 +1,6 @@
-import { basename } from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { basename, join } from 'node:path';
 import ElectronStore from 'electron-store';
 import type { ProjectDirectory } from '../../shared/ipcContract';
 
@@ -12,6 +14,8 @@ const RECENT_PROJECTS_KEY = 'recentProjects';
 const ACTIVE_PROJECT_PATH_KEY = 'activeProjectPath';
 const MAX_RECENT_PROJECTS = 64;
 
+export const ONE_OFF_CHAT_DIRECTORY = join(homedir(), '.pigi', 'one-off-chat');
+
 const store = new ElectronStore<ProjectStoreSchema>({
   name: STORE_NAME,
   defaults: {
@@ -23,8 +27,17 @@ const store = new ElectronStore<ProjectStoreSchema>({
 function toProjectDirectory(path: string): ProjectDirectory {
   return {
     path,
-    name: basename(path) || path,
+    name: path === ONE_OFF_CHAT_DIRECTORY ? 'One-off chat' : basename(path) || path,
   };
+}
+
+/** A newly opened project is prepended, so the one-off chat would fall off the last slot. */
+function withOneOffChatLast(projects: ProjectDirectory[]): ProjectDirectory[] {
+  const oneOff = projects.find((project) => project.path === ONE_OFF_CHAT_DIRECTORY);
+  const others = projects.filter((project) => project.path !== ONE_OFF_CHAT_DIRECTORY);
+  return oneOff
+    ? [...others.slice(0, MAX_RECENT_PROJECTS - 1), oneOff]
+    : others.slice(0, MAX_RECENT_PROJECTS);
 }
 
 export function getRecentProjects(): ProjectDirectory[] {
@@ -55,12 +68,17 @@ export function setActiveProject(path: string): ProjectDirectory {
 export function addRecentProject(path: string): ProjectDirectory {
   const project = toProjectDirectory(path);
   const recentProjects = getRecentProjects().filter((item) => item.path !== project.path);
-  const nextProjects = [project, ...recentProjects].slice(0, MAX_RECENT_PROJECTS);
+  const nextProjects = withOneOffChatLast([project, ...recentProjects]);
 
   store.set(RECENT_PROJECTS_KEY, nextProjects);
   store.set(ACTIVE_PROJECT_PATH_KEY, project.path);
 
   return project;
+}
+
+export async function ensureOneOffChatProject(): Promise<ProjectDirectory> {
+  await mkdir(ONE_OFF_CHAT_DIRECTORY, { recursive: true });
+  return addRecentProject(ONE_OFF_CHAT_DIRECTORY);
 }
 
 export function removeRecentProject(path: string): void {

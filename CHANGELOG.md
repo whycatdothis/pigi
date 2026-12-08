@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- A **New one-off chat** row under New chat (⌘⇧N) starts a chat in `~/.pigi/one-off-chat`, a scratch directory that joins the bottom of Projects and stays there however many projects are opened afterwards. It is created the first time the row or the shortcut is used.
+- **New task** has a shortcut of its own (⌘T) and shows it in the sidebar, like New chat and Open project. It opens the inline name row even when the Tasks group is collapsed, and works from the Files and Git tabs, where the row lives.
+
+### Fixed
+
+- A sidebar row that ends in a shortcut keycap no longer wraps its label onto a second line when the keycap appears on hover: "New one-off chat" now stays one line and shortens with an ellipsis instead.
+
 ## [0.6.24] - 2026-12-08
 
 ### Changed

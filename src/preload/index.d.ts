@@ -96,6 +96,7 @@ interface PiApi {
   resolveExistingPaths: (cwd: string, paths: string[]) => Promise<(ExistingPath | null)[]>;
   setActiveProject: (path: string) => Promise<ProjectStateResult>;
   openProjectDirectory: () => Promise<ProjectStateResult>;
+  openOneOffChat: () => Promise<ProjectStateResult>;
   removeProject: (path: string) => Promise<ProjectStateResult>;
   reorderProjects: (paths: string[]) => Promise<ProjectStateResult>;
   listTasks: () => Promise<ListTasksResult>;

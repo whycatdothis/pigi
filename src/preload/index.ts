@@ -403,6 +403,8 @@ const piApi = {
   openProjectDirectory: (): Promise<ProjectStateResult> =>
     ipcRenderer.invoke(PiChannel.OpenProjectDirectory),
 
+  openOneOffChat: (): Promise<ProjectStateResult> => ipcRenderer.invoke(PiChannel.OpenOneOffChat),
+
   removeProject: (path: string): Promise<ProjectStateResult> =>
     ipcRenderer.invoke(PiChannel.RemoveProject, path),
 

@@ -5,6 +5,7 @@ import {
   IconEye,
   IconEyeOff,
   IconFolderPlus,
+  IconDroplet,
   IconHelp,
   IconListCheck,
   IconMessageCirclePlus,
@@ -255,6 +256,7 @@ export default memo(function Sidebar({
   projectSessions,
   shortcutBindings,
   onNewSession,
+  onNewOneOffChat,
   onNewSessionForProject,
   onCreateTask,
   onUpdateTask,
@@ -270,7 +272,9 @@ export default memo(function Sidebar({
   onOpenSettings,
 }: SidebarProps): React.JSX.Element {
   const [expandedProjects, setExpandedProjects] = useState(loadExpandedProjects);
-  const [creatingTask, setCreatingTask] = useState(false);
+  const creatingTask = useAppStore((state) => state.newTaskDraftOpen);
+  const openNewTaskDraft = useAppStore((state) => state.openNewTaskDraft);
+  const closeNewTaskDraft = useAppStore((state) => state.closeNewTaskDraft);
   const [showHiddenTasks, setShowHiddenTasks] = useState(false);
   // Dragged task order; cosmetic display state, same tier as expandedProjects.
   const [taskOrder, setTaskOrder] = useState(loadTaskOrder);
@@ -292,7 +296,8 @@ export default memo(function Sidebar({
       return next;
     });
   }, []);
-  const tasksCollapsed = collapsedGroups.has('tasks');
+  const tasksCollapsed = collapsedGroups.has('tasks') && !creatingTask;
+  useEffect(() => () => closeNewTaskDraft(), [closeNewTaskDraft]);
   const projectsCollapsed = collapsedGroups.has('projects');
   const tasksGroupVisible = tasks.length > 0 || creatingTask;
   useEffect(() => {
@@ -468,17 +473,27 @@ export default memo(function Sidebar({
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton
-                onClick={() => {
-                  // Same as the group header's +: the input renders inside
-                  // the group, so a collapsed group has to open first.
-                  if (tasksCollapsed) toggleGroupCollapsed('tasks');
-                  setCreatingTask(true);
-                }}
-                data-testid="sidebar-new-task"
-              >
+              <SidebarMenuButton onClick={onNewOneOffChat}>
+                <IconDroplet data-icon="inline-start" />
+                <span>New one-off chat</span>
+                <Kbd className={MENU_ROW_KBD_CLASS_NAME}>
+                  {formatShortcutLabel(
+                    shortcutBindings?.get('sidebar.newOneOffChat') ??
+                      ({ key: 'n', meta: true, shift: true } satisfies ShortcutBinding),
+                  )}
+                </Kbd>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton onClick={openNewTaskDraft} data-testid="sidebar-new-task">
                 <IconListCheck data-icon="inline-start" />
                 <span>New task</span>
+                <Kbd className={MENU_ROW_KBD_CLASS_NAME}>
+                  {formatShortcutLabel(
+                    shortcutBindings?.get('sidebar.newTask') ??
+                      ({ key: 't', meta: true } satisfies ShortcutBinding),
+                  )}
+                </Kbd>
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
@@ -579,8 +594,7 @@ export default memo(function Sidebar({
                     aria-label="New task"
                     onClick={(event) => {
                       event.stopPropagation();
-                      if (tasksCollapsed) toggleGroupCollapsed('tasks');
-                      setCreatingTask(true);
+                      openNewTaskDraft();
                     }}
                     className={`${HEADER_BUTTON_CLASS} opacity-0 group-hover/tasks-header:opacity-100`}
                   >
@@ -588,12 +602,12 @@ export default memo(function Sidebar({
                   </button>
                 </div>
               </div>
-              {creatingTask && !tasksCollapsed && (
+              {creatingTask && (
                 <NewTaskInput
                   existingNames={tasks.map((task) => task.name)}
                   onCreateTask={onCreateTask}
                   onUpdateTask={onUpdateTask}
-                  onCancel={() => setCreatingTask(false)}
+                  onCancel={closeNewTaskDraft}
                 />
               )}
               {/* Same sticky constraint as the Projects group below: no

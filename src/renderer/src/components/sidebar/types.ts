@@ -16,6 +16,7 @@ export interface SidebarProps {
   projectSessions: Record<string, PiSessionInfo[]>;
   shortcutBindings: Map<string, ShortcutBinding> | null;
   onNewSession: () => void;
+  onNewOneOffChat: () => void;
   onNewSessionForProject: (path: string) => void;
   onCreateTask: (name: string) => Promise<TaskResult>;
   onUpdateTask: (taskPath: string, update: TaskUpdate) => Promise<TaskResult>;

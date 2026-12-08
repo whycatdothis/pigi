@@ -45,6 +45,7 @@ import {
   listProjectSessions,
   onProjectSessionsChunk,
   openProjectDirectory,
+  openOneOffChat,
   setActiveProject,
   touchSession,
   setModel,
@@ -1096,6 +1097,17 @@ function App(): React.JSX.Element {
     [handleNewSession],
   );
 
+  const handleNewOneOffChat = useCallback((): void => {
+    void openOneOffChat().then((result) => {
+      if (!result.success) {
+        toast.error(result.error || 'Failed to open the one-off chat directory');
+        return;
+      }
+      useAppStore.getState().setProjects(result.recentProjects, result.activeProject);
+      handleNewSession();
+    });
+  }, [handleNewSession]);
+
   const handleResumeSession = useCallback(
     async (
       session: PiSessionInfo,
@@ -1506,6 +1518,16 @@ function App(): React.JSX.Element {
         closeSettings();
         handleNewSession();
       },
+      'sidebar.newOneOffChat': () => {
+        closeSettings();
+        handleSelectWorkspaceTab(WORKSPACE_TABS.chat);
+        handleNewOneOffChat();
+      },
+      'sidebar.newTask': () => {
+        closeSettings();
+        handleSelectWorkspaceTab(WORKSPACE_TABS.chat);
+        useAppStore.getState().openNewTaskDraft();
+      },
       'sidebar.openProject': () => {
         closeSettings();
         handleOpenProject();
@@ -1572,6 +1594,7 @@ function App(): React.JSX.Element {
     }),
     [
       handleNewSession,
+      handleNewOneOffChat,
       handleOpenProject,
       handleResumeSession,
       handleCycleProjectSession,
@@ -1951,6 +1974,7 @@ function App(): React.JSX.Element {
                   projectSessions={projectSessions}
                   shortcutBindings={shortcutBindings}
                   onNewSession={handleNewSession}
+                  onNewOneOffChat={handleNewOneOffChat}
                   onNewSessionForProject={handleNewSessionForProject}
                   onCreateTask={handleCreateTask}
                   onUpdateTask={handleUpdateTask}

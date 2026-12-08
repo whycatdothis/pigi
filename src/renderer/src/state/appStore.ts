@@ -121,6 +121,10 @@ interface AppState {
   openPackages: () => void;
   closePackages: () => void;
 
+  newTaskDraftOpen: boolean;
+  openNewTaskDraft: () => void;
+  closeNewTaskDraft: () => void;
+
   // Workspace views in the main area. The tabs are fixed and never close.
   workspaceTab: WorkspaceTab;
   setWorkspaceTab: (tab: WorkspaceTab) => void;
@@ -605,6 +609,10 @@ const createAppState: StateCreator<AppState> = (set) => ({
   packagesOpen: false,
   openPackages: () => set({ packagesOpen: true, settingsOpen: false }),
   closePackages: () => set({ packagesOpen: false }),
+
+  newTaskDraftOpen: false,
+  openNewTaskDraft: () => set({ newTaskDraftOpen: true, sidebarExpanded: true }),
+  closeNewTaskDraft: () => set({ newTaskDraftOpen: false }),
 
   workspaceTab: WORKSPACE_TABS.chat,
   setWorkspaceTab: (workspaceTab) =>

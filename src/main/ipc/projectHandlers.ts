@@ -8,6 +8,7 @@ import {
 import { getMainWindow } from '../windows/createMainWindow';
 import {
   addRecentProject,
+  ensureOneOffChatProject,
   getProjectState,
   removeRecentProject,
   reorderRecentProjects,
@@ -246,6 +247,18 @@ export function registerProjectHandlers(): void {
 
     addRecentProject(result.filePaths[0]);
     return projectStateResult();
+  });
+
+  ipcMain.handle(PiChannel.OpenOneOffChat, async () => {
+    try {
+      await ensureOneOffChatProject();
+      return projectStateResult();
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
   });
 
   ipcMain.handle(PiChannel.RemoveProject, async (_event, path: string) => {
