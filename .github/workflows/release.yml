@@ -50,11 +50,8 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_NOTARY_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_NOTARY_API_ISSUER_ID }}
 
-      - name: Attach renderer source maps to the release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "$GITHUB_REF_NAME" out/renderer/assets/*.map --clobber
-
+      # Publish first: a failure in the debug-artifact steps below must not leave
+      # the release stuck as a draft.
       - name: Update release notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -63,3 +60,14 @@ jobs:
           # Extract the section for this version from CHANGELOG.md
           NOTES=$(awk "/^## \\[$VERSION\\]/{found=1} /^## \\[/{if(found>1) exit; found++} found" CHANGELOG.md)
           gh release edit "$GITHUB_REF_NAME" --draft=false --notes "$NOTES"
+
+      # Upload the ~360 .map files as one archive: uploading them one by one
+      # trips GitHub's secondary rate limit (HTTP 403).
+      - name: Attach renderer source maps to the release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ARCHIVE="renderer-sourcemaps-${GITHUB_REF_NAME}.zip"
+          zip -q -r "$ARCHIVE" out/renderer/assets -i '*.map'
+          gh release upload "$GITHUB_REF_NAME" "$ARCHIVE" --clobber
