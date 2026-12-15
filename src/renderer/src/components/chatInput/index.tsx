@@ -49,7 +49,7 @@ import type { ChatReferenceKind } from '../../lib/chatReferences';
 import { inlineContentFromText, REFERENCE_TRIGGERS } from '../../lib/composerContent';
 import { detectPlatform } from '../../lib/platform';
 import { pathTokenDirectory } from '../../lib/pathReferences';
-import { formatContextUsage, UNKNOWN_STATUS } from './formatters';
+import { UNKNOWN_STATUS } from './formatters';
 import { ContextUsageTooltip } from './contextUsageTooltip';
 import { ProjectPicker } from '../projectPicker';
 import GitBranchPicker from '../git/GitBranchPicker';
@@ -665,7 +665,6 @@ export default memo(function ChatInput({
 
   const contextUsage = session?.contextUsage ?? null;
   const autoCompactionEnabled = session?.autoCompactionEnabled ?? false;
-  const contextUsageLabel = formatContextUsage(contextUsage, autoCompactionEnabled);
   const modelLabel = session?.model?.name ?? MODEL_FALLBACK;
   const rawThinkingLevel = session?.thinkingLevel ?? null;
   const thinkingValue = rawThinkingLevel;
@@ -1031,7 +1030,6 @@ export default memo(function ChatInput({
                   onSwitched={() => void onRefreshGitBranch()}
                 />
                 <ContextUsageTooltip
-                  label={contextUsageLabel}
                   contextUsage={contextUsage}
                   autoCompactionEnabled={autoCompactionEnabled}
                 />
