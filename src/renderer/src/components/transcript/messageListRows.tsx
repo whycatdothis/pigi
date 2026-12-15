@@ -210,7 +210,16 @@ function AssistantBubble({
           </div>
         )}
 
-        {node.errorMessage && <AssistantError message={node.errorMessage} />}
+        {node.errorMessage && (
+          <div
+            style={{
+              marginTop:
+                showText || showThinking ? 'var(--message-kind-change-spacing)' : undefined,
+            }}
+          >
+            <AssistantError message={node.errorMessage} />
+          </div>
+        )}
 
         {showActions && (
           <MessageToolbar node={node} runEndedAt={runEndedAt} runDurationMs={runDurationMs} />

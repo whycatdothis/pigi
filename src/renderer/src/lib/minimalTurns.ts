@@ -34,6 +34,11 @@ export interface MinimalSystemItem {
 export interface MinimalTurnAnalysis {
   intro: AssistantNode | null;
   summary: AssistantNode | null;
+  /** Every text that closed a run inside the turn (`stop`/`length`), in order.
+   *  A turn can hold several runs — a compaction continuation, a steered
+   *  message, an extension re-prompt — and only the last one is `summary`;
+   *  the earlier ones would otherwise vanish as middle narration. */
+  conclusions: AssistantNode[];
   /** System markers pinned outside the activity feed; tools and narration
    *  flow through the feed instead. */
   items: MinimalSystemItem[];
@@ -179,6 +184,7 @@ export function analyzeTurn(
   isLastTurn: boolean,
 ): MinimalTurnAnalysis {
   const textEntries: Array<{ node: AssistantNode; index: number }> = [];
+  const conclusions: AssistantNode[] = [];
   const items: MinimalSystemItem[] = [];
   let startAt: number | undefined;
   let endAt: number | undefined;
@@ -191,6 +197,11 @@ export function analyzeTurn(
     if (node.role === 'assistant') {
       if (node.text.length > 0) {
         textEntries.push({ node, index });
+        // A message that ended by stopping is a run's closing words, not
+        // middle narration — keep it even when a later run follows.
+        if (node.stopReason === 'stop' || node.stopReason === 'length') {
+          conclusions.push(node);
+        }
       }
       startAt ??= getAssistantStart(node);
       // Keep the last defined end: a live final message has no end timestamp
@@ -267,6 +278,7 @@ export function analyzeTurn(
   return {
     intro,
     summary,
+    conclusions,
     items,
     // Anchor the timer to when the user sent the message, not to when the
     // agent first started: agent_start may arrive seconds later (queueing,
@@ -308,6 +320,15 @@ export function analyzeTurns(
     cachedAnalyses.set(turn, { isLastTurn, statusKey, analysis });
     return analysis;
   });
+}
+
+/** Whether a turn's intro slot renders: while it runs, or when its only text
+ *  is also the summary and no tool flowed after it. */
+export function shouldShowIntro(analysis: MinimalTurnAnalysis): boolean {
+  return (
+    analysis.intro !== null &&
+    (analysis.isActive || (!analysis.hasTools && analysis.intro === analysis.summary))
+  );
 }
 
 /** Whether the working timer + divider should be shown for a turn. */

@@ -579,10 +579,7 @@ function CustomMessageCard({
 
 export function AssistantError({ message }: { message: string }): React.JSX.Element {
   return (
-    <div
-      className="follows-text-size flex w-fit max-w-[85%] flex-col overflow-clip rounded-surface-lg bg-destructive/10 px-3.5 py-2 text-body leading-6 text-destructive"
-      style={{ marginTop: 'var(--message-kind-change-spacing)' }}
-    >
+    <div className="follows-text-size flex w-fit max-w-[85%] flex-col overflow-clip rounded-surface-lg bg-destructive/10 px-3.5 py-2 text-body leading-6 text-destructive">
       <OverflowClamp
         maxHeight={ERROR_MESSAGE_MAX_HEIGHT}
         className="whitespace-pre-wrap wrap-anywhere"
