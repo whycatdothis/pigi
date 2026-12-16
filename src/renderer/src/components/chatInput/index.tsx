@@ -1023,7 +1023,7 @@ export default memo(function ChatInput({
                 </div>
               </div>
             ) : (
-              <div className="flex items-center justify-between gap-4 bg-background px-4 pt-1.5 pb-3 text-body text-muted-foreground">
+              <div className="mx-px flex items-center justify-between gap-4 bg-background pt-1.5 pr-2.5 pb-3 pl-4 text-body text-muted-foreground">
                 <GitBranchPicker
                   projectPath={gitCwd}
                   label={gitBranch ?? UNKNOWN_STATUS}

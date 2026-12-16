@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { ContextUsage, ModelInfo } from '../../../../shared/ipcContract';
 import {
   contextUsagePercentValue,
-  contextUsageTone,
   formatContextPercent,
   formatContextWindow,
   formatModelDetails,
@@ -41,20 +40,12 @@ describe('context usage formatters', () => {
     expect(formatUsedContext(usage({ tokens: 1_500_000, percent: 150 }))).toBe('1.5M (150.0%)');
   });
 
-  it('maps the percent to the warning and danger thresholds', () => {
-    expect(contextUsageTone(null)).toBe('normal');
-    expect(contextUsageTone(69.9)).toBe('normal');
-    expect(contextUsageTone(70)).toBe('warning');
-    expect(contextUsageTone(89.9)).toBe('warning');
-    expect(contextUsageTone(90)).toBe('danger');
-  });
-
   it('keeps the window when the reading itself is unavailable', () => {
     const partial = usage({ tokens: null, percent: null });
     expect(contextUsagePercentValue(partial)).toBeNull();
     expect(formatContextPercent(partial)).toBe('--');
     expect(formatContextWindow(partial)).toBe('1M');
-    expect(formatUsedContext(partial)).toBe('--');
+    expect(formatUsedContext(partial)).toBe('not measured yet');
     expect(formatContextPercent(null)).toBe('--');
     expect(formatContextWindow(null)).toBe('--');
   });

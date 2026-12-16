@@ -6,12 +6,11 @@ const TOKEN_SUFFIX = 'k';
 const MILLION_UNIT = 1_000_000;
 const MILLION_SUFFIX = 'M';
 const MODEL_OPTION_KEY_SEPARATOR = '|';
-const CONTEXT_USAGE_WARNING_PERCENT = 70;
-const CONTEXT_USAGE_DANGER_PERCENT = 90;
 
 export const UNKNOWN_STATUS = '--';
 
-export type ContextUsageTone = 'normal' | 'warning' | 'danger';
+/** What the capsule says when there is no reading to show yet. */
+export const NO_USAGE_LABEL = 'No usage yet';
 
 export function modelOptionKey(model: ModelInfo): string {
   return `${model.provider}${MODEL_OPTION_KEY_SEPARATOR}${model.id}`;
@@ -33,13 +32,6 @@ export function contextUsagePercentValue(contextUsage: ContextUsage | null): num
   return contextUsage.percent;
 }
 
-export function contextUsageTone(percent: number | null): ContextUsageTone {
-  if (percent === null) return 'normal';
-  if (percent >= CONTEXT_USAGE_DANGER_PERCENT) return 'danger';
-  if (percent >= CONTEXT_USAGE_WARNING_PERCENT) return 'warning';
-  return 'normal';
-}
-
 export function formatContextPercent(contextUsage: ContextUsage | null): string {
   const percent = contextUsagePercentValue(contextUsage);
   return percent === null ? UNKNOWN_STATUS : formatPercent(percent);
@@ -54,7 +46,7 @@ export function formatContextWindow(contextUsage: ContextUsage | null): string {
 
 export function formatUsedContext(contextUsage: ContextUsage | null): string {
   if (!contextUsage || contextUsage.tokens === null || contextUsage.percent === null) {
-    return UNKNOWN_STATUS;
+    return 'not measured yet';
   }
   return `${formatTokenCount(contextUsage.tokens)} (${formatPercent(contextUsage.percent)})`;
 }

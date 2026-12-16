@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '../../testing/jsdomSetup';
 import type { ContextUsage } from '../../../../shared/ipcContract';
@@ -11,7 +11,17 @@ function usage(tokens: number | null, percent: number | null): ContextUsage {
   return { tokens, contextWindow: 1_000_000, percent };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+/** The capsule keeps an empty track for a grace window before giving up. */
+async function passLoadingGrace(): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+}
 
 describe('contextUsageFillFraction', () => {
   it('clamps the reading and keeps a visible sliver', () => {
@@ -29,33 +39,42 @@ describe('contextUsageFillFraction', () => {
 describe('ContextUsageTooltip', () => {
   it('shows the percent and total window on the trigger', () => {
     render(<ContextUsageTooltip contextUsage={usage(25_000, 2.5)} autoCompactionEnabled />);
-    const trigger = screen.getByRole('button', { name: 'Context usage 2.5% of 1M' });
-    expect(trigger).toHaveAttribute('data-tone', 'normal');
+    expect(screen.getByRole('button', { name: 'Context usage 2.5% of 1M' })).toBeInTheDocument();
     expect(screen.getByText('2.5%')).toBeInTheDocument();
     expect(screen.getByText('1M')).toBeInTheDocument();
   });
 
-  it('switches tone at the warning and danger thresholds', () => {
-    render(<ContextUsageTooltip contextUsage={usage(780_000, 78)} autoCompactionEnabled />);
-    expect(screen.getByRole('button', { name: 'Context usage 78.0% of 1M' })).toHaveAttribute(
-      'data-tone',
-      'warning',
-    );
-    cleanup();
-
+  it('reads the same at every usage level', () => {
     render(<ContextUsageTooltip contextUsage={usage(940_000, 94)} autoCompactionEnabled />);
-    expect(screen.getByRole('button', { name: 'Context usage 94.0% of 1M' })).toHaveAttribute(
-      'data-tone',
-      'danger',
-    );
+    expect(screen.getByRole('button', { name: 'Context usage 94.0% of 1M' })).toBeInTheDocument();
+    expect(screen.getByText('94.0%')).toBeInTheDocument();
   });
 
-  it('shows a placeholder while keeping the window when the reading is unavailable', () => {
+  it('holds an empty capsule while the reading is still arriving', () => {
+    vi.useFakeTimers();
+    render(<ContextUsageTooltip contextUsage={null} autoCompactionEnabled />);
+    expect(screen.getByRole('button', { name: 'Context usage loading' })).toBeInTheDocument();
+    expect(screen.queryByText('No usage yet')).not.toBeInTheDocument();
+  });
+
+  it('shows a status word instead of two empty slots when the reading is unavailable', async () => {
+    vi.useFakeTimers();
     render(<ContextUsageTooltip contextUsage={usage(null, null)} autoCompactionEnabled={false} />);
-    const trigger = screen.getByRole('button', { name: 'Context usage unavailable' });
-    expect(trigger).toHaveAttribute('data-tone', 'normal');
-    expect(screen.getByText('--')).toBeInTheDocument();
-    expect(screen.getByText('1M')).toBeInTheDocument();
+    await passLoadingGrace();
+    expect(screen.getByRole('button', { name: 'Context usage no usage yet' })).toBeInTheDocument();
+    expect(screen.getByText('No usage yet')).toBeInTheDocument();
+    expect(screen.queryByText('--')).not.toBeInTheDocument();
+  });
+
+  it('says why in the tooltip when the session reports nothing at all', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(<ContextUsageTooltip contextUsage={null} autoCompactionEnabled />);
+    await passLoadingGrace();
+    await user.tab();
+    expect(
+      (await screen.findAllByText('Context usage is not available for this session.')).length,
+    ).toBeGreaterThan(0);
   });
 
   it('shows the window, used tokens and auto-compact state in the tooltip on focus', async () => {
