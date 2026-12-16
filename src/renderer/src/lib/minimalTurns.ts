@@ -8,6 +8,7 @@ import {
 } from '../state/transcriptController';
 import { parseSlashCommand } from './slashCommands';
 import { parseSkillBlock } from './skillBlock';
+import { hasAssistantText } from './assistantText';
 
 /**
  * Minimal view: transcript nodes are grouped into turns, one per user message.
@@ -195,7 +196,7 @@ export function analyzeTurn(
   for (let index = 0; index < turn.entries.length; index++) {
     const node = turn.entries[index];
     if (node.role === 'assistant') {
-      if (node.text.length > 0) {
+      if (hasAssistantText(node)) {
         textEntries.push({ node, index });
         // A message that ended by stopping is a run's closing words, not
         // middle narration — keep it even when a later run follows.

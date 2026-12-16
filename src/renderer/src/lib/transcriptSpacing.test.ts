@@ -88,6 +88,18 @@ test('a row that starts with thinking and ends in prose takes the step of each e
   expect(rowSpaceFor(mixed, node('assistant'), false)).toBe('text');
 });
 
+test('a blank spacer is not prose: the row is a thinking card on both edges', () => {
+  const thought = thinking();
+  const spacer: NodeItem = {
+    type: 'node',
+    id: 'spacer',
+    node: { role: 'assistant', text: '\n\n', thinking: 'hmm' } as TranscriptNode,
+  };
+
+  expect(rowSpaceFor(spacer, thought, false)).toBe('surface');
+  expect(rowSpaceFor(thought, spacer, false)).toBe('surface');
+});
+
 test('turn boundaries keep the action band as their spacing', () => {
   const text = node('assistant');
   const tool = node('tool');

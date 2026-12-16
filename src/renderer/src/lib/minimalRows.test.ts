@@ -169,6 +169,20 @@ test('an abort mid-tool with no words at all keeps its last activity', () => {
   expect(rows[0]).toMatchObject({ kind: 'tool', key: call.id });
 });
 
+test('blank spacer text is not words: the turn still falls back to its last activity', () => {
+  const spacer = assistant({ text: '\n\n', stopReason: 'toolUse' });
+  const call = tool('t1', 2_000, 'cancelled');
+  const aborted = assistant({
+    text: '',
+    stopReason: 'error',
+    errorMessage: 'This operation was aborted',
+  });
+  const rows = rowsFor([user('go'), spacer, call, aborted]);
+
+  expect(textRows(rows)).toEqual([{ id: aborted.id, variant: 'current' }]);
+  expect(rows[0]).toMatchObject({ kind: 'tool', key: call.id });
+});
+
 test('a pure system turn renders no fallback row', () => {
   const marker: TranscriptNode = {
     id: 'sys-1',

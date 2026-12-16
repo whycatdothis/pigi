@@ -1,4 +1,5 @@
 import type { RenderItem } from './readGrouping';
+import { hasAssistantText } from './assistantText';
 
 /**
  * Trailing space a transcript row needs between itself and the next row.
@@ -38,7 +39,7 @@ function hasThinkingCard(item: RenderItem): boolean {
 function hasProse(item: RenderItem): boolean {
   if (item.type !== 'node') return false;
   const node = item.node;
-  return node.role === 'assistant' && node.text.length > 0;
+  return node.role === 'assistant' && hasAssistantText(node);
 }
 
 function hasErrorCard(item: RenderItem): boolean {

@@ -5,7 +5,7 @@
 ### Fixed
 
 - In minimal view, a closing message from an earlier pass of the run no longer disappears when the agent keeps working afterwards: each pass that ended with the model stopping leaves its text on screen above the final reply.
-- A turn in minimal view no longer ends up as a bare "Worked for 16s" line with nothing under it. When a turn is interrupted after the model wrote a message, that last message stays visible; when it never wrote one — a new message steered it away, or the run was stopped while a tool was running — the last tool it was running stays as a quiet line.
+- A turn in minimal view no longer ends up as a bare "Worked for 16s" line with nothing under it. When a turn is interrupted after the model wrote a message, that last message stays visible; when it never wrote one — a new message steered it away, or the run was stopped while a tool was running — the last tool it was running stays as a quiet line. A message that is only blank lines does not count as having written one.
 - An error that is the whole message no longer sits under an extra gap: it lines up with the other messages.
 
 ## [0.6.25] - 2026-12-08

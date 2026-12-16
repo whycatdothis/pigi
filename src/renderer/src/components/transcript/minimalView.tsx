@@ -16,6 +16,7 @@ import {
   type MinimalTurnAnalysis,
   type RunEnd,
 } from '../../lib/minimalTurns';
+import { hasAssistantText } from '../../lib/assistantText';
 import {
   buildCollapsedRows,
   latestAssistantMessage,
@@ -261,7 +262,8 @@ const TurnSection = React.memo(function TurnSection({
               (node.role === 'tool' && node.status === 'running') ||
               (node.role === 'assistant' &&
                 node.errorMessage === undefined &&
-                node.text.length === 0),
+                node.isStreaming &&
+                !hasAssistantText(node)),
           )
           .map((node) => node.id),
       ),
@@ -345,7 +347,8 @@ const TurnSection = React.memo(function TurnSection({
     feedNode?.role === 'tool' ||
     (feedNode?.role === 'assistant' &&
       feedNode.errorMessage === undefined &&
-      feedNode.text.length === 0);
+      feedNode.isStreaming &&
+      !hasAssistantText(feedNode));
   const showFeed =
     analysis.isActive &&
     isFeedActivity &&
@@ -452,11 +455,13 @@ function AssistantText({
       style={{ maxWidth: `${MESSAGE_CONTENT_MAX_WIDTH}px` }}
       data-testid={testId}
     >
-      {node.text.length > 0 && <MarkdownMessage text={node.text} isStreaming={node.isStreaming} />}
+      {hasAssistantText(node) && (
+        <MarkdownMessage text={node.text} isStreaming={node.isStreaming} />
+      )}
       {node.errorMessage && (
         <div
           style={{
-            marginTop: node.text.length > 0 ? 'var(--message-kind-change-spacing)' : undefined,
+            marginTop: hasAssistantText(node) ? 'var(--message-kind-change-spacing)' : undefined,
           }}
         >
           <AssistantError message={node.errorMessage} />
@@ -588,7 +593,7 @@ function DetailItem({
             isStreaming={node.isStreaming}
           />
         )}
-        {(node.text.length > 0 || node.errorMessage) && (
+        {(hasAssistantText(node) || node.errorMessage) && (
           <div
             style={{
               marginTop:

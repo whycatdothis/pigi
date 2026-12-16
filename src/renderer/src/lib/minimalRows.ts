@@ -1,4 +1,5 @@
 import { type AssistantNode, type ToolNode } from '../state/transcriptController';
+import { hasAssistantText } from './assistantText';
 import type { MinimalTurn, MinimalTurnAnalysis, MinimalSystemItem } from './minimalTurns';
 
 /** One row of the collapsed minimal view, ordered by its transcript index. */
@@ -24,7 +25,7 @@ export function latestAssistantMessage(
   for (const node of turn.entries) {
     if (
       node.role === 'assistant' &&
-      (node.text.length > 0 || node.errorMessage !== undefined) &&
+      (hasAssistantText(node) || node.errorMessage !== undefined) &&
       node !== intro
     ) {
       last = node;
@@ -69,14 +70,15 @@ export function buildCollapsedRows(
   if (currentMsg) addText(currentMsg, 'current');
   for (const node of analysis.conclusions) addText(node, 'conclusion');
 
-  // An abort leaves an error-only node in the live slot, and that is all an
-  // aborted-mid-tool turn would otherwise show — it is not the turn's words.
-  const showsWords = rows.some((row) => row.kind === 'text' && row.node.text.length > 0);
+  // An abort leaves an error-only node in the live slot, and a model that pads
+  // its tool calls with a blank spacer leaves an empty-text one — neither is
+  // the turn's words, and both would otherwise suppress the fallback.
+  const showsWords = rows.some((row) => row.kind === 'text' && hasAssistantText(row.node));
   if (!analysis.isActive && !showsWords) {
     let lastText: AssistantNode | null = null;
     let lastTool: ToolNode | null = null;
     for (const node of turn.entries) {
-      if (node.role === 'assistant' && node.text.length > 0) {
+      if (node.role === 'assistant' && hasAssistantText(node)) {
         lastText = node;
       } else if (node.role === 'tool') {
         lastTool = node;

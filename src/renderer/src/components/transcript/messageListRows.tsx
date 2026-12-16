@@ -6,6 +6,7 @@ import {
   type AssistantNode,
 } from '../../state/transcriptController';
 import { MESSAGE_CONTENT_MAX_WIDTH } from '../../lib/layoutConstants';
+import { hasAssistantText } from '../../lib/assistantText';
 import ToolBlock from '../message/ToolBlock';
 import MarkdownMessage from '../message/markdownMessage';
 import { useHighlightTextNodes } from '../../lib/highlightMatches';
@@ -179,7 +180,7 @@ function AssistantBubble({
   activeOccurrenceIndex: number | null;
 }): React.JSX.Element {
   const showThinking = node.thinking.length > 0;
-  const showText = node.text.length > 0;
+  const showText = hasAssistantText(node);
   const contentRef = useRef<HTMLDivElement>(null);
 
   useHighlightTextNodes(contentRef, searchQuery, activeOccurrenceIndex);
