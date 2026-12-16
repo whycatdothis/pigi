@@ -129,6 +129,16 @@ test('a steered peer note stays inside the turn, an opening one starts a turn', 
   expect(boundary[1].entries[0]).toMatchObject({ kind: 'custom' });
 });
 
+test('every run-closing text is a conclusion; toolUse narration is not', () => {
+  const first = assistant({ id: 'a1', text: 'round one', stopReason: 'stop' });
+  const narration = assistant({ id: 'a2', text: 'checking', stopReason: 'toolUse' });
+  const last = assistant({ id: 'a3', text: 'round two', stopReason: 'stop' });
+  const analysis = analysisFor([user('go'), first, narration, last], 'idle');
+
+  expect(analysis.conclusions).toEqual([first, last]);
+  expect(analysis.summary).toBe(last);
+});
+
 test('a finished run ends on its last message, timed from the prompt', () => {
   const reply = assistant({ text: 'done', messageStartedAt: 2_000, messageEndedAt: 61_000 });
   const turn = buildTurns([user('go', 1_000), reply])[0];

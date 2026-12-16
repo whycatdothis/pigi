@@ -5,6 +5,7 @@ import {
   getToolArgs,
 } from '../state/transcriptController';
 import { isReadOnlyBashCommand } from './readOnlyCommand';
+import { hasAssistantText } from './assistantText';
 
 export type ReadGroupEntry =
   | { kind: 'tool'; node: ToolNode }
@@ -111,7 +112,7 @@ function isThinkingOnlyNode(node: TranscriptNode): node is AssistantNode {
   return (
     node.role === 'assistant' &&
     node.thinking.length > 0 &&
-    node.text.length === 0 &&
+    !hasAssistantText(node) &&
     !node.errorMessage
   );
 }

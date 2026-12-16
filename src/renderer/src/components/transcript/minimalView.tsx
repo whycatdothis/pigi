@@ -8,6 +8,7 @@ import {
 import { MESSAGE_CONTENT_MAX_WIDTH } from '../../lib/layoutConstants';
 import {
   formatWorkingDuration,
+  shouldShowIntro,
   shouldShowTimer,
   turnRunEnd,
   type MinimalTurn,
@@ -15,6 +16,12 @@ import {
   type MinimalTurnAnalysis,
   type RunEnd,
 } from '../../lib/minimalTurns';
+import { hasAssistantText } from '../../lib/assistantText';
+import {
+  buildCollapsedRows,
+  latestAssistantMessage,
+  type CollapsedRow,
+} from '../../lib/minimalRows';
 import MarkdownMessage from '../message/markdownMessage';
 import ToolBlock from '../message/ToolBlock';
 import ThinkingBlock from '../message/thinkingBlock';
@@ -230,9 +237,7 @@ const TurnSection = React.memo(function TurnSection({
   const runEnd = turnRunEnd(turn, analysis);
   // A system notice after the reply (compaction, a peer note) does not carry the action band.
   const lastReply = turn.entries.findLast((node) => node.role !== 'system');
-  const showIntro =
-    analysis.intro !== null &&
-    (analysis.isActive || (!analysis.hasTools && analysis.intro === analysis.summary));
+  const showIntro = shouldShowIntro(analysis);
   const isPureSystemTurn =
     turn.userNode === null &&
     turn.entries.length > 0 &&
@@ -240,19 +245,10 @@ const TurnSection = React.memo(function TurnSection({
 
   // The current assistant message: newest text-bearing message after the
   // intro. Each new message replaces the previous; the summary lands here.
-  const currentMsg = useMemo(() => {
-    let last: AssistantNode | null = null;
-    for (const node of turn.entries) {
-      if (
-        node.role === 'assistant' &&
-        (node.text.length > 0 || node.errorMessage !== undefined) &&
-        node !== analysis.intro
-      ) {
-        last = node;
-      }
-    }
-    return last;
-  }, [turn.entries, analysis.intro]);
+  const currentMsg = useMemo(
+    () => latestAssistantMessage(turn, analysis.intro),
+    [turn, analysis.intro],
+  );
 
   // Activity feed: at most one row, paced so each stays visible at least
   // MIN_ACTIVITY_VISIBLE_MS. The last activity remains until its replacement
@@ -266,7 +262,8 @@ const TurnSection = React.memo(function TurnSection({
               (node.role === 'tool' && node.status === 'running') ||
               (node.role === 'assistant' &&
                 node.errorMessage === undefined &&
-                node.text.length === 0),
+                node.isStreaming &&
+                !hasAssistantText(node)),
           )
           .map((node) => node.id),
       ),
@@ -335,21 +332,11 @@ const TurnSection = React.memo(function TurnSection({
     () => new Map(turn.entries.map((node, index) => [node.id, index])),
     [turn.entries],
   );
-  const introIndex = analysis.intro ? nodeIndexById.get(analysis.intro.id) : undefined;
   const currentMessageIndex = currentMsg ? nodeIndexById.get(currentMsg.id) : undefined;
-  const pinnedRowsBeforeIntro: React.ReactNode[] = [];
-  const pinnedRowsBeforeCurrent: React.ReactNode[] = [];
-  const pinnedRowsAfterCurrent: React.ReactNode[] = [];
-  for (const item of analysis.items) {
-    const row = <TurnItemRenderer key={item.node.id} item={item} />;
-    if (introIndex !== undefined && item.index < introIndex) {
-      pinnedRowsBeforeIntro.push(row);
-    } else if (currentMessageIndex !== undefined && item.index < currentMessageIndex) {
-      pinnedRowsBeforeCurrent.push(row);
-    } else {
-      pinnedRowsAfterCurrent.push(row);
-    }
-  }
+  const collapsedRows = useMemo(
+    () => buildCollapsedRows(turn, analysis, showIntro, currentMsg),
+    [turn, analysis, showIntro, currentMsg],
+  );
   const feedNodeIndex = feed ? nodeIndexById.get(feed.key) : undefined;
   const feedNode = feed ? nodeById.get(feed.key) : undefined;
   // Assistant output hides an older activity row (especially when the summary
@@ -360,7 +347,8 @@ const TurnSection = React.memo(function TurnSection({
     feedNode?.role === 'tool' ||
     (feedNode?.role === 'assistant' &&
       feedNode.errorMessage === undefined &&
-      feedNode.text.length === 0);
+      feedNode.isStreaming &&
+      !hasAssistantText(feedNode));
   const showFeed =
     analysis.isActive &&
     isFeedActivity &&
@@ -441,13 +429,8 @@ const TurnSection = React.memo(function TurnSection({
           </div>
         ) : (
           <CollapsedContent
-            showIntro={showIntro}
-            intro={analysis.intro}
-            currentMsg={currentMsg}
+            rows={collapsedRows}
             summary={analysis.summary}
-            pinnedRowsBeforeIntro={pinnedRowsBeforeIntro}
-            pinnedRowsBeforeCurrent={pinnedRowsBeforeCurrent}
-            pinnedRowsAfterCurrent={pinnedRowsAfterCurrent}
             feedRow={feedRow}
             runEnd={runEnd}
           />
@@ -472,8 +455,18 @@ function AssistantText({
       style={{ maxWidth: `${MESSAGE_CONTENT_MAX_WIDTH}px` }}
       data-testid={testId}
     >
-      {node.text.length > 0 && <MarkdownMessage text={node.text} isStreaming={node.isStreaming} />}
-      {node.errorMessage && <AssistantError message={node.errorMessage} />}
+      {hasAssistantText(node) && (
+        <MarkdownMessage text={node.text} isStreaming={node.isStreaming} />
+      )}
+      {node.errorMessage && (
+        <div
+          style={{
+            marginTop: hasAssistantText(node) ? 'var(--message-kind-change-spacing)' : undefined,
+          }}
+        >
+          <AssistantError message={node.errorMessage} />
+        </div>
+      )}
     </div>
   );
 }
@@ -483,50 +476,54 @@ function TurnItemRenderer({ item }: { item: MinimalSystemItem }): React.JSX.Elem
 }
 
 function CollapsedContent({
-  showIntro,
-  intro,
-  currentMsg,
+  rows,
   summary,
-  pinnedRowsBeforeIntro,
-  pinnedRowsBeforeCurrent,
-  pinnedRowsAfterCurrent,
   feedRow,
   runEnd,
 }: {
-  showIntro: boolean;
-  intro: AssistantNode | null;
-  currentMsg: AssistantNode | null;
+  rows: CollapsedRow[];
   summary: AssistantNode | null;
-  pinnedRowsBeforeIntro: React.ReactNode[];
-  pinnedRowsBeforeCurrent: React.ReactNode[];
-  pinnedRowsAfterCurrent: React.ReactNode[];
   feedRow: React.ReactNode;
   runEnd: RunEnd | null;
 }): React.JSX.Element {
   const showsSummary =
-    summary !== null && ((showIntro && intro === summary) || currentMsg === summary);
-  const summaryToolbar = (node: AssistantNode): React.ReactNode => (
-    <MessageToolbar node={node} runEndedAt={runEnd?.endedAt} runDurationMs={runEnd?.durationMs} />
-  );
+    summary !== null && rows.some((row) => row.kind === 'text' && row.node === summary);
   return (
     <div className="mt-2" data-testid="minimal-collapsed">
       <div className="overflow-hidden">
         <div className="flex flex-col gap-1">
-          {pinnedRowsBeforeIntro}
-          {showIntro && (
-            <div className="group" data-testid="minimal-intro">
-              <AssistantText node={intro!} />
-              {intro === summary && summaryToolbar(intro!)}
-            </div>
-          )}
-          {pinnedRowsBeforeCurrent}
-          {currentMsg && (
-            <div className={cn('group', showIntro && 'mt-2')} data-testid="minimal-current-msg">
-              <AssistantText node={currentMsg} />
-              {currentMsg === summary && summaryToolbar(currentMsg)}
-            </div>
-          )}
-          {pinnedRowsAfterCurrent}
+          {rows.map((row) => {
+            if (row.kind === 'system') {
+              return <TurnItemRenderer key={row.key} item={row.item} />;
+            }
+            if (row.kind === 'tool') {
+              return (
+                <div
+                  key={row.key}
+                  className="flex h-[27px] items-center overflow-hidden"
+                  data-testid="minimal-fallback-activity"
+                >
+                  <ToolLine node={row.node} shimmer={false} />
+                </div>
+              );
+            }
+            return (
+              <div
+                key={row.key}
+                className={cn('group', row.spaced && 'mt-2')}
+                data-testid={rowTestId(row.variant)}
+              >
+                <AssistantText node={row.node} />
+                {row.node === summary && (
+                  <MessageToolbar
+                    node={row.node}
+                    runEndedAt={runEnd?.endedAt}
+                    runDurationMs={runEnd?.durationMs}
+                  />
+                )}
+              </div>
+            );
+          })}
           {feedRow && (
             <div className="flex h-[27px] items-center overflow-hidden" data-testid="minimal-feed">
               {feedRow}
@@ -546,6 +543,19 @@ function CollapsedContent({
       </div>
     </div>
   );
+}
+
+function rowTestId(variant: 'intro' | 'conclusion' | 'current' | 'fallback'): string {
+  switch (variant) {
+    case 'intro':
+      return 'minimal-intro';
+    case 'conclusion':
+      return 'minimal-conclusion';
+    case 'current':
+      return 'minimal-current-msg';
+    case 'fallback':
+      return 'minimal-fallback-text';
+  }
 }
 
 function DetailItem({
@@ -583,7 +593,7 @@ function DetailItem({
             isStreaming={node.isStreaming}
           />
         )}
-        {(node.text.length > 0 || node.errorMessage) && (
+        {(hasAssistantText(node) || node.errorMessage) && (
           <div
             style={{
               marginTop:
@@ -642,31 +652,39 @@ function WorkingTimer({
 
 const COMMAND_TAIL_CHARS = 20;
 
-function ToolLine({ node }: { node: ToolNode }): React.JSX.Element {
+function ToolLine({
+  node,
+  shimmer = true,
+}: {
+  node: ToolNode;
+  /** Running activity shimmers; a frozen fallback row stays plain. */
+  shimmer?: boolean;
+}): React.JSX.Element {
   const { prefix, body } = getToolCommandParts(node);
   const showTail = body.length > COMMAND_TAIL_CHARS;
+  const content = (
+    <span className="flex items-baseline gap-1">
+      <span className="shrink-0 text-foreground/80">{prefix}</span>
+      <span className="flex min-w-0 flex-1 items-baseline">
+        {showTail ? (
+          <>
+            <span className="truncate">{body.slice(0, -COMMAND_TAIL_CHARS)}</span>
+            <span className="shrink-0 whitespace-pre">{body.slice(-COMMAND_TAIL_CHARS)}</span>
+          </>
+        ) : (
+          <span className="truncate">{body}</span>
+        )}
+      </span>
+    </span>
+  );
 
   return (
     <div
       className="w-fit max-w-full overflow-hidden py-0.5 font-mono text-body text-muted-foreground"
       style={{ maxWidth: `${MESSAGE_CONTENT_MAX_WIDTH}px` }}
-      data-testid="minimal-running-tool"
+      data-testid={shimmer ? 'minimal-running-tool' : undefined}
     >
-      <ShimmerText>
-        <span className="flex items-baseline gap-1">
-          <span className="shrink-0 text-foreground/80">{prefix}</span>
-          <span className="flex min-w-0 flex-1 items-baseline">
-            {showTail ? (
-              <>
-                <span className="truncate">{body.slice(0, -COMMAND_TAIL_CHARS)}</span>
-                <span className="shrink-0 whitespace-pre">{body.slice(-COMMAND_TAIL_CHARS)}</span>
-              </>
-            ) : (
-              <span className="truncate">{body}</span>
-            )}
-          </span>
-        </span>
-      </ShimmerText>
+      {shimmer ? <ShimmerText>{content}</ShimmerText> : content}
     </div>
   );
 }

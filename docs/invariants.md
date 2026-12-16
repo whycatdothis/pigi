@@ -39,6 +39,7 @@ only when something fails when it is broken. The last row is the process.
 | Nothing floats over the composer's text: every line of a multi-line prompt starts at the same left edge, and the directory button below the editor wins the hit test                                                                  | `src/renderer/src/components/chatInput/index.browser.test.tsx`          |
 | Every block in a message that scrolls sideways — code block, table, mermaid body, tool output — has no vertical scroll axis and leaves `overscroll-behavior` at `auto`, so a trackpad flick reaches the list                          | `src/renderer/src/components/message/markdownOverflow.browser.test.tsx` |
 | A row's own column is the tick, plus the collapse chevron's box only when the row draws that chevron; a nested row's line starts under its parent's title, so a plain level steps 12px, and a chevron box ends where its title starts | `src/renderer/src/lib/sessionLineage.test.ts` (`connector geometry`)    |
+| Assistant text that is only whitespace is not content: it takes no intro/summary/live slot, never draws prose spacing, and never suppresses a minimal-view fallback (`hasAssistantText` is the only test)                             | `src/renderer/src/lib/minimalRows.test.ts`, `transcriptSpacing.test.ts` |
 
 ## Known gaps — reviewed by hand, not checked
 
