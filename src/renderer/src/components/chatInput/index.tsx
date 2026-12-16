@@ -49,7 +49,7 @@ import type { ChatReferenceKind } from '../../lib/chatReferences';
 import { inlineContentFromText, REFERENCE_TRIGGERS } from '../../lib/composerContent';
 import { detectPlatform } from '../../lib/platform';
 import { pathTokenDirectory } from '../../lib/pathReferences';
-import { formatContextUsage, UNKNOWN_STATUS } from './formatters';
+import { UNKNOWN_STATUS } from './formatters';
 import { ContextUsageTooltip } from './contextUsageTooltip';
 import { ProjectPicker } from '../projectPicker';
 import GitBranchPicker from '../git/GitBranchPicker';
@@ -665,7 +665,6 @@ export default memo(function ChatInput({
 
   const contextUsage = session?.contextUsage ?? null;
   const autoCompactionEnabled = session?.autoCompactionEnabled ?? false;
-  const contextUsageLabel = formatContextUsage(contextUsage, autoCompactionEnabled);
   const modelLabel = session?.model?.name ?? MODEL_FALLBACK;
   const rawThinkingLevel = session?.thinkingLevel ?? null;
   const thinkingValue = rawThinkingLevel;
@@ -1024,14 +1023,14 @@ export default memo(function ChatInput({
                 </div>
               </div>
             ) : (
-              <div className="flex items-center justify-between gap-4 bg-background px-4 pt-1.5 pb-3 text-body text-muted-foreground">
+              <div className="mx-px flex items-center justify-between gap-4 bg-background pt-1.5 pr-2.5 pb-3 pl-4 text-body text-muted-foreground">
                 <GitBranchPicker
                   projectPath={gitCwd}
                   label={gitBranch ?? UNKNOWN_STATUS}
                   onSwitched={() => void onRefreshGitBranch()}
                 />
                 <ContextUsageTooltip
-                  label={contextUsageLabel}
+                  key={session?.sessionPath ?? ''}
                   contextUsage={contextUsage}
                   autoCompactionEnabled={autoCompactionEnabled}
                 />

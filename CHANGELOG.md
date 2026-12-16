@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- The context window under the composer is now a capsule: the percentage and the window size share one line inside a rounded track whose fill advances with usage. Hovering it explains the window, the tokens used and whether auto-compact is on, without dimming itself.
+
+### Changed
+
+- Context usage no longer turns amber or red near the limit. The fill says how full the window is, and the numbers stay the same weight and colour at every level.
+- With nothing measured yet the capsule reads "No usage yet" instead of two dashes, on a neutral track. Switching sessions keeps the capsule empty for a second first, so the words no longer flash on every switch.
+
 ### Fixed
 
 - In minimal view, a closing message from an earlier pass of the run no longer disappears when the agent keeps working afterwards: each pass that ended with the model stopping leaves its text on screen above the final reply.
