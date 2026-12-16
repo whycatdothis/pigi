@@ -77,6 +77,34 @@ describe('ContextUsageTooltip', () => {
     ).toBeGreaterThan(0);
   });
 
+  it('restarts the loading window when the session changes', async () => {
+    vi.useFakeTimers();
+    const { rerender } = render(
+      <ContextUsageTooltip key="a" contextUsage={usage(null, null)} autoCompactionEnabled />,
+    );
+    expect(screen.getByRole('button', { name: 'Context usage loading' })).toBeInTheDocument();
+
+    // Same shape, different session: a fresh window, not the remainder of the old one.
+    rerender(
+      <ContextUsageTooltip key="b" contextUsage={usage(null, null)} autoCompactionEnabled />,
+    );
+    expect(screen.getByRole('button', { name: 'Context usage loading' })).toBeInTheDocument();
+
+    await passLoadingGrace();
+    expect(screen.getByRole('button', { name: 'Context usage no usage yet' })).toBeInTheDocument();
+  });
+
+  it('names the window but not the usage after a compaction', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(<ContextUsageTooltip contextUsage={usage(null, null)} autoCompactionEnabled={false} />);
+    await passLoadingGrace();
+    expect(screen.getByText('No usage yet')).toBeInTheDocument();
+    await user.tab();
+    expect(await screen.findAllByText('Total context window: 1M')).not.toHaveLength(0);
+    expect(screen.getAllByText('Used: not measured yet')).not.toHaveLength(0);
+  });
+
   it('shows the window, used tokens and auto-compact state in the tooltip on focus', async () => {
     const user = userEvent.setup();
     render(<ContextUsageTooltip contextUsage={usage(25_000, 2.5)} autoCompactionEnabled />);

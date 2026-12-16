@@ -32,8 +32,9 @@ function useGraceElapsed(delayMs: number, enabled: boolean): boolean {
   const [elapsed, setElapsed] = useState(false);
   const [trackedEnabled, setTrackedEnabled] = useState(enabled);
 
-  // Restart the window on every transition back to loading, during render so a
-  // stale `true` never reaches the first paint of the new session.
+  // Restart the window when loading begins, during render so a stale `true`
+  // never reaches the first paint. The call site keys this component by session,
+  // so a switch remounts it and this only covers within one session.
   if (trackedEnabled !== enabled) {
     setTrackedEnabled(enabled);
     setElapsed(false);

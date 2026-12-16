@@ -1030,6 +1030,7 @@ export default memo(function ChatInput({
                   onSwitched={() => void onRefreshGitBranch()}
                 />
                 <ContextUsageTooltip
+                  key={session?.sessionPath ?? ''}
                   contextUsage={contextUsage}
                   autoCompactionEnabled={autoCompactionEnabled}
                 />
