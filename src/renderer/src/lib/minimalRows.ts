@@ -36,7 +36,7 @@ export function latestAssistantMessage(
 /**
  * The collapsed view's rows in transcript order: system markers, the intro,
  * every run-closing text (`conclusions`), the newest message — and, for a
- * finished turn that would otherwise show no text at all, a fallback: its last
+ * finished turn that would otherwise show no words at all, a fallback: its last
  * words, or when it never spoke (steered away, aborted mid-tool), its frozen
  * last activity.
  */
@@ -69,7 +69,10 @@ export function buildCollapsedRows(
   if (currentMsg) addText(currentMsg, 'current');
   for (const node of analysis.conclusions) addText(node, 'conclusion');
 
-  if (!analysis.isActive && shownTexts.size === 0) {
+  // An abort leaves an error-only node in the live slot, and that is all an
+  // aborted-mid-tool turn would otherwise show — it is not the turn's words.
+  const showsWords = rows.some((row) => row.kind === 'text' && row.node.text.length > 0);
+  if (!analysis.isActive && !showsWords) {
     let lastText: AssistantNode | null = null;
     let lastTool: ToolNode | null = null;
     for (const node of turn.entries) {

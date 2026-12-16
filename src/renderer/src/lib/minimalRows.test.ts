@@ -137,11 +137,36 @@ test('later text rows carry the spacing flag; the first one does not', () => {
   expect(rows.map((row) => (row.kind === 'text' ? row.spaced : null))).toEqual([false, true]);
 });
 
-test('an error-only message occupies the live slot, not the tool fallback', () => {
+test('an error-only message occupies the live slot and the turn still falls back', () => {
   const failed = assistant({ text: '', stopReason: 'error', errorMessage: 'Provider failed' });
   const rows = rowsFor([user('go'), tool('t1', 2_000), failed]);
 
   expect(textRows(rows)).toEqual([{ id: failed.id, variant: 'current' }]);
+  expect(rows.map((row) => row.kind)).toEqual(['tool', 'text']);
+});
+
+test('an abort mid-tool still shows the words the turn never got to finish with', () => {
+  const narration = assistant({ text: 'Let me look.', stopReason: 'toolUse' });
+  const call = tool('t1', 2_000, 'cancelled');
+  const aborted = assistant({ text: '', stopReason: 'aborted', errorMessage: 'Request aborted' });
+  const rows = rowsFor([user('go'), narration, call, aborted]);
+
+  expect(textRows(rows)).toEqual([
+    { id: narration.id, variant: 'fallback' },
+    { id: aborted.id, variant: 'current' },
+  ]);
+});
+
+test('an abort mid-tool with no words at all keeps its last activity', () => {
+  const call = tool('t1', 2_000, 'cancelled');
+  const aborted = assistant({ text: '', stopReason: 'aborted', errorMessage: 'Request aborted' });
+  const rows = rowsFor([user('go'), call, aborted]);
+
+  expect(rows.map((row) => (row.kind === 'text' ? row.variant : row.kind))).toEqual([
+    'tool',
+    'current',
+  ]);
+  expect(rows[0]).toMatchObject({ kind: 'tool', key: call.id });
 });
 
 test('a pure system turn renders no fallback row', () => {
