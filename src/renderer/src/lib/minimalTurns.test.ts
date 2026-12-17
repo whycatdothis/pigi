@@ -38,6 +38,20 @@ function runningTool(startedAt: number): ToolNode {
   };
 }
 
+function tool(id: string, startedAt: number): ToolNode {
+  return {
+    id,
+    role: 'tool',
+    toolCallId: `call-${id}`,
+    name: 'bash',
+    args: {},
+    status: 'success',
+    output: '',
+    isError: false,
+    startedAt,
+  };
+}
+
 function analysisFor(
   nodes: TranscriptNode[],
   status: AgentStatus = 'streaming',
@@ -129,14 +143,29 @@ test('a steered peer note stays inside the turn, an opening one starts a turn', 
   expect(boundary[1].entries[0]).toMatchObject({ kind: 'custom' });
 });
 
-test('every run-closing text is a conclusion; toolUse narration is not', () => {
-  const first = assistant({ id: 'a1', text: 'round one', stopReason: 'stop' });
+test('short narration before a tool is dropped; substantive text is kept', () => {
+  const first = assistant({
+    id: 'a1',
+    text: 'Round one complete. I found the root cause in the fallback logic: it was checking row count instead of actual text content, so a blank spacer message would suppress the fallback entirely. The fix uses a single shared predicate across all views. All tests pass and the build is clean.',
+    stopReason: 'stop',
+  });
   const narration = assistant({ id: 'a2', text: 'checking', stopReason: 'toolUse' });
-  const last = assistant({ id: 'a3', text: 'round two', stopReason: 'stop' });
-  const analysis = analysisFor([user('go'), first, narration, last], 'idle');
+  const call = tool('t1', 2_000);
+  const analysis2 = assistant({
+    id: 'a3',
+    text: 'The root cause is a stale closure in the useMemo hook: it captures the header JSX from the first render. Removing it fixes the collapse button.',
+    stopReason: 'toolUse',
+  });
+  const call2 = tool('t2', 3_000);
+  const last = assistant({
+    id: 'a4',
+    text: 'Round two complete. Verified the fix works across all four states: expanded shows only the first slot, collapsed adds the second, scrolled pins the next section, and restored returns to the initial state. The npm check suite passes cleanly with no type errors or lint warnings.',
+    stopReason: 'stop',
+  });
+  const result = analysisFor([user('go'), first, narration, call, analysis2, call2, last], 'idle');
 
-  expect(analysis.conclusions).toEqual([first, last]);
-  expect(analysis.summary).toBe(last);
+  expect(result.texts).toEqual([first, analysis2, last]);
+  expect(result.summary).toBe(last);
 });
 
 test('a finished run ends on its last message, timed from the prompt', () => {

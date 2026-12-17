@@ -12,8 +12,8 @@ import { hasAssistantText } from './assistantText';
 
 /**
  * Minimal view: transcript nodes are grouped into turns, one per user message.
- * Within a turn, the first text-bearing assistant message is the "intro" (rendered
- * above the working timer), the last one is the "summary" (rendered at the bottom).
+ * Every text-bearing assistant message is kept as a static row in transcript
+ * order; the newest one doubles as the live slot while the turn runs.
  * Thinking-only assistant messages are skipped entirely.
  */
 
@@ -33,15 +33,17 @@ export interface MinimalSystemItem {
 }
 
 export interface MinimalTurnAnalysis {
-  intro: AssistantNode | null;
+  /** Every text-bearing assistant message worth keeping, in transcript order.
+   *  A short text that immediately precedes a tool call is narration — it
+   *  exists to introduce the tool, and the feed shows that tool instead.
+   *  Anything longer is the model's own record: analysis, a plan, a debug
+   *  finding. */
+  texts: AssistantNode[];
+  /** The last entry of `texts` once the turn has ended; it carries the
+   *  MessageToolbar. Null while the turn runs. */
   summary: AssistantNode | null;
-  /** Every text that closed a run inside the turn (`stop`/`length`), in order.
-   *  A turn can hold several runs — a compaction continuation, a steered
-   *  message, an extension re-prompt — and only the last one is `summary`;
-   *  the earlier ones would otherwise vanish as middle narration. */
-  conclusions: AssistantNode[];
-  /** System markers pinned outside the activity feed; tools and narration
-   *  flow through the feed instead. */
+  /** System markers pinned outside the activity feed; tools flow through
+   *  the feed instead. */
   items: MinimalSystemItem[];
   startAt: number | undefined;
   /** When the turn finished (last agent node end timestamp). */
@@ -153,6 +155,10 @@ function buildTurnsInto(nodes: TranscriptNode[]): MinimalTurn[] {
   return turns;
 }
 
+/** A text this short that ends in a tool call is the tool's introduction,
+ *  not a thought the user needs to see again. */
+const NARRATION_MAX_LENGTH = 100;
+
 function getAssistantStart(node: AssistantNode): number | undefined {
   return node.messageStartedAt ?? node.thinkingStartedAt ?? node.messageEndedAt;
 }
@@ -184,24 +190,20 @@ export function analyzeTurn(
   sessionStatus: AgentStatus,
   isLastTurn: boolean,
 ): MinimalTurnAnalysis {
-  const textEntries: Array<{ node: AssistantNode; index: number }> = [];
-  const conclusions: AssistantNode[] = [];
+  const texts: AssistantNode[] = [];
   const items: MinimalSystemItem[] = [];
   let startAt: number | undefined;
   let endAt: number | undefined;
   let hasTools = false;
-  let firstToolIndex = -1;
   let lastAgentNodeActive = false;
 
   for (let index = 0; index < turn.entries.length; index++) {
     const node = turn.entries[index];
     if (node.role === 'assistant') {
       if (hasAssistantText(node)) {
-        textEntries.push({ node, index });
-        // A message that ended by stopping is a run's closing words, not
-        // middle narration — keep it even when a later run follows.
-        if (node.stopReason === 'stop' || node.stopReason === 'length') {
-          conclusions.push(node);
+        const next = turn.entries[index + 1];
+        if (next?.role !== 'tool' || node.text.trim().length > NARRATION_MAX_LENGTH) {
+          texts.push(node);
         }
       }
       startAt ??= getAssistantStart(node);
@@ -214,7 +216,6 @@ export function analyzeTurn(
       }
     } else if (node.role === 'tool') {
       hasTools = true;
-      if (firstToolIndex === -1) firstToolIndex = index;
       startAt ??= getToolStart(node);
       endAt = getToolEnd(node) ?? endAt;
       if (node.status === 'running') {
@@ -222,15 +223,6 @@ export function analyzeTurn(
       }
     }
   }
-
-  // The intro is the turn's first text message, shown above the activity
-  // area. When tools exist it must be their preamble (text before the first
-  // tool); without tools the first text still occupies the intro slot (it
-  // doubles as the summary when it is the turn's only text).
-  const intro =
-    firstToolIndex === -1 || (textEntries.length > 0 && textEntries[0].index < firstToolIndex)
-      ? (textEntries[0]?.node ?? null)
-      : null;
   // A user-less system-marker turn has no work to time — it must never count
   // as active (the streaming session would otherwise show it a working timer).
   const isPureSystemTurn =
@@ -256,16 +248,11 @@ export function analyzeTurn(
       sessionStatus === 'streaming' ||
       sessionStatus === 'tool_running');
 
-  const lastTextEntry = textEntries[textEntries.length - 1];
-  // Only the turn's FINAL text may occupy the summary slot, and it is only
-  // known once the turn has ended (a streaming message may still turn out to
-  // be middle narration — there is no earlier signal). A message whose
-  // stopReason is 'toolUse' ended because a tool call followed — middle
-  // narration by definition, never the summary.
-  const summary =
-    !isActive && lastTextEntry !== undefined && lastTextEntry.node.stopReason !== 'toolUse'
-      ? lastTextEntry.node
-      : null;
+  // The summary slot carries the turn's final text-bearing message once the
+  // turn has ended — even a short one ("Done.") keeps its toolbar. While
+  // streaming, the newest text occupies the live slot instead.
+  const lastText = texts[texts.length - 1];
+  const summary = !isActive && lastText !== undefined ? lastText : null;
 
   // Error messages are not pinned: they take the currentMsg slot, where the
   // latest replaces the previous like normal assistant text.
@@ -277,9 +264,8 @@ export function analyzeTurn(
   }
 
   return {
-    intro,
+    texts,
     summary,
-    conclusions,
     items,
     // Anchor the timer to when the user sent the message, not to when the
     // agent first started: agent_start may arrive seconds later (queueing,
@@ -321,15 +307,6 @@ export function analyzeTurns(
     cachedAnalyses.set(turn, { isLastTurn, statusKey, analysis });
     return analysis;
   });
-}
-
-/** Whether a turn's intro slot renders: while it runs, or when its only text
- *  is also the summary and no tool flowed after it. */
-export function shouldShowIntro(analysis: MinimalTurnAnalysis): boolean {
-  return (
-    analysis.intro !== null &&
-    (analysis.isActive || (!analysis.hasTools && analysis.intro === analysis.summary))
-  );
 }
 
 /** Whether the working timer + divider should be shown for a turn. */
