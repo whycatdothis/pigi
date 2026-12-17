@@ -1,8 +1,7 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
-type Section = {
+type SectionInput = {
   id: string;
-  header: React.ReactNode;
   visible: boolean;
 };
 
@@ -17,26 +16,30 @@ type Section = {
  * per-render state), so nothing here is memoized.
  */
 export function usePinnedSections(
-  sections: Section[],
+  sections: SectionInput[],
   collapsedIds: ReadonlySet<string>,
 ): {
-  pinnedSections: Section[];
   pinnedIds: ReadonlySet<string>;
   slotsRef: React.RefObject<HTMLDivElement | null>;
+  contentRef: React.RefObject<HTMLDivElement | null>;
   handleScroll: (event: React.UIEvent<HTMLDivElement>) => void;
+  keepViewportOnExpand: (id: string) => void;
 } {
   const [scrolledToId, setScrolledToId] = useState<string | null>(null);
   const slotsRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   const visibleSections = sections.filter((section) => section.visible);
-  const pinnedSections = visibleSections.filter(
-    (_, index) =>
-      index === 0 ||
-      visibleSections.slice(0, index).some((section) => collapsedIds.has(section.id)) ||
-      scrolledToId === visibleSections[index].id,
+  const pinnedIds = new Set(
+    visibleSections
+      .filter(
+        (_, index) =>
+          index === 0 ||
+          visibleSections.slice(0, index).some((section) => collapsedIds.has(section.id)) ||
+          scrolledToId === visibleSections[index].id,
+      )
+      .map((section) => section.id),
   );
-  // A pinned section's in-list header copy hides, so the title shows once.
-  const pinnedIds = new Set(pinnedSections.map((section) => section.id));
 
   const handleScroll = (event: React.UIEvent<HTMLDivElement>): void => {
     const slots = slotsRef.current;
@@ -55,5 +58,30 @@ export function usePinnedSections(
     setScrolledToId(null);
   };
 
-  return { pinnedSections, pinnedIds, slotsRef, handleScroll };
+  /**
+   * Call before expanding a collapsed section. The section's content mounts
+   * above whatever is scrolled into view, which would shift the viewport by
+   * the content's height; anchor to the next group and restore its position
+   * after layout.
+   */
+  const keepViewportOnExpand = useCallback(
+    (id: string) => {
+      const content = contentRef.current;
+      if (!content) return;
+      const groups = [...content.querySelectorAll('[data-sidebar="group"]')];
+      const index = visibleSections.findIndex((section) => section.id === id);
+      const anchor = index >= 0 ? (groups[index + 1] ?? null) : null;
+      if (!anchor) return;
+      const anchorTopBefore = anchor.getBoundingClientRect().top;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const shift = anchor.getBoundingClientRect().top - anchorTopBefore;
+          if (shift !== 0) content.scrollTop += shift;
+        });
+      });
+    },
+    [visibleSections],
+  );
+
+  return { pinnedIds, slotsRef, contentRef, handleScroll, keepViewportOnExpand };
 }

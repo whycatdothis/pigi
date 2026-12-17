@@ -286,17 +286,6 @@ export default memo(function Sidebar({
   const orderedTasks = useMemo(() => sortTasksByOrder(tasks, taskOrder), [tasks, taskOrder]);
   // Which group headers (tasks/projects) are collapsed; persisted like expandedProjects.
   const [collapsedGroups, setCollapsedGroups] = useState(loadCollapsedGroups);
-  const toggleGroupCollapsed = useCallback((group: 'tasks' | 'projects') => {
-    setCollapsedGroups((previous) => {
-      const next = new Set(previous);
-      if (next.has(group)) {
-        next.delete(group);
-      } else {
-        next.add(group);
-      }
-      return next;
-    });
-  }, []);
   const tasksCollapsed = collapsedGroups.has('tasks') && !creatingTask;
   useEffect(() => () => closeNewTaskDraft(), [closeNewTaskDraft]);
   const projectsCollapsed = collapsedGroups.has('projects');
@@ -304,6 +293,31 @@ export default memo(function Sidebar({
   // pins; each subsequent section pins when the previous one is collapsed or
   // when scrolled to it. Data-driven: adding a section only needs a new entry.
   const tasksGroupVisible = tasks.length > 0 || creatingTask;
+
+  const { pinnedIds, slotsRef, contentRef, handleScroll, keepViewportOnExpand } =
+    usePinnedSections(
+      [
+        { id: 'tasks', visible: tasksGroupVisible },
+        { id: 'projects', visible: true },
+      ],
+      collapsedGroups,
+    );
+
+  const toggleGroupCollapsed = useCallback(
+    (group: 'tasks' | 'projects') => {
+      setCollapsedGroups((previous) => {
+        const next = new Set(previous);
+        if (next.has(group)) {
+          next.delete(group);
+          keepViewportOnExpand(group);
+        } else {
+          next.add(group);
+        }
+        return next;
+      });
+    },
+    [keepViewportOnExpand],
+  );
 
   // Shared between the pinned slot (visible section title) and the hidden
   // in-list copy; one JSX definition keeps both identical.
@@ -415,13 +429,7 @@ export default memo(function Sidebar({
 
   // No memo: the header JSX closes over per-render state (collapsed flags),
   // so the array must be rebuilt every render to stay fresh.
-  const { pinnedSections, pinnedIds, slotsRef, handleScroll } = usePinnedSections(
-    [
-      { id: 'tasks', header: tasksHeader, visible: tasksGroupVisible },
-      { id: 'projects', header: projectsHeader, visible: true },
-    ],
-    collapsedGroups,
-  );
+
 
   useEffect(() => {
     localStorage.setItem(EXPANDED_PROJECTS_STORAGE_KEY, JSON.stringify([...expandedProjects]));
@@ -647,13 +655,19 @@ export default memo(function Sidebar({
         {/* One plain list: both groups take their natural height and the
             column scrolls, instead of each group claiming half the space. */}
         <div ref={slotsRef} className="shrink-0">
-          {pinnedSections.map((section) => (
-            <div key={section.id} className="px-2">
-              {section.header}
-            </div>
-          ))}
+          {[
+            { id: 'tasks', header: tasksHeader },
+            { id: 'projects', header: projectsHeader },
+          ]
+            .filter((section) => pinnedIds.has(section.id))
+            .map((section) => (
+              <div key={section.id} className="px-2">
+                {section.header}
+              </div>
+            ))}
         </div>
         <SidebarContent
+          ref={contentRef}
           className="overflow-x-hidden overflow-y-auto no-scrollbar"
           onScroll={handleScroll}
         >
