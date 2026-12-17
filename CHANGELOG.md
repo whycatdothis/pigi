@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- A task's AGENTS.md now tells sessions to treat each added directory as if the session were opened directly in it: follow that directory's AGENTS.md, skills, and project instructions. Existing tasks are updated in place when their file still has the template wording.
+
 ## [0.6.27] - 2026-12-17
 
 ### Fixed

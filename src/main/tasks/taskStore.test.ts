@@ -299,6 +299,42 @@ describe('stripLegacyWorkDirs', () => {
     expect(stripLegacyWorkDirs(orphanStart)).toBe('notes\nuser list\n');
   });
 
+  it('rewrites the previous template body that predates the follow sentence', () => {
+    const previous = [
+      '# pigi task: demo',
+      '',
+      'This directory is the home of the pigi task "demo". Sessions here',
+      'run in this directory.',
+      '',
+      'Write plans, reviews, and other task notes as markdown files in this',
+      'directory. To work in another repository, add a directory chip to the',
+      'composer and cd there before running project commands.',
+      '',
+    ].join('\n');
+
+    const rewritten = stripLegacyWorkDirs(previous);
+    expect(rewritten).toContain('as if the session were opened directly in it: follow');
+    expect(rewritten).toContain('its AGENTS.md, skills, and other project instructions.');
+  });
+
+  it('does not rewrite the current template again', () => {
+    const current = [
+      '# pigi task: demo',
+      '',
+      'This directory is the home of the pigi task "demo". Sessions here',
+      'run in this directory.',
+      '',
+      'Write plans, reviews, and other task notes as markdown files in this',
+      'directory. To work in another repository, add a directory chip to the',
+      'composer and cd there before running project commands. Treat each',
+      'directory chip as if the session were opened directly in it: follow',
+      'its AGENTS.md, skills, and other project instructions.',
+      '',
+    ].join('\n');
+
+    expect(stripLegacyWorkDirs(current)).toBeNull();
+  });
+
   it('returns null when there is nothing to strip', () => {
     expect(stripLegacyWorkDirs('# mine\n')).toBeNull();
   });

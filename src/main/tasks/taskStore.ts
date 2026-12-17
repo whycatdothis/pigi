@@ -154,6 +154,18 @@ export function stripLegacyWorkDirs(text: string): string | null {
 const TASK_AGENTS_BODY = [
   'Write plans, reviews, and other task notes as markdown files in this',
   'directory. To work in another repository, add a directory chip to the',
+  'composer and cd there before running project commands. Treat each',
+  'directory chip as if the session were opened directly in it: follow',
+  'its AGENTS.md, skills, and other project instructions.',
+];
+
+/**
+ * The previous template body, before the follow-project-instructions sentence.
+ * Matched verbatim: a file the user reworded keeps its wording.
+ */
+const PREVIOUS_AGENTS_BODY = [
+  'Write plans, reviews, and other task notes as markdown files in this',
+  'directory. To work in another repository, add a directory chip to the',
   'composer and cd there before running project commands.',
 ];
 
@@ -192,8 +204,15 @@ function replaceLegacyProse(text: string): string {
   const at = lines.findIndex((_, index) =>
     LEGACY_AGENTS_BODY.every((line, offset) => lines[index + offset] === line),
   );
-  if (at === -1) return text;
-  lines.splice(at, LEGACY_AGENTS_BODY.length, 'run in this directory.', '', ...TASK_AGENTS_BODY);
+  if (at !== -1) {
+    lines.splice(at, LEGACY_AGENTS_BODY.length, 'run in this directory.', '', ...TASK_AGENTS_BODY);
+    return lines.join('\n');
+  }
+  const previous = lines.findIndex((_, index) =>
+    PREVIOUS_AGENTS_BODY.every((line, offset) => lines[index + offset] === line),
+  );
+  if (previous === -1) return text;
+  lines.splice(previous, PREVIOUS_AGENTS_BODY.length, ...TASK_AGENTS_BODY);
   return lines.join('\n');
 }
 
