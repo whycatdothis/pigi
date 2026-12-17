@@ -2,16 +2,13 @@
 
 ## [Unreleased]
 
-### Changed
-
-- The sidebar now pins section headers (Tasks, Projects) under the action buttons: the first section's header is always visible, and the next section's header pins there too when the previous section is collapsed or when the list is scrolled into it. A pinned header hides its in-list copy, so each title shows exactly once.
-
 ### Added
 
 - Subagent notice cards (and other custom messages) now take only the width their content needs instead of spanning the full transcript.
 
 ### Changed
 
+- The sidebar now pins section headers (Tasks, Projects) under the action buttons: the first section's header is always visible, and the next section's header pins there too when the previous section is collapsed or when the list is scrolled into it. A pinned header hides its in-list copy, so each title shows exactly once.
 - `pigi subagent` is asynchronous by default: it returns as soon as the child starts and posts the outcome back to the parent session when the child finishes — `--notify` is gone, that behaviour is now the default. `--wait` blocks and prints the reply, for a reply the current turn cannot proceed without (`--timeout` goes only with `--wait`), and `--detach` returns without notifying.
 - A notified subagent that is continued — aborted and prompted again — now notifies after its final turn instead of its first idle.
 - The bundled pigi skill now tells the agent when to keep using a subagent it already started (follow-up work in the same area, via `pigi session prompt`) versus starting one fresh (an independent review, so its judgement is not anchored).
