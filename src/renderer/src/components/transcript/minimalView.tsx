@@ -8,7 +8,6 @@ import {
 import { MESSAGE_CONTENT_MAX_WIDTH } from '../../lib/layoutConstants';
 import {
   formatWorkingDuration,
-  shouldShowIntro,
   shouldShowTimer,
   turnRunEnd,
   type MinimalTurn,
@@ -42,14 +41,13 @@ import { useSettingsStore } from '../../state/settingsStore';
 /**
  * Minimal (codex-style) activity view.
  *
- * Each user message starts a turn: the agent's first text message (intro) is
- * rendered at the top, followed by a "Working for Xm Ys" timer and a divider.
- * Below them sits the activity feed: the turn's current activity (a running
+ * Each user message starts a turn: every text-bearing assistant message is
+ * kept as a static row in transcript order. The newest text doubles as the
+ * live slot while the turn runs, newest replacing the previous one. Below
+ * the timer sits the activity feed: the turn's current activity (a running
  * tool, or a thinking placeholder). The feed is event-driven and never
  * queues — during a burst faster than the eye can follow, only the latest
- * pending arrival survives (middle ones drop). Text-bearing messages render
- * in the current-message slot, newest replacing the previous one; the turn
- * ends with the agent's final text message (the summary) landing there.
+ * pending arrival survives (middle ones drop).
  */
 
 interface MinimalViewProps {
@@ -251,18 +249,14 @@ const TurnSection = React.memo(function TurnSection({
   const runEnd = turnRunEnd(turn, analysis);
   // A system notice after the reply (compaction, a peer note) does not carry the action band.
   const lastReply = turn.entries.findLast((node) => node.role !== 'system');
-  const showIntro = shouldShowIntro(analysis);
   const isPureSystemTurn =
     turn.userNode === null &&
     turn.entries.length > 0 &&
     turn.entries.every((node) => node.role === 'system');
 
-  // The current assistant message: newest text-bearing message after the
-  // intro. Each new message replaces the previous; the summary lands here.
-  const currentMsg = useMemo(
-    () => latestAssistantMessage(turn, analysis.intro),
-    [turn, analysis.intro],
-  );
+  // The current assistant message: newest text-bearing message. Each new
+  // message replaces the previous; the summary lands here.
+  const currentMsg = useMemo(() => latestAssistantMessage(turn), [turn]);
 
   // Activity feed: at most one row, paced so each stays visible at least
   // MIN_ACTIVITY_VISIBLE_MS. The last activity remains until its replacement
@@ -348,8 +342,8 @@ const TurnSection = React.memo(function TurnSection({
   );
   const currentMessageIndex = currentMsg ? nodeIndexById.get(currentMsg.id) : undefined;
   const collapsedRows = useMemo(
-    () => buildCollapsedRows(turn, analysis, showIntro, currentMsg),
-    [turn, analysis, showIntro, currentMsg],
+    () => buildCollapsedRows(turn, analysis, currentMsg),
+    [turn, analysis, currentMsg],
   );
   // Expanded details reuse the compact_read grouping: read-only tool runs
   // collapse into read groups instead of listing every entry like Show All.
@@ -575,12 +569,10 @@ function CollapsedContent({
   );
 }
 
-function rowTestId(variant: 'intro' | 'conclusion' | 'current' | 'fallback'): string {
+function rowTestId(variant: 'text' | 'current' | 'fallback'): string {
   switch (variant) {
-    case 'intro':
-      return 'minimal-intro';
-    case 'conclusion':
-      return 'minimal-conclusion';
+    case 'text':
+      return 'minimal-text';
     case 'current':
       return 'minimal-current-msg';
     case 'fallback':

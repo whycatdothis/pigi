@@ -5,6 +5,7 @@
 ### Changed
 
 - Minimal view: expanding a turn's details now groups read-only tool runs the same way the Compact view does, instead of listing every entry.
+- The minimal transcript now keeps substantive middle text: a short line that immediately introduces a tool call ("Let me check the file") still collapses into the activity feed, but anything longer — analysis, a plan, a debug finding — stays as a static row in transcript order instead of vanishing when the next tool starts.
 
 ## [0.6.29] - 2026-12-17
 

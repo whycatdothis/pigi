@@ -10,24 +10,17 @@ export type CollapsedRow =
       key: string;
       index: number;
       node: AssistantNode;
-      variant: 'intro' | 'conclusion' | 'current' | 'fallback';
+      variant: 'text' | 'current' | 'fallback';
       /** Extra top margin: any text row after the first shown one. */
       spaced: boolean;
     }
   | { kind: 'tool'; key: string; index: number; node: ToolNode };
 
-/** The newest text-bearing message after the intro — the live message slot. */
-export function latestAssistantMessage(
-  turn: MinimalTurn,
-  intro: AssistantNode | null,
-): AssistantNode | null {
+/** The newest text-bearing message — the live message slot. */
+export function latestAssistantMessage(turn: MinimalTurn): AssistantNode | null {
   let last: AssistantNode | null = null;
   for (const node of turn.entries) {
-    if (
-      node.role === 'assistant' &&
-      (hasAssistantText(node) || node.errorMessage !== undefined) &&
-      node !== intro
-    ) {
+    if (node.role === 'assistant' && (hasAssistantText(node) || node.errorMessage !== undefined)) {
       last = node;
     }
   }
@@ -35,25 +28,21 @@ export function latestAssistantMessage(
 }
 
 /**
- * The collapsed view's rows in transcript order: system markers, the intro,
- * every run-closing text (`conclusions`), the newest message — and, for a
- * finished turn that would otherwise show no words at all, a fallback: its last
- * words, or when it never spoke (steered away, aborted mid-tool), its frozen
- * last activity.
+ * The collapsed view's rows in transcript order: system markers, every
+ * text-bearing assistant message, the live message — and, for a finished turn
+ * that would otherwise show no words at all, a fallback: its last words, or
+ * when it never spoke (steered away, aborted mid-tool), its frozen last
+ * activity.
  */
 export function buildCollapsedRows(
   turn: MinimalTurn,
   analysis: MinimalTurnAnalysis,
-  showIntro: boolean,
   currentMsg: AssistantNode | null,
 ): CollapsedRow[] {
   const indexById = new Map(turn.entries.map((node, index) => [node.id, index]));
   const rows: CollapsedRow[] = [];
   const shownTexts = new Set<string>();
-  const addText = (
-    node: AssistantNode,
-    variant: 'intro' | 'conclusion' | 'current' | 'fallback',
-  ): void => {
+  const addText = (node: AssistantNode, variant: 'text' | 'current' | 'fallback'): void => {
     if (shownTexts.has(node.id)) return;
     shownTexts.add(node.id);
     rows.push({
@@ -66,9 +55,8 @@ export function buildCollapsedRows(
     });
   };
 
-  if (showIntro && analysis.intro) addText(analysis.intro, 'intro');
   if (currentMsg) addText(currentMsg, 'current');
-  for (const node of analysis.conclusions) addText(node, 'conclusion');
+  for (const node of analysis.texts) addText(node, 'text');
 
   // An abort leaves an error-only node in the live slot, and a model that pads
   // its tool calls with a blank spacer leaves an empty-text one — neither is
