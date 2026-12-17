@@ -78,7 +78,13 @@ test('short narration before a tool call is not kept', () => {
 test('a 100-char text before a tool is dropped; 101 chars is kept', () => {
   const atBoundary = assistant({ text: 'x'.repeat(100), stopReason: 'toolUse' });
   const overBoundary = assistant({ text: 'y'.repeat(101), stopReason: 'toolUse' });
-  const rows = rowsFor([user('go'), atBoundary, tool('t1', 2_000), overBoundary, tool('t2', 3_000)]);
+  const rows = rowsFor([
+    user('go'),
+    atBoundary,
+    tool('t1', 2_000),
+    overBoundary,
+    tool('t2', 3_000),
+  ]);
 
   expect(textRows(rows)).toEqual([{ id: overBoundary.id, variant: 'current' }]);
 });
