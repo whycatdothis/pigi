@@ -294,6 +294,14 @@ async function run(argv: string[]): Promise<number> {
       child.created = fromServer<{ params: RemoteSessionCreated }>(line).params;
       // On stderr even with --json: whatever fails later, the caller can reach the child.
       note(`subagent ${describeCreated(child.created)}`);
+      // Agents keep reaching for sleep/poll; say plainly how the result arrives.
+      if (!params.wait) {
+        note(
+          params.detach
+            ? 'detached: no notice will be posted; check on it with pigi session status'
+            : 'no need to poll: this session is notified when the subagent finishes',
+        );
+      }
     });
     const calledAt = Date.now();
     let answer = await client.call(method, params);
