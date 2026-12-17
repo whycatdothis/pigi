@@ -49,7 +49,6 @@ import type { ChatReferenceKind } from '../../lib/chatReferences';
 import { inlineContentFromText, REFERENCE_TRIGGERS } from '../../lib/composerContent';
 import { detectPlatform } from '../../lib/platform';
 import { pathTokenDirectory } from '../../lib/pathReferences';
-import { UNKNOWN_STATUS } from './formatters';
 import { ContextUsageTooltip } from './contextUsageTooltip';
 import { ProjectPicker } from '../projectPicker';
 import GitBranchPicker from '../git/GitBranchPicker';
@@ -122,6 +121,8 @@ const TEXT_BLOCK_SEPARATOR = '\n';
 /** Cocoa's caret motions move by paragraph; the composer's lines are hard breaks. */
 const IS_MAC = detectPlatform() === 'mac';
 /** Send and stop share one look so the button does not change colour mid-run. */
+const NO_GIT_LABEL = 'Not git repo';
+
 const PRIMARY_ACTION_CLASS_NAME =
   'rounded-full bg-primary text-primary-foreground hover:bg-primary-hover';
 
@@ -1017,7 +1018,8 @@ export default memo(function ChatInput({
                 <div className="flex items-center">
                   <GitBranchPicker
                     projectPath={gitCwd}
-                    label={gitBranch ?? UNKNOWN_STATUS}
+                    label={gitBranch ?? NO_GIT_LABEL}
+                    disabled={gitBranch === null}
                     onSwitched={() => void onRefreshGitBranch()}
                   />
                 </div>
@@ -1026,7 +1028,8 @@ export default memo(function ChatInput({
               <div className="mx-px flex items-center justify-between gap-4 bg-background pt-1.5 pr-2.5 pb-3 pl-4 text-body text-muted-foreground">
                 <GitBranchPicker
                   projectPath={gitCwd}
-                  label={gitBranch ?? UNKNOWN_STATUS}
+                  label={gitBranch ?? NO_GIT_LABEL}
+                  disabled={gitBranch === null}
                   onSwitched={() => void onRefreshGitBranch()}
                 />
                 <ContextUsageTooltip

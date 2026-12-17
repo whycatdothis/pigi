@@ -17,7 +17,7 @@ const BRANCH_SEARCH_PLACEHOLDER = 'Search branches';
 
 const TRIGGER_CLASS_NAME = {
   composer:
-    '-mx-1 flex min-w-0 max-w-full items-center gap-1.5 rounded-chip px-1 py-0.5 text-body text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-50',
+    '-mx-1 flex min-w-0 max-w-full items-center gap-1 rounded-chip px-1 py-0.5 text-body text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-50',
   sidebar:
     // The Git tab's header is a window drag region; without this a real click drags.
     '-mx-1 flex min-w-0 max-w-full items-center gap-1 rounded-control px-1 text-ui text-muted-foreground transition-colors hover:bg-primary/5 hover:text-foreground disabled:pointer-events-none disabled:opacity-50 [-webkit-app-region:no-drag]',
@@ -38,12 +38,15 @@ export default function GitBranchPicker({
   projectPath,
   label,
   variant = 'composer',
+  disabled = false,
   onSwitched,
 }: {
   projectPath: string;
   /** The trigger's text: the branch, `Detached HEAD`, or a placeholder. */
   label: string;
   variant?: 'composer' | 'sidebar';
+  /** Not a git repository: the pill stays as a status slot but opens nothing. */
+  disabled?: boolean;
   /** Called after another branch is checked out, to reread what showed the old one. */
   onSwitched: () => void;
 }): React.JSX.Element {
@@ -124,13 +127,13 @@ export default function GitBranchPicker({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`Switch branch (${label})`}
-          disabled={projectPath.length === 0}
+          aria-label={disabled ? label : `Switch branch (${label})`}
+          disabled={disabled || projectPath.length === 0}
           className={TRIGGER_CLASS_NAME[variant]}
         >
           {variant === 'composer' && <IconGitBranch className="size-4 shrink-0" />}
           <span className="min-w-0 truncate">{label}</span>
-          <IconChevronDown className="size-3.5 shrink-0 opacity-60" />
+          {!disabled && <IconChevronDown className="-ml-0.5 size-3.5 shrink-0 opacity-60" />}
         </button>
       </PopoverTrigger>
       <PopoverContent

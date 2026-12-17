@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- In a directory that is not a git repository, the branch indicator under the composer no longer shows `--`: it reads "Not git repo", greyed out and without the switcher. The branch name and its dropdown chevron also sit closer together.
+
 ## [0.6.26] - 2026-12-16
 
 ### Added
