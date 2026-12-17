@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The integrated terminal now supports Chinese and other non-ASCII input and output: typing CJK text at the shell prompt no longer mangles it, and programs that print non-ASCII text render it correctly. The terminal inherits the locale from the login shell, and falls back to a UTF-8 locale matching the system language when the shell does not set one.
+
 ### Changed
 
 - In a directory that is not a git repository, the branch indicator under the composer no longer shows `--`: it reads "Not git repo", greyed out and without the switcher. The branch name and its dropdown chevron also sit closer together.

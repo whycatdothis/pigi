@@ -1,3 +1,4 @@
+import { app } from 'electron';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
@@ -16,6 +17,10 @@ const SHELL_ENV_ALLOWLIST = [
   'PI_SUBAGENT_PI_BINARY',
   'PI_CURSOR_SETTING_SOURCES',
   DO_NOT_TRACK_ENV,
+  // Locale: launchd provides none, so a shell-configured one must survive.
+  'LANG',
+  'LC_ALL',
+  'LC_CTYPE',
   // Where go to definition looks for gopls besides PATH.
   'GOBIN',
   'GOPATH',
@@ -171,16 +176,44 @@ export function initializeShellEnv(): Promise<void> {
 async function applyShellEnv(): Promise<void> {
   try {
     const shellEnv = await resolveShellEnv();
-    if (!shellEnv) {
-      return;
-    }
-    if (shellEnv.pathDirs.length > 0) {
-      process.env['PATH'] = shellEnv.pathDirs.join(':');
-    }
-    for (const [key, value] of Object.entries(shellEnv.envVars)) {
-      process.env[key] = value;
+    if (shellEnv) {
+      if (shellEnv.pathDirs.length > 0) {
+        process.env['PATH'] = shellEnv.pathDirs.join(':');
+      }
+      for (const [key, value] of Object.entries(shellEnv.envVars)) {
+        process.env[key] = value;
+      }
     }
   } catch (error) {
     console.error('Shell environment resolution failed; keeping the inherited environment:', error);
   }
+  applyLocaleFallback();
+}
+
+/**
+ * Electron's locale is BCP 47 ("zh-CN", "es-419", sometimes a bare "en"); a
+ * Unix locale wants "zh_CN.UTF-8". Anything unmapped falls back to en_US: the
+ * ".UTF-8" suffix is what lets a pty handle multi-byte text, so the exact
+ * language/region hardly matters.
+ */
+function utf8LocaleFromAppLocale(): string {
+  const parts = app.getLocale().split('-');
+  const language = parts[0].toLowerCase();
+  const region = parts
+    .slice(1)
+    .find((part) => /^[a-z]{2}$/i.test(part))
+    ?.toUpperCase();
+  return language && region ? `${language}_${region}.UTF-8` : 'en_US.UTF-8';
+}
+
+/**
+ * A GUI-launched app inherits no locale from launchd, so a pty shell would run
+ * in the C locale and mangle non-ASCII input/output (CJK input in zsh, ls
+ * quoting CJK names). libc reads LC_ALL > LC_CTYPE > LANG, so seed LANG only
+ * when neither the shell config nor the inherited env set any of them.
+ */
+function applyLocaleFallback(): void {
+  if (process.platform === WINDOWS_PLATFORM) return;
+  if (process.env['LC_ALL'] || process.env['LC_CTYPE'] || process.env['LANG']) return;
+  process.env['LANG'] = utf8LocaleFromAppLocale();
 }
