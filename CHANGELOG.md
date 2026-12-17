@@ -2,7 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- Subagent notice cards (and other custom messages) now take only the width their content needs instead of spanning the full transcript.
+
 ### Changed
+
+- `pigi subagent` is asynchronous by default: it returns as soon as the child starts and posts the outcome back to the parent session when the child finishes — `--notify` is gone, that behaviour is now the default. `--wait` blocks and prints the reply, for a reply the current turn cannot proceed without (`--timeout` goes only with `--wait`), and `--detach` returns without notifying.
+- A notified subagent that is continued — aborted and prompted again — now notifies after its final turn instead of its first idle.
+- The bundled pigi skill now tells the agent when to keep using a subagent it already started (follow-up work in the same area, via `pigi session prompt`) versus starting one fresh (an independent review, so its judgement is not anchored).
 
 - A task's AGENTS.md now tells sessions to treat each added directory as if the session were opened directly in it: follow that directory's AGENTS.md, skills, and project instructions. Existing tasks are updated in place when their file still has the template wording.
 

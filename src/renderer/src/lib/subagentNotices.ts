@@ -1,6 +1,6 @@
 /**
  * The "your subagent finished" notices owed to a parent session by
- * `pigi subagent --notify` (docs/cli.md §10).
+ * `pigi subagent` (docs/cli.md §10).
  *
  * The child runs in its own process, which outlives a reload, a crash or a
  * closed window, so a notice has to outlive them too: a pending one is kept in

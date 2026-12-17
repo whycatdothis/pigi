@@ -25,9 +25,8 @@ import {
   type FileHistory,
   type FileVisit,
 } from '../lib/fileHistory';
-import type { AgentStatus } from './transcriptController';
-
-export type { AgentStatus };
+/** The agent's turn status; `transcriptController` imports it from here. */
+export type AgentStatus = 'idle' | 'streaming' | 'tool_running' | 'error';
 
 /** One terminal tab as shown in the panel's tab strip (mirrored from the controller). */
 export interface TerminalTabView {
@@ -255,6 +254,10 @@ function markSeen(
 
 export function isAgentBusy(status: AgentStatus): boolean {
   return status === 'streaming' || status === 'tool_running';
+}
+
+export function isAgentIdle(status: AgentStatus): boolean {
+  return !isAgentBusy(status);
 }
 
 /**

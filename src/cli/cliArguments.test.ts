@@ -20,9 +20,9 @@ describe('parseCliArguments', () => {
     expect(invocation.kind).toBe('usage_error');
   });
 
-  it('returns at once and asks to be told when the child finishes', () => {
-    expect(parseCliArguments(['subagent', 'review this', '--notify'], context)).toMatchObject({
-      params: { task: 'review this', notify: true, parent: '/sessions/a.jsonl' },
+  it('blocks for the reply with --wait', () => {
+    expect(parseCliArguments(['subagent', 'review this', '--wait'], context)).toMatchObject({
+      params: { task: 'review this', wait: true, parent: '/sessions/a.jsonl' },
     });
   });
 

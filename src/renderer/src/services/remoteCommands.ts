@@ -25,7 +25,7 @@ import {
   type RemoteSessionSummary,
 } from '../../../shared/remoteCommandContract';
 import { THINKING_LEVEL_ORDER } from '../../../shared/thinkingLevels';
-import { isAgentBusy, useAppStore } from '../state/appStore';
+import { isAgentBusy, isAgentIdle, useAppStore } from '../state/appStore';
 import { getProjectSessions } from '../lib/projectSessions';
 import { chatMessageTitle } from '../lib/chatAttachments';
 import {
@@ -395,7 +395,7 @@ async function attachSession(path: string): Promise<void> {
 
 function isIdle(path: string): boolean {
   const { status, isCompacting } = getTranscriptController(path).state;
-  return status === 'idle' && !isCompacting;
+  return isAgentIdle(status) && !isCompacting;
 }
 
 /**
@@ -581,7 +581,14 @@ function whenSubagentSettles(childPath: string): Promise<boolean> {
       if (isIdle(childPath)) finish(false);
     });
     const offExit = onSessionExit(childPath, () => finish(true));
-    if (isIdle(childPath)) finish(false);
+    // Idle is a state, so the initial check cannot miss a child that finished
+    // before the subscription. It is deferred so watchSubagentNotice's
+    // hydration round-trip lands first: its getState can take the controller
+    // through streaming on the way back to idle, and checking before it would
+    // settle on the unhydrated snapshot.
+    queueMicrotask(() => {
+      if (isIdle(childPath)) finish(false);
+    });
   });
 }
 
@@ -652,7 +659,12 @@ async function watchSubagentNotice(notice: PendingSubagentNotice): Promise<void>
     // A child whose process was pruned is resumed first: an unhydrated
     // transcript controller reads idle, and the notice would be premature.
     await openSession(childPath);
-    await deliverSubagentNotice(notice, await whenSubagentSettles(childPath));
+    // Hydration is async, and a continued child starts its next turn on the
+    // same controller: subscribe before the state can change, then wait for
+    // whichever turn is the last one.
+    const settled = whenSubagentSettles(childPath);
+    await getMessages(childPath).catch(() => {});
+    await deliverSubagentNotice(notice, await settled);
   } catch (error) {
     // Its session file is gone (deleted after it finished): nothing to report.
     console.error('subagent notice was dropped:', error);
@@ -759,15 +771,16 @@ const HANDLERS: { [M in HandledMethod]: Handler<M> } = {
   },
 
   'subagent.run': async (
-    { task, parent, model, thinkingLevel, detach, notify, timeout },
+    { task, parent, model, thinkingLevel, detach, wait, timeout },
     { signal, notify: sendNotification },
   ) => {
-    if ((detach || notify) && timeout !== undefined) {
-      fail(
-        'INVALID_PARAMS',
-        '--timeout needs the call to wait; it does not go with --detach or --notify',
-        { param: 'timeout' },
-      );
+    if (!wait && timeout !== undefined) {
+      fail('INVALID_PARAMS', '--timeout needs the call to wait; pass --wait with it', {
+        param: 'timeout',
+      });
+    }
+    if (wait && detach) {
+      fail('INVALID_PARAMS', 'pass --wait or --detach, not both', { param: 'wait' });
     }
     const parentSession = await resolveSession(parent, signal);
     if (parentSession.isSubagent) {
@@ -786,18 +799,19 @@ const HANDLERS: { [M in HandledMethod]: Handler<M> } = {
     }
     sendNotification(SUBAGENT_STARTED_NOTIFICATION, created);
     await promptSession(created.path, task);
-    // `notify` returns like `--detach`, and the parent gets its own turn when
-    // the child finishes instead of holding this call open.
-    if (notify) {
-      armSubagentNotice({
-        childPath: created.path,
-        childId: created.id,
-        parentPath: parentSession.path,
-        title,
-      });
+    // Default: return at once, and the parent gets its own turn when the
+    // child finishes instead of holding this call open.
+    if (!wait) {
+      if (!detach) {
+        armSubagentNotice({
+          childPath: created.path,
+          childId: created.id,
+          parentPath: parentSession.path,
+          title,
+        });
+      }
       return created;
     }
-    if (detach) return created;
     // `stop`: a caller that is gone (its bash call aborted) takes the reason to run with it.
     return {
       ...created,

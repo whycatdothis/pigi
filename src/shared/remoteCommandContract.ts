@@ -166,7 +166,8 @@ export const REMOTE_METHODS = {
 
   'subagent.run': {
     command: 'subagent',
-    description: 'Run a task in a fresh child session of this one and print its reply',
+    description:
+      'Run a task in a fresh child session of this one and post its outcome back when it finishes; pass --wait to block for the reply instead',
     positional: ['task'],
     params: {
       task: { type: 'string', required: true, description: 'the task; - reads stdin' },
@@ -180,18 +181,17 @@ export const REMOTE_METHODS = {
       thinkingLevel: THINKING_PARAM,
       detach: {
         type: 'boolean',
-        description: 'print the child path and return without waiting',
+        description: 'print the child path and return without waiting or notifying',
       },
-      notify: {
+      wait: {
         type: 'boolean',
-        description:
-          'return at once and post the child’s outcome back to the parent session when it finishes; implies --detach',
+        description: 'block until the child finishes and print its reply; no notice is posted',
       },
       timeout: {
         type: 'number',
         min: 1,
         max: MAX_TIMEOUT_SECONDS,
-        description: 'seconds after which the subagent is stopped; not with --detach or --notify',
+        description: 'seconds after which the subagent is stopped; only with --wait',
       },
     },
   },
@@ -273,7 +273,7 @@ export interface RemoteParams {
     model?: string;
     thinkingLevel?: ThinkingLevel;
     detach?: boolean;
-    notify?: boolean;
+    wait?: boolean;
     timeout?: number;
   };
 }
@@ -291,7 +291,7 @@ export interface RemoteResults {
   'session.status': RemoteSessionStatus;
   /** `aborted` is false when the session was not running. */
   'session.abort': { path: string; aborted: boolean };
-  /** Without `reply` and `stopReason` when detached or notified. */
+  /** `reply` and `stopReason` only with `--wait`. */
   'subagent.run': RemoteSessionCreated & Partial<RemoteSessionReply>;
 }
 

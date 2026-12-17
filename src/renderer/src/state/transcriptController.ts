@@ -113,7 +113,9 @@ interface UserMessageOptions {
   promptAttachments?: PromptAttachment[];
 }
 
-export type AgentStatus = 'idle' | 'streaming' | 'tool_running' | 'error';
+import type { AgentStatus } from './appStore';
+
+export type { AgentStatus };
 
 function isToolNode(node: TranscriptNode): node is ToolNode {
   return node.role === 'tool';
