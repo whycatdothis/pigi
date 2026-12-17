@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.29] - 2026-12-17
+
+### Fixed
+
+- The sidebar's pinned section headers no longer vibrate while a session streams. The pin trigger compared element positions, which change when a header pins, so the two fed back into each other and the list jumped one header height every frame.
+
 ## [0.6.28] - 2026-12-17
 
 ### Added
