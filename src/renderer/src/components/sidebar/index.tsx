@@ -214,7 +214,7 @@ function GroupCollapseToggle({
         event.stopPropagation();
         onToggle();
       }}
-      className="ml-1 flex size-5 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+      className="flex size-5 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
     >
       {collapsed ? (
         <IconChevronRight className="size-3.5" />
@@ -284,6 +284,22 @@ export default memo(function Sidebar({
     saveTaskOrder(paths);
   }, []);
   const orderedTasks = useMemo(() => sortTasksByOrder(tasks, taskOrder), [tasks, taskOrder]);
+  // A newly created task leads the order, so it lands at the top of the list
+  // instead of the unranked tail.
+  const handleCreateTask = useCallback(
+    async (name: string): Promise<TaskResult> => {
+      const result = await onCreateTask(name);
+      if (result.success) {
+        setTaskOrder((previous) => {
+          const next = [result.task.path, ...previous.filter((path) => path !== result.task.path)];
+          saveTaskOrder(next);
+          return next;
+        });
+      }
+      return result;
+    },
+    [onCreateTask],
+  );
   // Which group headers (tasks/projects) are collapsed; persisted like expandedProjects.
   const [collapsedGroups, setCollapsedGroups] = useState(loadCollapsedGroups);
   const tasksCollapsed = collapsedGroups.has('tasks') && !creatingTask;
@@ -294,14 +310,13 @@ export default memo(function Sidebar({
   // when scrolled to it. Data-driven: adding a section only needs a new entry.
   const tasksGroupVisible = tasks.length > 0 || creatingTask;
 
-  const { pinnedIds, slotsRef, contentRef, handleScroll, keepViewportOnExpand } =
-    usePinnedSections(
-      [
-        { id: 'tasks', visible: tasksGroupVisible },
-        { id: 'projects', visible: true },
-      ],
-      collapsedGroups,
-    );
+  const { pinnedIds, slotsRef, contentRef, handleScroll, keepViewportOnExpand } = usePinnedSections(
+    [
+      { id: 'tasks', visible: tasksGroupVisible },
+      { id: 'projects', visible: true },
+    ],
+    collapsedGroups,
+  );
 
   const toggleGroupCollapsed = useCallback(
     (group: 'tasks' | 'projects') => {
@@ -323,17 +338,17 @@ export default memo(function Sidebar({
   // in-list copy; one JSX definition keeps both identical.
   const tasksHeader = (
     <div
-      className="group/tasks-header flex cursor-pointer items-center"
+      className="group/tasks-header flex cursor-pointer items-center pl-2"
       onClick={() => toggleGroupCollapsed('tasks')}
     >
+      <SidebarGroupLabel className="pl-0 pr-0 font-semibold text-sidebar-foreground/80">
+        Tasks
+      </SidebarGroupLabel>
       <GroupCollapseToggle
         collapsed={tasksCollapsed}
         label="tasks"
         onToggle={() => toggleGroupCollapsed('tasks')}
       />
-      <SidebarGroupLabel className="pl-0 font-semibold text-sidebar-foreground/80">
-        Tasks
-      </SidebarGroupLabel>
       {/* The help button belongs to the label, not the action cluster. */}
       <Tooltip>
         <TooltipTrigger asChild>
@@ -399,17 +414,17 @@ export default memo(function Sidebar({
 
   const projectsHeader = (
     <div
-      className="group/projects-header flex cursor-pointer items-center"
+      className="group/projects-header flex cursor-pointer items-center pl-2"
       onClick={() => toggleGroupCollapsed('projects')}
     >
+      <SidebarGroupLabel className="pl-0 pr-0 font-semibold text-sidebar-foreground/80">
+        Projects
+      </SidebarGroupLabel>
       <GroupCollapseToggle
         collapsed={projectsCollapsed}
         label="projects"
         onToggle={() => toggleGroupCollapsed('projects')}
       />
-      <SidebarGroupLabel className="pl-0 font-semibold text-sidebar-foreground/80">
-        Projects
-      </SidebarGroupLabel>
       <div className="ml-auto flex items-center gap-1.5 pr-3">
         <button
           type="button"
@@ -429,7 +444,6 @@ export default memo(function Sidebar({
 
   // No memo: the header JSX closes over per-render state (collapsed flags),
   // so the array must be rebuilt every render to stay fresh.
-
 
   useEffect(() => {
     localStorage.setItem(EXPANDED_PROJECTS_STORAGE_KEY, JSON.stringify([...expandedProjects]));
@@ -654,16 +668,14 @@ export default memo(function Sidebar({
 
         {/* One plain list: both groups take their natural height and the
             column scrolls, instead of each group claiming half the space. */}
-        <div ref={slotsRef} className="shrink-0">
+        <div ref={slotsRef} className="shrink-0 px-2">
           {[
             { id: 'tasks', header: tasksHeader },
             { id: 'projects', header: projectsHeader },
           ]
             .filter((section) => pinnedIds.has(section.id))
             .map((section) => (
-              <div key={section.id} className="px-2">
-                {section.header}
-              </div>
+              <div key={section.id}>{section.header}</div>
             ))}
         </div>
         <SidebarContent
@@ -682,7 +694,7 @@ export default memo(function Sidebar({
               {creatingTask && (
                 <NewTaskInput
                   existingNames={tasks.map((task) => task.name)}
-                  onCreateTask={onCreateTask}
+                  onCreateTask={handleCreateTask}
                   onUpdateTask={onUpdateTask}
                   onCancel={closeNewTaskDraft}
                 />
