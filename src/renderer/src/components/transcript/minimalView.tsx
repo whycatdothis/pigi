@@ -22,8 +22,10 @@ import {
   latestAssistantMessage,
   type CollapsedRow,
 } from '../../lib/minimalRows';
+import { buildRenderItems } from '../../lib/readGrouping';
 import MarkdownMessage from '../message/markdownMessage';
 import ToolBlock from '../message/ToolBlock';
+import CollapsedReadGroup from '../message/CollapsedReadGroup';
 import ThinkingBlock from '../message/thinkingBlock';
 import {
   AssistantError,
@@ -138,6 +140,18 @@ const TurnSection = React.memo(function TurnSection({
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
 }): React.JSX.Element {
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [expandedGroupIds, setExpandedGroupIds] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleGroupExpand = useCallback((groupId: string): void => {
+    setExpandedGroupIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) {
+        next.delete(groupId);
+      } else {
+        next.add(groupId);
+      }
+      return next;
+    });
+  }, []);
   // Unpinned, the sent message sits at the bottom: hold room under it for the
   // reply to start in.
   const pinSentMessage = useSettingsStore((state) => state.chat.pinSentMessage);
@@ -337,6 +351,9 @@ const TurnSection = React.memo(function TurnSection({
     () => buildCollapsedRows(turn, analysis, showIntro, currentMsg),
     [turn, analysis, showIntro, currentMsg],
   );
+  // Expanded details reuse the compact_read grouping: read-only tool runs
+  // collapse into read groups instead of listing every entry like Show All.
+  const detailItems = useMemo(() => buildRenderItems(turn.entries, true), [turn.entries]);
   const feedNodeIndex = feed ? nodeIndexById.get(feed.key) : undefined;
   const feedNode = feed ? nodeById.get(feed.key) : undefined;
   // Assistant output hides an older activity row (especially when the summary
@@ -416,14 +433,27 @@ const TurnSection = React.memo(function TurnSection({
           <div className="mt-2" data-testid="minimal-details-wrapper">
             <div className="overflow-hidden" data-testid="minimal-details">
               <div className="flex flex-col pb-1" style={{ gap: 'var(--message-surface-spacing)' }}>
-                {turn.entries.map((node) => (
-                  <DetailItem
-                    key={node.id}
-                    node={node}
-                    showActions={node === lastReply}
-                    runEnd={node === lastReply ? (runEnd ?? undefined) : undefined}
-                  />
-                ))}
+                {detailItems.map((item, index) =>
+                  item.type === 'readGroup' ? (
+                    <CollapsedReadGroup
+                      key={item.id}
+                      entries={item.entries}
+                      isActive={analysis.isActive && index === detailItems.length - 1}
+                      open={expandedGroupIds.has(item.id)}
+                      onOpenChange={() => toggleGroupExpand(item.id)}
+                      searchQuery=""
+                      activeToolNodeId={null}
+                      activeOccurrenceIndex={null}
+                    />
+                  ) : (
+                    <DetailItem
+                      key={item.id}
+                      node={item.node}
+                      showActions={item.node === lastReply}
+                      runEnd={item.node === lastReply ? (runEnd ?? undefined) : undefined}
+                    />
+                  ),
+                )}
               </div>
             </div>
           </div>
