@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Minimal view: expanding a turn's details now groups read-only tool runs the same way the Compact view does, instead of listing every entry.
+
 ## [0.6.29] - 2026-12-17
 
 ### Fixed
