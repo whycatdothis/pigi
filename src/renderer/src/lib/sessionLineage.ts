@@ -248,9 +248,9 @@ export function flattenLineage(
     const childAbove: LineageColumn[] = depth === 0 ? [] : [...above, ownColumn];
     if (node.subagents.length > 0) {
       const expanded = expandedGroups.has(node.session.path);
-      // The group's column runs on into the sessions it labels and down to the
-      // forks after them; only a collapsed group with no forks closes here.
-      const continues = expanded || node.children.length > 0;
+      // The group's column runs on down to the forks after it; expanding the
+      // group opens no continuation — the sessions inside are the group's own.
+      const continues = node.children.length > 0;
       const groupColumn: LineageColumn = { continues, width: lineageStepUnits(false) };
       rows.push({
         kind: 'subagents',

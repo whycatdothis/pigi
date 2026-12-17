@@ -186,6 +186,23 @@ describe('subagent groups', () => {
     expect(tests?.ancestorColumns.map((column) => column.continues)).toEqual([true]);
   });
 
+  it('draws no continuation under an expanded group with no forks after it', () => {
+    const rows = flattenLineage(
+      buildLineage([
+        session('a'),
+        session('one', { parent: 'a', subagent: true }),
+        session('two', { parent: 'a', subagent: true }),
+      ]),
+      new Set(['a']),
+    );
+
+    expect(outline(rows)).toEqual(['a@0!', '[2 subagents of a]@1!', 'one@2', 'two@2!']);
+    // Nothing follows the group, so its column is closed: no line dangles
+    // below the last subagent.
+    const two = rows.find((row) => row.kind === 'session' && row.session.path === 'two');
+    expect(two?.ancestorColumns.map((column) => column.continues)).toEqual([false]);
+  });
+
   it('keeps a fork of a subagent a fork, nested under that subagent', () => {
     const rows = flattenLineage(buildLineage(sessions), new Set(['a']));
     const fork = rows.find((row) => row.kind === 'session' && row.session.path === 'review/fork');
