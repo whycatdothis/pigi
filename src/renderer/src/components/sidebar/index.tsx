@@ -49,6 +49,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { cn } from '../../lib/utils';
 import type { SidebarProps } from './types';
 import { ProjectList } from './projectList';
+import { usePinnedSections } from './usePinnedSections';
 import { TaskEmojiPicker } from './taskEmojiPicker';
 import { TaskList } from './taskList';
 import { getProjectSessions as getOrderedProjectSessions } from '../../lib/projectSessions';
@@ -299,7 +300,129 @@ export default memo(function Sidebar({
   const tasksCollapsed = collapsedGroups.has('tasks') && !creatingTask;
   useEffect(() => () => closeNewTaskDraft(), [closeNewTaskDraft]);
   const projectsCollapsed = collapsedGroups.has('projects');
+  // Pinned section headers under the action buttons. The first section always
+  // pins; each subsequent section pins when the previous one is collapsed or
+  // when scrolled to it. Data-driven: adding a section only needs a new entry.
   const tasksGroupVisible = tasks.length > 0 || creatingTask;
+
+  // Shared between the pinned slot (visible section title) and the hidden
+  // in-list copy; one JSX definition keeps both identical.
+  const tasksHeader = (
+    <div
+      className="group/tasks-header flex cursor-pointer items-center"
+      onClick={() => toggleGroupCollapsed('tasks')}
+    >
+      <GroupCollapseToggle
+        collapsed={tasksCollapsed}
+        label="tasks"
+        onToggle={() => toggleGroupCollapsed('tasks')}
+      />
+      <SidebarGroupLabel className="pl-0 font-semibold text-sidebar-foreground/80">
+        Tasks
+      </SidebarGroupLabel>
+      {/* The help button belongs to the label, not the action cluster. */}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-label="What is a task"
+            onClick={(event) => event.stopPropagation()}
+            className={`${HEADER_BUTTON_CLASS} -ml-1 opacity-0 group-hover/tasks-header:opacity-100`}
+          >
+            <IconHelp className="size-4" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent
+          side="bottom"
+          align="start"
+          className="max-w-64 flex-col items-start gap-1.5 text-left"
+        >
+          <span>A task groups chats around a job, not a project.</span>
+          <span>Its own folder is a git repo, handy for notes and plans.</span>
+          <span>Add a directory in the composer to work in another repo.</span>
+        </TooltipContent>
+      </Tooltip>
+      <div className="ml-auto flex items-center gap-1.5 pr-3">
+        {(showHiddenTasks || tasks.some((task) => task.hidden)) && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={showHiddenTasks ? 'Hide hidden tasks' : 'Show hidden tasks'}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setShowHiddenTasks((current) => !current);
+                }}
+                className={`${HEADER_BUTTON_CLASS} opacity-0 group-hover/tasks-header:opacity-100`}
+              >
+                {showHiddenTasks ? (
+                  <IconEye className="size-4" />
+                ) : (
+                  <IconEyeOff className="size-4" />
+                )}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" align="end">
+              {showHiddenTasks ? 'Hide hidden tasks' : 'Show hidden tasks'}
+            </TooltipContent>
+          </Tooltip>
+        )}
+        <button
+          type="button"
+          title="New task"
+          aria-label="New task"
+          onClick={(event) => {
+            event.stopPropagation();
+            openNewTaskDraft();
+          }}
+          className={`${HEADER_BUTTON_CLASS} opacity-0 group-hover/tasks-header:opacity-100`}
+        >
+          <IconPlus className="size-4" />
+        </button>
+      </div>
+    </div>
+  );
+
+  const projectsHeader = (
+    <div
+      className="group/projects-header flex cursor-pointer items-center"
+      onClick={() => toggleGroupCollapsed('projects')}
+    >
+      <GroupCollapseToggle
+        collapsed={projectsCollapsed}
+        label="projects"
+        onToggle={() => toggleGroupCollapsed('projects')}
+      />
+      <SidebarGroupLabel className="pl-0 font-semibold text-sidebar-foreground/80">
+        Projects
+      </SidebarGroupLabel>
+      <div className="ml-auto flex items-center gap-1.5 pr-3">
+        <button
+          type="button"
+          title="Open project"
+          aria-label="Open project"
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpenProject();
+          }}
+          className={`${HEADER_BUTTON_CLASS} opacity-0 group-hover/projects-header:opacity-100`}
+        >
+          <IconFolderPlus className="size-4" />
+        </button>
+      </div>
+    </div>
+  );
+
+  // No memo: the header JSX closes over per-render state (collapsed flags),
+  // so the array must be rebuilt every render to stay fresh.
+  const { pinnedSections, pinnedIds, slotsRef, handleScroll } = usePinnedSections(
+    [
+      { id: 'tasks', header: tasksHeader, visible: tasksGroupVisible },
+      { id: 'projects', header: projectsHeader, visible: true },
+    ],
+    collapsedGroups,
+  );
+
   useEffect(() => {
     localStorage.setItem(EXPANDED_PROJECTS_STORAGE_KEY, JSON.stringify([...expandedProjects]));
   }, [expandedProjects]);
@@ -523,85 +646,25 @@ export default memo(function Sidebar({
 
         {/* One plain list: both groups take their natural height and the
             column scrolls, instead of each group claiming half the space. */}
-        <SidebarContent className="overflow-x-hidden overflow-y-auto no-scrollbar">
+        <div ref={slotsRef} className="shrink-0">
+          {pinnedSections.map((section) => (
+            <div key={section.id} className="px-2">
+              {section.header}
+            </div>
+          ))}
+        </div>
+        <SidebarContent
+          className="overflow-x-hidden overflow-y-auto no-scrollbar"
+          onScroll={handleScroll}
+        >
           {tasksGroupVisible && (
-            // No bottom padding: the Projects group's top padding alone is
-            // enough of a gap between the two sections.
-            <SidebarGroup className="shrink-0 pb-0">
-              {/* The whole bar toggles; the buttons on it stopPropagation. */}
-              <div
-                className="group/tasks-header flex cursor-pointer items-center"
-                onClick={() => toggleGroupCollapsed('tasks')}
-              >
-                <GroupCollapseToggle
-                  collapsed={tasksCollapsed}
-                  label="tasks"
-                  onToggle={() => toggleGroupCollapsed('tasks')}
-                />
-                <SidebarGroupLabel className="pl-0 font-semibold text-sidebar-foreground/80">
-                  Tasks
-                </SidebarGroupLabel>
-                {/* The help button belongs to the label, not the action cluster. */}
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="What is a task"
-                      onClick={(event) => event.stopPropagation()}
-                      className={`${HEADER_BUTTON_CLASS} -ml-1 opacity-0 group-hover/tasks-header:opacity-100`}
-                    >
-                      <IconHelp className="size-4" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent
-                    side="bottom"
-                    align="start"
-                    className="max-w-64 flex-col items-start gap-1.5 text-left"
-                  >
-                    <span>A task groups chats around a job, not a project.</span>
-                    <span>Its own folder is a git repo, handy for notes and plans.</span>
-                    <span>Add a directory in the composer to work in another repo.</span>
-                  </TooltipContent>
-                </Tooltip>
-                <div className="ml-auto flex items-center gap-1.5 pr-3">
-                  {(showHiddenTasks || tasks.some((task) => task.hidden)) && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label={showHiddenTasks ? 'Hide hidden tasks' : 'Show hidden tasks'}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setShowHiddenTasks((current) => !current);
-                          }}
-                          className={`${HEADER_BUTTON_CLASS} opacity-0 group-hover/tasks-header:opacity-100`}
-                        >
-                          {showHiddenTasks ? (
-                            <IconEye className="size-4" />
-                          ) : (
-                            <IconEyeOff className="size-4" />
-                          )}
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent side="bottom" align="end">
-                        {showHiddenTasks ? 'Hide hidden tasks' : 'Show hidden tasks'}
-                      </TooltipContent>
-                    </Tooltip>
-                  )}
-                  <button
-                    type="button"
-                    title="New task"
-                    aria-label="New task"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      openNewTaskDraft();
-                    }}
-                    className={`${HEADER_BUTTON_CLASS} opacity-0 group-hover/tasks-header:opacity-100`}
-                  >
-                    <IconPlus className="size-4" />
-                  </button>
-                </div>
-              </div>
+            // No vertical padding: the header's own bottom padding and the
+            // Projects group's top padding are enough of a gap around this
+            // section.
+            <SidebarGroup className="shrink-0 py-0">
+              {/* In-list header hidden when pinned (always for the first
+                  section). */}
+              <div className="hidden">{tasksHeader}</div>
               {creatingTask && (
                 <NewTaskInput
                   existingNames={tasks.map((task) => task.name)}
@@ -635,34 +698,9 @@ export default memo(function Sidebar({
             </SidebarGroup>
           )}
           <SidebarGroup className={cn('shrink-0', tasksGroupVisible && tasksCollapsed && 'pt-0')}>
-            {/* The whole bar toggles; the buttons on it stopPropagation. */}
-            <div
-              className="group/projects-header flex cursor-pointer items-center"
-              onClick={() => toggleGroupCollapsed('projects')}
-            >
-              <GroupCollapseToggle
-                collapsed={projectsCollapsed}
-                label="projects"
-                onToggle={() => toggleGroupCollapsed('projects')}
-              />
-              <SidebarGroupLabel className="pl-0 font-semibold text-sidebar-foreground/80">
-                Projects
-              </SidebarGroupLabel>
-              <div className="ml-auto flex items-center gap-1.5 pr-3">
-                <button
-                  type="button"
-                  title="Open project"
-                  aria-label="Open project"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onOpenProject();
-                  }}
-                  className={`${HEADER_BUTTON_CLASS} opacity-0 group-hover/projects-header:opacity-100`}
-                >
-                  <IconFolderPlus className="size-4" />
-                </button>
-              </div>
-            </div>
+            {/* In-list header hidden when pinned (Tasks collapsed, or scrolled
+                to Projects). */}
+            <div className={cn(pinnedIds.has('projects') && 'hidden')}>{projectsHeader}</div>
             {/* No overflow on the group content: any value makes it the
                 sticky container and "Show less" never sticks; SidebarContent
                 already clips x. */}

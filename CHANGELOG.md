@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The sidebar now pins section headers (Tasks, Projects) under the action buttons: the first section's header is always visible, and the next section's header pins there too when the previous section is collapsed or when the list is scrolled into it. A pinned header hides its in-list copy, so each title shows exactly once.
+
 ### Added
 
 - Subagent notice cards (and other custom messages) now take only the width their content needs instead of spanning the full transcript.
