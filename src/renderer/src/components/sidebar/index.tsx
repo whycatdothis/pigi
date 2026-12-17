@@ -536,7 +536,9 @@ export default memo(function Sidebar({
           {sections
             .filter((section) => pinnedIds.has(section.id))
             .map((section) => (
-              <div key={section.id}>{section.header}</div>
+              <div key={section.id} data-section-slot={section.id}>
+                {section.header}
+              </div>
             ))}
         </div>
         <SidebarContent

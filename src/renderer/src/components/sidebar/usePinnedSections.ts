@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 type SectionInput = {
   id: string;
@@ -28,34 +28,64 @@ export function usePinnedSections(
   const [scrolledToId, setScrolledToId] = useState<string | null>(null);
   const slotsRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  // A section's header height is constant, so measuring it once is enough.
+  const slotHeightsRef = useRef(new Map<string, number>());
 
   const visibleSections = sections.filter((section) => section.visible);
+  const collapsedBefore = (index: number): boolean =>
+    visibleSections.slice(0, index).some((section) => collapsedIds.has(section.id));
+
+  useEffect(() => {
+    const slots = slotsRef.current;
+    if (!slots) return;
+    for (const element of slots.children) {
+      const id = (element as HTMLElement).dataset.sectionSlot;
+      if (id) slotHeightsRef.current.set(id, element.getBoundingClientRect().height);
+    }
+  });
+
   const pinnedIds = new Set(
     visibleSections
       .filter(
         (_, index) =>
-          index === 0 ||
-          visibleSections.slice(0, index).some((section) => collapsedIds.has(section.id)) ||
-          scrolledToId === visibleSections[index].id,
+          index === 0 || collapsedBefore(index) || scrolledToId === visibleSections[index].id,
       )
       .map((section) => section.id),
   );
 
-  const handleScroll = (event: React.UIEvent<HTMLDivElement>): void => {
-    const slots = slotsRef.current;
-    const content = event.currentTarget;
-    if (!slots) return;
-    const slotBottom = slots.getBoundingClientRect().bottom;
+  /**
+   * The section the list is scrolled to.
+   *
+   * Judged in scroll coordinates, never element rects: pinning pushes the
+   * scroll content down, the browser compensates scrollTop, and a rect
+   * comparison then flips back on the next frame — the trigger would oscillate
+   * by one slot height forever. A group's offset from the scroll origin
+   * (`rect.top - content.top + scrollTop`) is invariant under that. The line is
+   * `scrollTop >= offset - pinnedHeight`, so pinning lowers the threshold for
+   * the section already pinned: the hysteresis that kills the loop.
+   */
+  const sectionAtScrollTop = (content: HTMLDivElement): string | null => {
+    const contentTop = content.getBoundingClientRect().top;
     const groups = content.querySelectorAll('[data-sidebar="group"]');
-    // Walk from last to first: the last group whose top is above the slot
-    // line is the one we're scrolled to.
-    for (let i = groups.length - 1; i >= 0; i--) {
-      if (groups[i].getBoundingClientRect().top <= slotBottom) {
-        setScrolledToId(visibleSections[i]?.id ?? null);
-        return;
-      }
+    let pinnedHeight = 0;
+    let found: string | null = null;
+    for (let index = 0; index < visibleSections.length; index++) {
+      const group = groups[index];
+      if (!group) break;
+      const offset = group.getBoundingClientRect().top - contentTop + content.scrollTop;
+      const pinned =
+        index === 0 || collapsedBefore(index) || content.scrollTop >= offset - pinnedHeight;
+      // Offsets grow with the index, so the first miss ends the search.
+      if (!pinned) break;
+      found = visibleSections[index].id;
+      pinnedHeight += slotHeightsRef.current.get(found) ?? 0;
     }
-    setScrolledToId(null);
+    return found;
+  };
+
+  const handleScroll = (event: React.UIEvent<HTMLDivElement>): void => {
+    if (!slotsRef.current) return;
+    setScrolledToId(sectionAtScrollTop(event.currentTarget));
   };
 
   /**
@@ -74,6 +104,8 @@ export function usePinnedSections(
       if (!anchor) return;
       const anchorTopBefore = anchor.getBoundingClientRect().top;
       requestAnimationFrame(() => {
+        // Second frame: let Chromium's scroll anchoring settle first, then
+        // correct only the residual shift.
         requestAnimationFrame(() => {
           const shift = anchor.getBoundingClientRect().top - anchorTopBefore;
           if (shift !== 0) content.scrollTop += shift;
