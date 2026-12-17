@@ -310,29 +310,28 @@ export default memo(function Sidebar({
   // when scrolled to it. Data-driven: adding a section only needs a new entry.
   const tasksGroupVisible = tasks.length > 0 || creatingTask;
 
-  const { pinnedIds, slotsRef, contentRef, handleScroll, keepViewportOnExpand } = usePinnedSections(
-    [
-      { id: 'tasks', visible: tasksGroupVisible },
-      { id: 'projects', visible: true },
-    ],
-    collapsedGroups,
-  );
+  const { pinnedIds, slotsRef, contentRef, handleScroll, keepViewportOnExpand } =
+    usePinnedSections(
+      [
+        { id: 'tasks', visible: tasksGroupVisible },
+        { id: 'projects', visible: true },
+      ],
+      collapsedGroups,
+    );
 
-  const toggleGroupCollapsed = useCallback(
-    (group: 'tasks' | 'projects') => {
-      setCollapsedGroups((previous) => {
-        const next = new Set(previous);
-        if (next.has(group)) {
-          next.delete(group);
-          keepViewportOnExpand(group);
-        } else {
-          next.add(group);
-        }
-        return next;
-      });
-    },
-    [keepViewportOnExpand],
-  );
+  const toggleGroupCollapsed = (group: 'tasks' | 'projects'): void => {
+    // Side effect outside the updater: StrictMode double-invokes updaters.
+    if (collapsedGroups.has(group)) keepViewportOnExpand(group);
+    setCollapsedGroups((previous) => {
+      const next = new Set(previous);
+      if (next.has(group)) {
+        next.delete(group);
+      } else {
+        next.add(group);
+      }
+      return next;
+    });
+  };
 
   // Shared between the pinned slot (visible section title) and the hidden
   // in-list copy; one JSX definition keeps both identical.
@@ -442,8 +441,11 @@ export default memo(function Sidebar({
     </div>
   );
 
-  // No memo: the header JSX closes over per-render state (collapsed flags),
-  // so the array must be rebuilt every render to stay fresh.
+  // Slot rendering: same order as the hook's input, with headers attached.
+  const sections = [
+    { id: 'tasks', header: tasksHeader },
+    { id: 'projects', header: projectsHeader },
+  ];
 
   useEffect(() => {
     localStorage.setItem(EXPANDED_PROJECTS_STORAGE_KEY, JSON.stringify([...expandedProjects]));
@@ -669,10 +671,7 @@ export default memo(function Sidebar({
         {/* One plain list: both groups take their natural height and the
             column scrolls, instead of each group claiming half the space. */}
         <div ref={slotsRef} className="shrink-0 px-2">
-          {[
-            { id: 'tasks', header: tasksHeader },
-            { id: 'projects', header: projectsHeader },
-          ]
+          {sections
             .filter((section) => pinnedIds.has(section.id))
             .map((section) => (
               <div key={section.id}>{section.header}</div>
