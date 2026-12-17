@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The sidebar's subagent group no longer draws a stray vertical line down its left when expanded: the group's indent line now continues only when a fork follows the group.
+
 ### Changed
 
 - Minimal view: expanding a turn's details now groups read-only tool runs the same way the Compact view does, instead of listing every entry.
