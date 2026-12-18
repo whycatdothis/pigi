@@ -8,7 +8,6 @@ import {
   railLeftPx,
   type TreeRowShape,
 } from '../lib/treeGeometry';
-import { WINDOW_HEIGHT_PX, WINDOW_WIDTH_PX } from '../lib/appLayout';
 import {
   ACCENT_PRESETS,
   SITE_THEME,
@@ -29,8 +28,8 @@ function initWindowFits(): void {
     if (!(window_ instanceof HTMLElement) || !canvas || !Number.isFinite(minWidth) || minWidth <= 0)
       continue;
 
-    // offsetHeight, not a rect: inside the tour's already-scaled stage a rect
-    // height would get scaled a second time.
+    // offsetHeight, not a rect: the canvas may carry a scale transform, and a
+    // rect height would be scaled with it.
     const windowHeight = window_.offsetHeight;
     let appliedScale = 0;
 
@@ -70,10 +69,24 @@ const AUTO_ADVANCE_MS = 1500;
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
+// A click on a tab of the still's own row is the reader switching between the
+// row's stills, not clicking outside the still; any other click closes its menu.
+function tabClickKeepsStillMenu(event: Event, root: HTMLElement): boolean {
+  const target = event.target;
+  if (!(target instanceof Element)) return false;
+  const tab = target.closest('[data-feature-tab]');
+  if (tab === null) return false;
+  const row = root.closest('[data-feature-row]');
+  return row !== null && tab.closest('[data-feature-row]') === row;
+}
+
 function stillIsWatched(root: HTMLElement): boolean {
   if (document.visibilityState !== 'visible') return false;
-  const layer = root.closest<HTMLElement>('[data-stage-layer]');
-  return layer === null || layer.dataset.active === 'true';
+  const panel = root.closest<HTMLElement>('[data-feature-panel]');
+  if (panel !== null && panel.dataset.active !== 'true') return false;
+  // Rows scroll like any other section; a timer in a row off screen has nothing to animate.
+  const box = root.getBoundingClientRect();
+  return box.bottom > 0 && box.top < window.innerHeight;
 }
 
 function holdUnderPointer(root: HTMLElement, listener: (held: boolean) => void): void {
@@ -138,7 +151,8 @@ function initViewModes(): void {
       if (next !== undefined) check(next);
     }, AUTO_ADVANCE_MS);
 
-    document.addEventListener('click', () => {
+    document.addEventListener('click', (event) => {
+      if (tabClickKeepsStillMenu(event, root)) return;
       if (menu.dataset.open === 'true') close();
     });
     document.addEventListener('keydown', (event) => {
@@ -248,7 +262,7 @@ function bindMinimap(scroller: HTMLElement, strip: HTMLElement, panel: HTMLEleme
     const message = messages[index];
     if (message === undefined) return;
     // Not `scrollIntoView`: it would scroll the page too. Rects are divided by
-    // the scale because the still may sit inside a scaled stage.
+    // the scale because the window canvas may be transform-scaled on a narrow viewport.
     const box = scroller.getBoundingClientRect();
     const scale = scroller.offsetHeight === 0 ? 1 : box.height / scroller.offsetHeight;
     const offset =
@@ -570,150 +584,47 @@ function fuzzyMatchIndexes(text: string, query: string): number[] | null {
   return queryIndex === query.length ? indexes : null;
 }
 
-const STAGE_WIDE_QUERY = '(min-width: 1024px)';
+function initFeatureTabs(): void {
+  for (const row of document.querySelectorAll<HTMLElement>('[data-feature-row]')) {
+    const tabs = Array.from(row.querySelectorAll<HTMLButtonElement>('[data-feature-tab]'));
+    const panels = Array.from(row.querySelectorAll<HTMLElement>('[data-feature-panel]'));
+    if (tabs.length < 2 || tabs.length !== panels.length) continue;
 
-const STAGE_MIN_HEIGHT_PX = 320;
-const STAGE_FLOOR_GAP_PX = 24;
-// Above the middle: once the next chapter's heading reaches it, the reader is on it.
-const STAGE_TRIGGER_RATIO = 0.4;
-
-function initFeatureStage(): void {
-  const stage = document.querySelector<HTMLElement>('[data-stage]');
-  if (stage === null) return;
-
-  const chips = Array.from(stage.querySelectorAll<HTMLButtonElement>('[data-stage-chip]'));
-  const panels = Array.from(stage.querySelectorAll<HTMLElement>('[data-stage-copy]'));
-  const layers = Array.from(stage.querySelectorAll<HTMLElement>('[data-stage-layer]'));
-  const scene = stage.querySelector<HTMLElement>('[data-stage-scene]');
-  if (scene === null || chips.length === 0 || chips.length !== layers.length) return;
-
-  const frames = layers.map((layer) => layer.querySelector<HTMLElement>('[data-stage-frame]'));
-  const scalers = layers.map((layer) => layer.querySelector<HTMLElement>('[data-stage-scaler]'));
-
-  const wide = window.matchMedia(STAGE_WIDE_QUERY);
-  let current = Math.max(
-    0,
-    panels.findIndex((panel) => panel.dataset.current === 'true'),
-  );
-
-  const select = (index: number): void => {
-    current = index;
-    chips.forEach((chip, position) => {
-      const on = position === index;
-      chip.dataset.active = on ? 'true' : 'false';
-      chip.setAttribute('aria-selected', on ? 'true' : 'false');
-      chip.tabIndex = on ? 0 : -1;
-    });
-    panels.forEach((panel, position) => {
-      const on = wide.matches || position === index;
-      panel.dataset.active = on ? 'true' : 'false';
-      panel.dataset.current = position === index ? 'true' : 'false';
-      if (on) panel.removeAttribute('aria-hidden');
-      else panel.setAttribute('aria-hidden', 'true');
-    });
-    layers.forEach((layer, position) => {
-      layer.dataset.active = position === index ? 'true' : 'false';
-    });
-  };
-
-  const fit = (): void => {
-    const reset = (): void => {
-      scene.style.height = '';
-      frames.forEach((frame, index) => {
-        const scaler = scalers[index];
-        if (frame === null || scaler === null) return;
-        frame.style.width = '';
-        frame.style.height = '';
-        scaler.style.width = '';
-        scaler.style.height = '';
-        scaler.style.transform = '';
-      });
+    const select = (id: string): void => {
+      for (const tab of tabs) {
+        const on = tab.dataset.featureTab === id;
+        tab.dataset.active = on ? 'true' : 'false';
+        tab.setAttribute('aria-selected', String(on));
+        tab.tabIndex = on ? 0 : -1;
+      }
+      for (const panel of panels) {
+        const on = panel.dataset.featurePanel === id;
+        panel.dataset.active = on ? 'true' : 'false';
+        panel.setAttribute('aria-hidden', String(!on));
+      }
     };
-    if (!wide.matches) {
-      reset();
-      return;
-    }
 
-    const height = Math.min(
-      WINDOW_HEIGHT_PX,
-      Math.max(STAGE_MIN_HEIGHT_PX, window.innerHeight - STAGE_FLOOR_GAP_PX * 2),
-    );
-    const scale = Math.min(1, scene.clientWidth / WINDOW_WIDTH_PX, height / WINDOW_HEIGHT_PX);
-    if (scale >= 1) {
-      reset();
-      return;
-    }
-    scene.style.height = `${Math.round(WINDOW_HEIGHT_PX * scale)}px`;
-    frames.forEach((frame, index) => {
-      const scaler = scalers[index];
-      if (frame === null || scaler === null) return;
-      // The scaler lays out at the full window size and shrinks; laying it out at
-      // the frame's width would draw the app at a width it does not have.
-      frame.style.width = `${WINDOW_WIDTH_PX * scale}px`;
-      frame.style.height = `${WINDOW_HEIGHT_PX * scale}px`;
-      scaler.style.width = `${WINDOW_WIDTH_PX}px`;
-      scaler.style.height = `${WINDOW_HEIGHT_PX}px`;
-      scaler.style.transform = `scale(${scale})`;
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => {
+        select(tab.dataset.featureTab ?? '');
+      });
+      tab.addEventListener('keydown', (event) => {
+        const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+        if (step === 0 && event.key !== 'Home' && event.key !== 'End') return;
+        event.preventDefault();
+        const next =
+          event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? tabs.length - 1
+              : (index + step + tabs.length) % tabs.length;
+        const id = tabs[next].dataset.featureTab;
+        if (id === undefined) return;
+        select(id);
+        tabs[next].focus();
+      });
     });
-  };
-
-  const readIndex = (): number => {
-    const line = window.innerHeight * STAGE_TRIGGER_RATIO;
-    let index = 0;
-    for (const [position, panel] of panels.entries()) {
-      if (panel.getBoundingClientRect().top <= line) index = position;
-    }
-    return index;
-  };
-
-  let frame = 0;
-  const sync = (): void => {
-    frame = 0;
-    if (!wide.matches) return;
-    const index = readIndex();
-    if (index !== current) select(index);
-  };
-  const onScroll = (): void => {
-    if (frame !== 0) return;
-    frame = window.requestAnimationFrame(sync);
-  };
-
-  chips.forEach((chip, index) => {
-    chip.addEventListener('click', () => select(index));
-    chip.addEventListener('keydown', (event) => {
-      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-      if (step === 0 && event.key !== 'Home' && event.key !== 'End') return;
-      event.preventDefault();
-      const next =
-        event.key === 'Home'
-          ? 0
-          : event.key === 'End'
-            ? chips.length - 1
-            : (index + step + chips.length) % chips.length;
-      select(next);
-      chips[next].focus();
-    });
-  });
-
-  select(current);
-  fit();
-  sync();
-  window.addEventListener('scroll', onScroll, { passive: true });
-  window.addEventListener(
-    'resize',
-    () => {
-      fit();
-      sync();
-    },
-    { passive: true },
-  );
-  wide.addEventListener('change', () => {
-    select(current);
-    fit();
-    sync();
-  });
-  // Web fonts change the text height above the still.
-  void document.fonts.ready.then(fit);
+  }
 }
 
 function initTreeHelp(): void {
@@ -998,7 +909,10 @@ function initAppearanceStill(): void {
       setMenuOpen(false);
     });
   }
-  document.addEventListener('click', () => setMenuOpen(false));
+  document.addEventListener('click', (event) => {
+    if (tabClickKeepsStillMenu(event, root)) return;
+    setMenuOpen(false);
+  });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || menu.dataset.open !== 'true') return;
     setMenuOpen(false);
@@ -1010,7 +924,7 @@ function initAppearanceStill(): void {
   render();
 }
 
-initFeatureStage();
+initFeatureTabs();
 initTreeHelp();
 initHeaderScroll();
 initThemeToggle();

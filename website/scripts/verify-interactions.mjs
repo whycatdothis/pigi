@@ -41,45 +41,42 @@ page.on('request', (request) => {
 
 await page.goto(`http://localhost:${port}/`, { waitUntil: 'networkidle' });
 
-// Must match the chapter list in src/lib/features.ts.
-const CHAPTER_COUNT = 13;
-const ALL_CHAPTERS = Array.from({ length: CHAPTER_COUNT }, (_, index) => index);
-
-const stepIndex = (id) =>
-  page.evaluate(
-    (chapterId) =>
-      [...document.querySelectorAll('[data-stage-copy]')].findIndex(
-        (panel) => panel.id === `stage-copy-${chapterId}`,
-      ),
-    id,
-  );
+// Must match the rows and stills in src/lib/features.ts.
+const ROW_COUNT = 5;
+const STILL_IDS = [
+  'pi',
+  'appearance',
+  'views',
+  'packages',
+  'files',
+  'git',
+  'quote',
+  'fork',
+  'tree',
+  'subagents',
+  'terminal',
+  'switcher',
+  'switch',
+];
 
 const results = [];
 function check(name, passed, detail = '') {
   results.push({ name, passed, detail });
 }
 
-// From `lg` up the tour is scroll-driven; below it the chip is the control.
-async function showStep(index) {
-  const outcome = await page.evaluate((position) => {
-    const chapter = document.querySelectorAll('[data-stage-copy]')[position];
-    const chip = document.querySelectorAll('[data-stage-chip]')[position];
-    if (!(chapter instanceof HTMLElement)) return 'missing';
-    // `checkVisibility`, not the chip's `display`: it is the parent row that gets hidden.
-    if (!(chip instanceof HTMLElement) || !chip.checkVisibility()) {
-      document.documentElement.style.scrollBehavior = 'auto';
-      const line = window.innerHeight * 0.4;
-      window.scrollTo({
-        top: chapter.getBoundingClientRect().top + window.scrollY - line + 1,
-        behavior: 'instant',
-      });
-      return 'scrolled';
-    }
-    chip.click();
-    return 'clicked';
-  }, index);
-  if (outcome !== 'missing') await page.waitForTimeout(450);
-  return outcome !== 'missing';
+// Brings a still forward by pressing its row's tab, scrolling it into view first.
+async function showStill(id) {
+  const tab = page.locator(`[data-feature-tab="${id}"]`);
+  if ((await tab.count()) > 0) {
+    await tab.first().click();
+    await page.waitForTimeout(350);
+    return;
+  }
+  const panel = page.locator(`[data-feature-panel="${id}"]`);
+  if ((await panel.count()) > 0) {
+    await panel.first().scrollIntoViewIfNeeded();
+    await page.waitForTimeout(150);
+  }
 }
 
 {
@@ -113,7 +110,7 @@ async function showStep(index) {
 {
   // Tooltip content has `pointer-events: none`, so a `?` inside one could never be pressed
   // yet stayed in the tab order. The only `?` belongs in the tree dialog header.
-  await showStep(await stepIndex('tree'));
+  await showStill('tree');
   const toggles = await page.evaluate(() =>
     [...document.querySelectorAll('[data-tree-help-toggle]')].map((toggle) => {
       const tooltip = toggle.closest('.app-tooltip');
@@ -134,112 +131,204 @@ async function showStep(index) {
     toggles.length > 0 && toggles.every((entry) => entry.inDialog && entry.visible),
     JSON.stringify(toggles),
   );
-  await showStep(0);
 }
 
 {
-  const state = () =>
-    page.evaluate(() => ({
-      chapters: [...document.querySelectorAll('[data-stage-copy]')]
-        .map((panel, index) => [index, getComputedStyle(panel).visibility !== 'hidden'])
-        .filter(([, shown]) => shown)
-        .map(([index]) => index),
-      stills: [...document.querySelectorAll('[data-stage-layer]')]
-        .map((layer, index) => [index, layer.dataset.active, getComputedStyle(layer).visibility])
-        .filter(([, active]) => active === 'true')
-        .map(([index]) => index),
-      current: [...document.querySelectorAll('[data-stage-copy]')].findIndex(
-        (panel) => panel.dataset.current === 'true',
-      ),
-    }));
+  // The toolbar check above brought the tree still forward; reload for the shipped state.
+  await page.reload({ waitUntil: 'networkidle' });
+  const expectedRows = [
+    { id: 'pi', panels: ['pi'] },
+    { id: 'yours', panels: ['appearance', 'views', 'packages'] },
+    { id: 'project', panels: ['files', 'git', 'quote'] },
+    { id: 'branch', panels: ['fork', 'tree', 'subagents'] },
+    { id: 'flow', panels: ['terminal', 'switcher', 'switch'] },
+  ];
+  const readShowcase = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('[data-feature-row]')].map((row) => ({
+        id: row.dataset.featureRow,
+        tabs: [...row.querySelectorAll('[data-feature-tab]')].map((tab) => ({
+          id: tab.dataset.featureTab,
+          active: tab.dataset.active === 'true',
+          selected: tab.getAttribute('aria-selected') === 'true',
+          tabbable: tab.tabIndex === 0,
+        })),
+        panels: [...row.querySelectorAll('[data-feature-panel]')].map((panel) => ({
+          id: panel.dataset.featurePanel,
+          active: panel.dataset.active === 'true',
+          shown: getComputedStyle(panel).visibility !== 'hidden',
+          ariaHidden: panel.getAttribute('aria-hidden') === 'true',
+        })),
+      })),
+    );
 
-  const atLoad = await state();
+  const atLoad = await readShowcase();
   check(
-    'tour: every chapter is on the page, the first one on the window',
-    JSON.stringify(atLoad) === JSON.stringify({ chapters: ALL_CHAPTERS, stills: [0], current: 0 }),
+    'features: five rows carry all thirteen stills, in order',
+    atLoad.length === ROW_COUNT &&
+      JSON.stringify(atLoad.map((row) => [row.id, row.panels.map((panel) => panel.id)])) ===
+        JSON.stringify(expectedRows.map((row) => [row.id, row.panels])),
+    JSON.stringify(atLoad.map((row) => [row.id, row.panels.map((panel) => panel.id)])),
+  );
+  check(
+    'features: every row opens on its first still, tab and window in step',
+    atLoad.every((row) => {
+      const shown = row.panels.filter((panel) => panel.shown).map((panel) => panel.id);
+      const active = row.panels.filter((panel) => panel.active).map((panel) => panel.id);
+      const first = row.panels[0].id;
+      const tabsInStep = row.tabs.every(
+        (tab, index) =>
+          tab.active === (index === 0) &&
+          tab.selected === (index === 0) &&
+          tab.tabbable === (index === 0),
+      );
+      return (
+        JSON.stringify(shown) === JSON.stringify([first]) &&
+        JSON.stringify(active) === JSON.stringify([first]) &&
+        row.panels.every((panel) => panel.ariaHidden === (panel.id !== first)) &&
+        tabsInStep
+      );
+    }),
     JSON.stringify(atLoad),
   );
-
-  // The sticky rule breaks silently (grid `align-self`, a taller sibling).
-  // Use a chapter whose still has no timer; scrolling past a cycling one would start it.
-  const pinned = await page.evaluate(async () => {
-    const settle = () =>
-      new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-    const chapter = document.getElementById('stage-copy-git');
-    const still = document.querySelector('[data-stage-scene]');
-    document.documentElement.style.scrollBehavior = 'auto';
-    window.scrollTo({
-      top: chapter.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.4 + 1,
-    });
-    await settle();
-    const before = Math.round(still.getBoundingClientRect().top);
-    window.scrollBy(0, 240);
-    await settle();
-    return { before, after: Math.round(still.getBoundingClientRect().top) };
-  });
   check(
-    'tour: the window stays put while its chapters scroll past',
-    pinned.before > 0 && pinned.after === pinned.before,
-    JSON.stringify(pinned),
+    'features: every still id the tests use exists, once',
+    STILL_IDS.every(
+      (id) => atLoad.flatMap((row) => row.panels).filter((panel) => panel.id === id).length === 1,
+    ),
+    JSON.stringify(atLoad.flatMap((row) => row.panels).map((panel) => panel.id)),
   );
 
-  const columns = await page.evaluate(() => {
-    const rail = document.querySelector('[data-stage-rail]').getBoundingClientRect();
-    const scene = document.querySelector('[data-stage-scene]').getBoundingClientRect();
-    return { railLeft: Math.round(rail.left), sceneRight: Math.round(scene.right) };
-  });
+  const columns = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-feature-row]')].map((row) => {
+      const [copy, visual] = [...row.children].map((child) => child.getBoundingClientRect());
+      return {
+        copyLeft: Math.round(copy.left),
+        copyRight: Math.round(copy.right),
+        visualLeft: Math.round(visual.left),
+        visualRight: Math.round(visual.right),
+        copyWidth: Math.round(copy.width),
+        visualWidth: Math.round(visual.width),
+      };
+    }),
+  );
   check(
-    'tour: the words sit to the right of the window',
-    columns.railLeft > columns.sceneRight,
+    'features: the copy and the window sit side by side, alternating sides, window wider',
+    columns.every(
+      (column, index) =>
+        column.visualWidth > column.copyWidth &&
+        (index % 2 === 0
+          ? column.copyRight <= column.visualLeft
+          : column.visualRight <= column.copyLeft),
+    ),
     JSON.stringify(columns),
   );
 
-  // If the scaler stays at the frame's width, the app lays out narrower and draws
-  // smaller than its column.
-  const still = await page.evaluate(() => {
-    const frame = document.querySelector('[data-stage-frame]').getBoundingClientRect();
-    const canvas = document
-      .querySelector('[data-stage-scaler]')
-      .firstElementChild.getBoundingClientRect();
+  const fits = await page.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    panels: [...document.querySelectorAll('[data-feature-panel]')].map((panel) => {
+      const box = panel.getBoundingClientRect();
+      const window_ = panel
+        .querySelector('[data-window-canvas]')
+        ?.firstElementChild?.getBoundingClientRect();
+      return {
+        id: panel.dataset.featurePanel,
+        width: Math.round(box.width),
+        inside:
+          window_ !== undefined && window_.left >= box.left - 1 && window_.right <= box.right + 1,
+      };
+    }),
+  }));
+  check(
+    'features: every window fits the bay it sits in, and nothing scrolls sideways',
+    fits.overflow === 0 && fits.panels.every((panel) => panel.inside && panel.width > 300),
+    JSON.stringify(fits),
+  );
+
+  const fluid = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-window-canvas]')].map((canvas) => ({
+      width: Math.round(canvas.getBoundingClientRect().width),
+      transform: getComputedStyle(canvas).transform,
+    })),
+  );
+  check(
+    'features: at desktop width every window is laid out fluidly, never scaled',
+    fluid.length === 16 && fluid.every((entry) => entry.transform === 'none' && entry.width > 680),
+    JSON.stringify(fluid.slice(0, 4)),
+  );
+
+  await showStill('views');
+  const switched = await readShowcase();
+  const viewsRow = switched.find((row) => row.id === 'yours');
+  check(
+    'features: a tab brings its window forward, moves the selection, and hides the rest',
+    viewsRow !== undefined &&
+      JSON.stringify(viewsRow.panels.filter((panel) => panel.shown).map((panel) => panel.id)) ===
+        JSON.stringify(['views']) &&
+      JSON.stringify(viewsRow.panels.filter((panel) => panel.active).map((panel) => panel.id)) ===
+        JSON.stringify(['views']) &&
+      JSON.stringify(viewsRow.tabs.filter((tab) => tab.selected).map((tab) => tab.id)) ===
+        JSON.stringify(['views']) &&
+      viewsRow.tabs.every((tab) => tab.active === tab.selected && tab.tabbable === tab.selected) &&
+      viewsRow.panels.every((panel) => panel.ariaHidden === !panel.active),
+    JSON.stringify(viewsRow),
+  );
+
+  const hiddenState = await page.evaluate(() => {
+    const all = [...document.querySelectorAll('[data-feature-panel]')];
+    const hidden = all.filter((panel) => panel.getAttribute('aria-hidden') === 'true');
+    const active = all.filter((panel) => panel.dataset.active === 'true');
     return {
-      frame: Math.round(frame.width),
-      canvas: Math.round(canvas.width),
-      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      hiddenCount: hidden.length,
+      activeCount: active.length,
+      activeVisible: active.every((panel) => getComputedStyle(panel).visibility !== 'hidden'),
+      hiddenClear: hidden.every(
+        (panel) =>
+          getComputedStyle(panel).visibility === 'hidden' &&
+          [...panel.querySelectorAll('button, a, input, [tabindex]')].every(
+            (control) => !control.checkVisibility({ visibilityProperty: true }),
+          ),
+      ),
     };
   });
   check(
-    'tour: the window fills the box reserved for it, and nothing scrolls sideways',
-    Math.abs(still.frame - still.canvas) <= 1 && still.overflow === 0,
-    JSON.stringify(still),
+    'features: hidden panels are aria-hidden and none of their controls is drawn or tabbable',
+    hiddenState.hiddenCount === STILL_IDS.length - ROW_COUNT &&
+      hiddenState.activeCount === ROW_COUNT &&
+      hiddenState.activeVisible &&
+      hiddenState.hiddenClear,
+    JSON.stringify(hiddenState),
   );
 
-  await showStep(3);
-  const midTour = await state();
-  check(
-    'tour: the chapter at the reading line is the one on the window',
-    JSON.stringify(midTour) === JSON.stringify({ chapters: ALL_CHAPTERS, stills: [3], current: 3 }),
-    JSON.stringify(midTour),
-  );
-
-  const fitted = await page.evaluate(() => {
-    const frame = document.querySelectorAll('[data-stage-frame]')[3].getBoundingClientRect();
-    const header = document.querySelector('[data-site-header]').getBoundingClientRect();
+  await page.locator('[data-feature-tab="views"]').focus();
+  await page.keyboard.press('ArrowRight');
+  const keyboard = await page.evaluate(() => {
+    const row = document.querySelector('[data-feature-row="yours"]');
     return {
-      width: Math.round(frame.width),
-      height: Math.round(frame.height),
-      top: Math.round(frame.top),
-      bottom: Math.round(frame.bottom),
-      viewport: window.innerHeight,
-      headerBottom: Math.round(header.bottom),
+      selected: [...row.querySelectorAll('[data-feature-tab]')]
+        .filter((tab) => tab.getAttribute('aria-selected') === 'true')
+        .map((tab) => tab.dataset.featureTab),
+      shown: [...row.querySelectorAll('[data-feature-panel]')]
+        .filter((panel) => getComputedStyle(panel).visibility !== 'hidden')
+        .map((panel) => panel.dataset.featurePanel),
+      focused: document.activeElement?.dataset?.featureTab,
     };
   });
   check(
-    'tour: the whole window is on screen, clear of the header',
-    fitted.height > 300 && fitted.top >= fitted.headerBottom && fitted.bottom <= fitted.viewport,
-    JSON.stringify(fitted),
+    'features: the arrow keys move to the next still and leave the focus on its tab',
+    JSON.stringify(keyboard) ===
+      JSON.stringify({ selected: ['packages'], shown: ['packages'], focused: 'packages' }),
+    JSON.stringify(keyboard),
   );
+  await showStill('appearance');
 
-  await showStep(await stepIndex('switch'));
+  const cycleStart = await page.evaluate(() => {
+    const frames = [...document.querySelectorAll('[data-session-frame]')];
+    return frames.filter((frame) => frame.dataset.active === 'true').length;
+  });
+  check('switch: one session frame is drawn at rest', cycleStart === 1, String(cycleStart));
+
+  await showStill('switch');
   const cycleState = () =>
     page.evaluate(() => {
       const frames = [...document.querySelectorAll('[data-session-frame]')];
@@ -341,15 +430,14 @@ async function showStep(index) {
     subagentList?.forks.length === 3,
     JSON.stringify(subagentList?.forks),
   );
-
-  await showStep(0);
 }
 
 {
   // Hold the 1.5s cycle (reduced motion) so the checks are deterministic; cycling is
-  // checked once below.
+  // checked once below. Reload first: tabs clicked in other rows are outside clicks.
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await showStep(await stepIndex('views'));
+  await page.reload({ waitUntil: 'networkidle' });
+  await showStill('views');
   const root = page.locator('[data-view-modes]');
   const menu = root.locator('[data-view-mode-menu]');
 
@@ -359,6 +447,20 @@ async function showStep(index) {
     'view modes: the menu ships open, on the checked item',
     (await menu.getAttribute('data-open')) === 'true',
     String(await menu.getAttribute('data-open')),
+  );
+
+  // A tab in another row is a click outside this still: the open menu closes and does
+  // not reopen on return; the toolbar trigger opens it again.
+  await showStill('terminal');
+  const closedByOtherRow = await menu.getAttribute('data-open');
+  await showStill('views');
+  const closedOnReturn = await menu.getAttribute('data-open');
+  await page.click('[data-view-modes] [data-view-menu-trigger]');
+  const reopenedByTrigger = await menu.getAttribute('data-open');
+  check(
+    'view modes: a tab in another row is an outside click, and the trigger reopens the menu',
+    closedByOtherRow === 'false' && closedOnReturn === 'false' && reopenedByTrigger === 'true',
+    `otherRow=${closedByOtherRow} returned=${closedOnReturn} reopened=${reopenedByTrigger}`,
   );
 
   const density = () =>
@@ -395,6 +497,18 @@ async function showStep(index) {
     JSON.stringify({ before: before.active, cycled }),
   );
 
+  // The row scrolled out of view: the still has nothing to animate.
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await page.waitForTimeout(150);
+  const beforeOffscreen = await density();
+  await page.waitForTimeout(1700);
+  const offscreen = await density();
+  check(
+    'view modes: the cycle pauses while the row is off screen',
+    offscreen.active === beforeOffscreen.active,
+    JSON.stringify({ before: beforeOffscreen.active, offscreen: offscreen.active }),
+  );
+  await page.locator('[data-feature-row="yours"]').scrollIntoViewIfNeeded();
   await page.emulateMedia({ reducedMotion: 'reduce' });
 
   const chooseMode = async (mode) => {
@@ -537,7 +651,7 @@ async function showStep(index) {
 }
 
 {
-  await showStep(await stepIndex('tree'));
+  await showStill('tree');
   const dialog = page.locator('[data-tree-help]');
   const closed = await dialog.getAttribute('data-state');
   const hidden = await dialog.isVisible();
@@ -561,12 +675,10 @@ async function showStep(index) {
   await page.waitForTimeout(300);
   const escaped = await dialog.getAttribute('data-state');
   check('tree help: escape closes it', escaped === 'closed', String(escaped));
-
-  await showStep(0);
 }
 
 {
-  await showStep(await stepIndex('switch'));
+  await showStill('switch');
   // Reduced motion holds the still on session 0, the long one the minimap is drawn for.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.waitForTimeout(200);
@@ -610,7 +722,7 @@ async function showStep(index) {
     `lit=${atBottom}`,
   );
 
-  // `scrollIntoView` also scrolled the page, which changed the tour chapter.
+  // `scrollIntoView` above also scrolled the page; take the baseline after it.
   const pageBefore = await page.evaluate(() => {
     window.scrollBy({ top: 30, behavior: 'instant' });
     return window.scrollY;
@@ -681,7 +793,7 @@ async function showStep(index) {
 }
 
 {
-  await showStep(await stepIndex('tree'));
+  await showStill('tree');
   const tree = page.locator('[data-tree]');
   const rails = () =>
     tree
@@ -741,7 +853,7 @@ async function showStep(index) {
 }
 
 {
-  await showStep(await stepIndex('switcher'));
+  await showStill('switcher');
   const switcher = page.locator('[data-session-switcher]');
   const visibleRows = () => switcher.locator('[data-switcher-row]:visible').count();
 
@@ -809,7 +921,7 @@ async function showStep(index) {
 }
 
 {
-  await showStep(await stepIndex('tree'));
+  await showStill('tree');
   const toggle = page.locator('[data-tree-help-toggle]');
   const dialog = page.locator('[data-tree-help]');
   await toggle.click();
@@ -873,19 +985,16 @@ async function showStep(index) {
     !notFound.includes('rel="canonical"') && notFound.includes('name="robots" content="noindex"'),
     `canonical=${notFound.includes('rel="canonical"')} noindex=${notFound.includes('name="robots" content="noindex"')}`,
   );
-  await showStep(0);
 }
 
 {
-  // Click via `evaluate`: Playwright's click scrolls the element into view, which moves
-  // the pinned tour.
+  // Click via `evaluate`: these controls live inside the stills, and a Playwright
+  // click would scroll the row into view and move the pointer onto it.
   const clickIn = (id, selector) =>
     page.evaluate(
-      ([chapterId, target]) => {
-        const chapters = [...document.querySelectorAll('[data-stage-copy]')];
-        const index = chapters.findIndex((panel) => panel.id === `stage-copy-${chapterId}`);
-        const layer = document.querySelectorAll('[data-stage-layer]')[index];
-        const element = layer?.querySelector(target);
+      ([stillId, target]) => {
+        const panel = document.querySelector(`[data-feature-panel="${stillId}"]`);
+        const element = panel?.querySelector(target);
         if (!(element instanceof HTMLElement)) return false;
         element.click();
         return true;
@@ -893,7 +1002,7 @@ async function showStep(index) {
       [id, selector],
     );
 
-  await showStep(await stepIndex('files'));
+  await showStill('files');
   await clickIn('files', '[data-file-view="source"]');
   const viewer = await page.evaluate(() => {
     const root = document.querySelector('[data-file-viewer]');
@@ -921,7 +1030,7 @@ async function showStep(index) {
   );
   check('files: the source is highlighted, more than one colour', tokens > 1, `colours=${tokens}`);
 
-  await showStep(await stepIndex('quote'));
+  await showStill('quote');
   const before = await page.evaluate(
     () => document.querySelector('[data-quote-list]').children.length,
   );
@@ -941,7 +1050,7 @@ async function showStep(index) {
     JSON.stringify(quoted),
   );
 
-  await showStep(await stepIndex('packages'));
+  await showStill('packages');
   await clickIn('packages', '[data-packages-tab="marketplace"]');
   const packages = await page.evaluate(() => {
     const root = document.querySelector('[data-packages]');
@@ -958,13 +1067,12 @@ async function showStep(index) {
     packages.tab === 'marketplace' && packages.popular && packages.selected === 'active',
     JSON.stringify(packages),
   );
-  await showStep(0);
 }
 
 {
   await page.evaluate(() => localStorage.removeItem('theme'));
   await page.reload({ waitUntil: 'networkidle' });
-  await showStep(await stepIndex('appearance'));
+  await showStill('appearance');
   const appToken = (name) =>
     page.evaluate(
       (property) => getComputedStyle(document.documentElement).getPropertyValue(property).trim(),
@@ -1049,7 +1157,7 @@ async function showStep(index) {
 }
 
 {
-  await showStep(await stepIndex('terminal'));
+  await showStill('terminal');
   const tabs = page.locator('[data-terminal-tab]');
   await tabs.nth(1).click();
   const state = await tabs.evaluateAll((nodes) =>
@@ -1080,14 +1188,16 @@ async function showStep(index) {
   );
 
   check(
-    'download: the page ships one button, pointing at the latest arm64 DMG',
-    links.length === 1 && links.every((link) => link.href === EXPECTED_DOWNLOAD_URL),
+    'download: every button on the page points at the latest arm64 DMG',
+    links.length === 3 && links.every((link) => link.href === EXPECTED_DOWNLOAD_URL),
     JSON.stringify(links.map((link) => link.href)),
   );
   check(
-    'download: the header carries links, not a second download',
-    (await page.locator('header [data-download-link]').count()) === 0,
-    JSON.stringify(links),
+    'download: the header, the hero and the closing each carry one',
+    (await page.locator('header [data-download-link]').count()) === 1 &&
+      (await page.locator('main > section:first-of-type [data-download-link]').count()) === 1 &&
+      (await page.locator('main > section:last-of-type [data-download-link]').count()) === 1,
+    `total=${links.length}`,
   );
   check(
     'download: the click carries its event name in the markup',
@@ -1100,16 +1210,18 @@ async function showStep(index) {
     JSON.stringify(releaseApiRequests),
   );
 
-  const hero = await page.evaluate(() => {
-    const button = document.querySelector('main > section a[data-download-link]');
-    return button === null
-      ? null
-      : {
-          label: button.textContent.replace(/\s+/g, ' ').trim(),
-          href: button.getAttribute('href'),
-          icons: button.querySelectorAll('svg').length,
-        };
-  });
+  const readButton = (selector) =>
+    page.evaluate((target) => {
+      const button = document.querySelector(target);
+      return button === null
+        ? null
+        : {
+            label: button.textContent.replace(/\s+/g, ' ').trim(),
+            href: button.getAttribute('href'),
+            icons: button.querySelectorAll('svg').length,
+          };
+    }, selector);
+  const hero = await readButton('main > section:first-of-type a[data-download-link]');
   check(
     'download: the hero carries the primary button, for macOS',
     hero !== null &&
@@ -1117,6 +1229,12 @@ async function showStep(index) {
       hero.icons === 1 &&
       hero.href === EXPECTED_DOWNLOAD_URL,
     JSON.stringify(hero),
+  );
+  const closing = await readButton('main > section:last-of-type a[data-download-link]');
+  check(
+    'download: the closing repeats the primary button with the same words',
+    closing !== null && closing.label === 'Download for macOS' && closing.icons === 1,
+    JSON.stringify(closing),
   );
 }
 
@@ -1153,23 +1271,18 @@ async function showStep(index) {
   const stillPage = await context.newPage();
   await stillPage.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
   const withoutScript = await stillPage.evaluate(() => ({
-    tops: [...document.querySelectorAll('[data-stage-copy]')].map((panel) =>
-      Math.round(panel.getBoundingClientRect().top),
-    ),
-    stills: [...document.querySelectorAll('[data-stage-layer]')].filter(
-      (layer) => getComputedStyle(layer).visibility !== 'hidden',
-    ).length,
+    rows: [...document.querySelectorAll('[data-feature-row]')].map((row) => ({
+      shown: [...row.querySelectorAll('[data-feature-panel]')]
+        .filter((panel) => getComputedStyle(panel).visibility !== 'hidden')
+        .map((panel) => panel.dataset.featurePanel),
+      first: row.querySelector('[data-feature-panel]')?.dataset.featurePanel,
+    })),
   }));
   check(
-    'tour: without the script the chapters are an article, not one cell',
-    withoutScript.tops.length === CHAPTER_COUNT &&
-      new Set(withoutScript.tops).size === withoutScript.tops.length,
-    JSON.stringify(withoutScript.tops),
-  );
-  check(
-    'tour: without the script one still is drawn, not all of them',
-    withoutScript.stills === 1,
-    `stills=${withoutScript.stills}`,
+    'features: without the script each row still shows its first still, and only it',
+    withoutScript.rows.length === ROW_COUNT &&
+      withoutScript.rows.every((row) => JSON.stringify(row.shown) === JSON.stringify([row.first])),
+    JSON.stringify(withoutScript.rows),
   );
   await context.close();
 }
@@ -1252,37 +1365,95 @@ async function showStep(index) {
     JSON.stringify(windows.map((window_) => window_.dialogsOutside)),
   );
 
-  await phone.evaluate(() => document.querySelectorAll('[data-stage-chip]')[2].click());
+  await phone.locator('[data-feature-tab="packages"]').click();
   await phone.waitForTimeout(400);
-  const phoneTour = await phone.evaluate(() => ({
-    chapters: [...document.querySelectorAll('[data-stage-copy]')]
-      .map((panel, index) => [index, getComputedStyle(panel).visibility !== 'hidden'])
-      .filter(([, shown]) => shown)
-      .map(([index]) => index),
-    still: [...document.querySelectorAll('[data-stage-layer]')].findIndex(
-      (layer) => layer.dataset.active === 'true',
-    ),
-  }));
+  const phoneStills = await phone.evaluate(() => {
+    const row = document.querySelector('[data-feature-row="yours"]');
+    return {
+      shown: [...row.querySelectorAll('[data-feature-panel]')]
+        .filter((panel) => getComputedStyle(panel).visibility !== 'hidden')
+        .map((panel) => panel.dataset.featurePanel),
+      tab: [...row.querySelectorAll('[data-feature-tab]')]
+        .filter((tab) => tab.getAttribute('aria-selected') === 'true')
+        .map((tab) => tab.dataset.featureTab),
+    };
+  });
   check(
-    'tour: on a phone the index shows one chapter over one window',
-    JSON.stringify(phoneTour) === JSON.stringify({ chapters: [2], still: 2 }),
-    JSON.stringify(phoneTour),
+    'features: on a phone the tabs still swap one window for another',
+    JSON.stringify(phoneStills) === JSON.stringify({ shown: ['packages'], tab: ['packages'] }),
+    JSON.stringify(phoneStills),
   );
 
   const tablet = await browser.newPage({ viewport: { width: 768, height: 900 } });
   await tablet.goto(`http://localhost:${port}/`, { waitUntil: 'networkidle' });
-  const unscaled = await tablet.evaluate(() => {
-    const fit = document.querySelector('[data-window-fit]');
+  const stacked = await tablet.evaluate(() => {
+    const row = document.querySelector('[data-feature-row]');
+    const copy = row.children[0].getBoundingClientRect();
+    const bay = row.children[1];
+    const bayBox = bay.getBoundingClientRect();
+    const fit = bay.querySelector('[data-window-fit]');
+    const canvas = fit.querySelector('[data-window-canvas]');
     return {
-      width: Math.round(fit.querySelector('[data-window-canvas]').getBoundingClientRect().width),
-      transform: getComputedStyle(fit.querySelector('[data-window-canvas]')).transform,
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      copyAbove: copy.bottom <= bayBox.top,
+      fitWidth: Math.round(fit.getBoundingClientRect().width),
+      windowWidth: Math.round(canvas.firstElementChild.getBoundingClientRect().width),
+      scaled: getComputedStyle(canvas).transform !== 'none',
     };
   });
   check(
-    'tablet: the window is fluid above the app minimum, not scaled',
-    unscaled.transform === 'none' && unscaled.width > 680,
-    JSON.stringify(unscaled),
+    'tablet: rows stack copy over the window, which is drawn at the 680px column it has',
+    stacked.overflow === 0 &&
+      stacked.copyAbove &&
+      stacked.fitWidth === 680 &&
+      stacked.windowWidth === 680 &&
+      !stacked.scaled,
+    JSON.stringify(stacked),
   );
+
+  // Side by side only starts at xl; the 8fr column must already hold the app's 680px
+  // minimum there, or the toolbar drops its view-mode trigger and the window scales.
+  for (const width of [1024, 1200, 1280]) {
+    const mid = await browser.newPage({ viewport: { width, height: 900 } });
+    await mid.goto(`http://localhost:${port}/`, { waitUntil: 'networkidle' });
+    await mid.locator('[data-feature-tab="views"]').click();
+    await mid.waitForTimeout(400);
+    const measuredMid = await mid.evaluate(() => {
+      const rows = [...document.querySelectorAll('[data-feature-row]')].map((row) => {
+        const [copy, bay] = [...row.children].map((child) => child.getBoundingClientRect());
+        return {
+          stacked: copy.bottom <= bay.top,
+          sideBySide: copy.right <= bay.left || bay.right <= copy.left,
+          fits: [...row.querySelectorAll('[data-window-fit]')].map((fit) => ({
+            width: Math.round(fit.getBoundingClientRect().width),
+            scaled:
+              getComputedStyle(fit.querySelector('[data-window-canvas]')).transform !== 'none',
+          })),
+        };
+      });
+      const trigger = document.querySelector(
+        '[data-feature-row="yours"] [data-feature-panel="views"] [data-view-menu-trigger]',
+      );
+      return {
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        rows,
+        triggerVisible: trigger !== null && trigger.checkVisibility({ visibilityProperty: true }),
+      };
+    });
+    const sideBySide = width >= 1280;
+    check(
+      `mid-width ${width}: the window keeps its fluid 680px+ layout and the view-mode button is drawn`,
+      measuredMid.overflow === 0 &&
+        measuredMid.rows.every(
+          (row) =>
+            (sideBySide ? row.sideBySide : row.stacked) &&
+            row.fits.every((fit) => fit.width >= 680 && !fit.scaled),
+        ) &&
+        measuredMid.triggerVisible,
+      JSON.stringify(measuredMid.rows[1]),
+    );
+    await mid.close();
+  }
 
   await phone.close();
   await tablet.close();

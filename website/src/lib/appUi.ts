@@ -50,19 +50,6 @@ export const BUTTON_OUTLINE = {
   source: `${UI}/button.tsx`,
 } satisfies CopiedClasses;
 
-export const BUTTON_BRAND_FILLED = {
-  classes:
-    'border-transparent bg-[var(--brand)] text-[var(--brand-ink)] [a]:hover:bg-[var(--brand)]/85',
-  source: `${UI}/button.tsx`,
-  siteClasses: ['bg-[var(--brand)]', 'text-[var(--brand-ink)]', '[a]:hover:bg-[var(--brand)]/85'],
-} satisfies CopiedClasses;
-
-export const BUTTON_HERO_SIZE = {
-  classes: 'h-12 gap-2.5 px-5 text-body',
-  source: `${UI}/button.tsx`,
-  siteClasses: ['h-12', 'gap-2.5', 'px-5'],
-} satisfies CopiedClasses;
-
 // The app's Radix portal and delay are replaced by .app-tooltip.
 export const TOOLTIP_CONTENT = {
   classes:
@@ -147,7 +134,7 @@ export const CHAT_CARD = {
 
 export const SIDEBAR_MENU_BUTTON = {
   classes:
-    'flex w-full items-center gap-1.5 overflow-hidden rounded-control p-2 text-left text-body outline-hidden hover:bg-primary/5 hover:text-sidebar-accent-foreground data-active:bg-primary/10 data-active:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate h-8',
+    'flex w-full items-center gap-1.5 overflow-hidden rounded-control p-2 text-left text-body outline-hidden hover:bg-primary/5 hover:text-sidebar-accent-foreground data-active:bg-primary/10 data-active:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span]:min-w-0 [&>span]:truncate h-8',
   source: `${UI}/sidebar.tsx`,
 } satisfies CopiedClasses;
 
@@ -278,10 +265,8 @@ export const SETTINGS_ROW = {
 
 export const APP_UI_GROUPS: Record<string, CopiedClasses> = {
   BUTTON_BASE,
-  BUTTON_BRAND_FILLED,
   BUTTON_FILLED,
   BUTTON_OUTLINE,
-  BUTTON_HERO_SIZE,
   TOOLBAR_BUTTON,
   TOOLBAR_BUTTON_ON,
   ACTION_BUTTON,

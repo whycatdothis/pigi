@@ -2,11 +2,13 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Header from '../components/site/Header.astro';
 import Footer from '../components/site/Footer.astro';
-import FeatureTour from '../components/site/FeatureTour.astro';
+import FeatureShowcase from '../components/site/FeatureShowcase.astro';
 import DownloadButton from '../components/site/DownloadButton.astro';
 import AppWindow from '../components/app/AppWindow.astro';
 import Transcript from '../components/demos/Transcript.astro';
+import Icon from '../components/Icon.astro';
 import { heroTurns } from '../lib/sessions';
+import { REPO_URL, UMAMI_EVENT_REPO } from '../lib/site';
 
 // Carry the search phrases ("pi agent GUI", "pi GUI"); "pigi" alone ranks for nothing.
 const title = 'pigi — a pi agent GUI for macOS';
@@ -18,33 +20,71 @@ const description =
   <Header />
 
   <main>
-    <!-- `-mt-14 pt-14` (the header's height) starts the backdrop behind the
-      transparent header; otherwise its masks draw a step where the header ends. -->
-    <section class="relative -mt-14 overflow-hidden pt-14">
-      <div class="hero-grid pointer-events-none absolute inset-x-0 top-0 h-[720px]"></div>
-      <div class="hero-glow pointer-events-none absolute inset-x-0 top-0 h-[720px]"></div>
-
-      <div class="relative mx-auto max-w-[1248px] px-6 pb-16 pt-16 md:pt-24">
-        <div class="mx-auto max-w-3xl text-center">
-          <h1
-            class="text-[38px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground md:text-[54px]"
-          >
-            A sleek GUI for pi
-          </h1>
-          <div class="mt-8 flex justify-center">
-            <DownloadButton />
-          </div>
+    <section class="relative">
+      <div
+        class="mx-auto flex w-full max-w-7xl flex-col items-center px-5 pb-6 pt-16 text-center md:px-8 md:pt-20"
+      >
+        <h1 class="hero-title max-w-5xl text-site-ink">A sleek GUI for pi</h1>
+        <p
+          class="mt-7 max-w-3xl text-[21px] leading-[1.45] text-site-ink sm:text-[26px] md:text-[30px] md:leading-[42px]"
+        >
+          pigi is a macOS desktop window on the pi coding agent.
+          <span class="block text-site-faint">Your models, skills and sessions — unchanged.</span>
+        </p>
+        <div class="mt-8">
+          <DownloadButton />
         </div>
 
-        <div class="mt-14">
-          <AppWindow title="Fix the tree header overlap">
-            <Transcript turns={heroTurns} />
-          </AppWindow>
+        <div
+          class="hero-wallpaper mt-14 w-full max-w-[1200px] overflow-hidden rounded-[20px] p-3 pt-10 sm:rounded-[28px] md:pt-12 lg:px-12 lg:py-12"
+        >
+          <div class="relative mx-auto w-full max-w-[1104px]">
+            <AppWindow title="Fix the tree header overlap">
+              <Transcript turns={heroTurns} />
+            </AppWindow>
+          </div>
         </div>
       </div>
     </section>
 
-    <FeatureTour />
+    <section id="features" class="scroll-mt-16 px-5 pb-6 pt-24 text-center md:pt-36">
+      <h2 class="statement-title mx-auto max-w-5xl text-site-ink">
+        Your pi.<br />At your fingertips.
+      </h2>
+    </section>
+
+    <FeatureShowcase />
+
+    <section
+      class="mx-auto flex max-w-3xl flex-col items-center px-5 pb-32 pt-10 text-center md:pb-44 md:pt-16"
+    >
+      <img
+        src="/icon-256.png"
+        alt=""
+        width="92"
+        height="92"
+        class="rounded-[22px] shadow-[var(--site-shadow)]"
+      />
+      <h2
+        class="mt-8 text-[34px] font-medium leading-[1.1] tracking-[-0.02em] text-site-ink sm:text-[40px] md:text-[48px]"
+      >
+        Get it done with pigi.
+      </h2>
+      <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+        <DownloadButton />
+        <a href={REPO_URL} data-umami-event={UMAMI_EVENT_REPO} class="site-pill site-pill-outline">
+          <Icon name="brand-github" size={17} />
+          View on GitHub
+        </a>
+      </div>
+      <a
+        href="/changelog/"
+        class="mt-8 inline-flex items-center gap-1.5 text-[15px] text-site-muted underline decoration-[var(--site-border-strong)] underline-offset-4 transition-colors hover:text-site-ink"
+      >
+        Read the changelog
+        <Icon name="arrow-right" size={14} />
+      </a>
+    </section>
   </main>
 
   <Footer />

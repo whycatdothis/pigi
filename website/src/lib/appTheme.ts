@@ -60,17 +60,18 @@ function oklch(value: string): OklchColor {
   return color;
 }
 
-// Night needs about three times the chroma, or the hue drowns.
+// The page is near-white by day and near-black at night; the accent's hue only
+// tints it, so the app's window still reads as its own surface on top.
 function pageTokens(tokens: Record<string, string>, mode: ColorMode): Record<string, string> {
-  const background = oklch(tokens['--app-background']);
   const { hue } = oklch(tokens['--app-primary']);
   const page =
     mode === 'light'
-      ? { lightness: background.lightness - 0.028, chroma: 0.011, hue }
-      : { lightness: background.lightness + 0.01, chroma: 0.03, hue };
+      ? { lightness: 0.992, chroma: 0.004, hue }
+      : { lightness: 0.132, chroma: 0.012, hue };
   return {
     '--brand': tokens['--app-primary'],
     '--brand-ink': tokens['--app-primary-foreground'],
+    '--brand-hover': tokens['--app-primary-hover'],
     '--page-background': formatOklch(page),
   };
 }

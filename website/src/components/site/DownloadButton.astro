@@ -1,15 +1,24 @@
 ---
 import Icon from '../Icon.astro';
 import { DOWNLOAD_URL, UMAMI_EVENT_DOWNLOAD } from '../../lib/site';
-import { BUTTON_BASE, BUTTON_BRAND_FILLED, BUTTON_HERO_SIZE } from '../../lib/appUi';
+
+interface Props {
+  // `header` is the compact nav pill; the page's own buttons carry the Apple mark.
+  variant?: 'hero' | 'header';
+}
+
+const { variant = 'hero' } = Astro.props;
 ---
 
 <a
   href={DOWNLOAD_URL}
   data-download-link
   data-umami-event={UMAMI_EVENT_DOWNLOAD}
-  class:list={[BUTTON_BASE.classes, BUTTON_BRAND_FILLED.classes, BUTTON_HERO_SIZE.classes]}
+  class:list={['site-pill site-pill-primary', variant === 'header' && 'site-pill-sm']}
 >
-  <Icon name="download" size={17} />
-  Download for macOS
+  <Icon
+    name={variant === 'header' ? 'download' : 'brand-apple'}
+    size={variant === 'header' ? 15 : 17}
+  />
+  {variant === 'header' ? 'Download' : 'Download for macOS'}
 </a>

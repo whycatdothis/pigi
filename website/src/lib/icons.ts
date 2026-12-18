@@ -7,6 +7,7 @@ import arrowUp from '@tabler/icons/outline/arrow-up.svg?raw';
 import binaryTree2 from '@tabler/icons/outline/binary-tree-2.svg?raw';
 import bolt from '@tabler/icons/outline/bolt.svg?raw';
 import brain from '@tabler/icons/outline/brain.svg?raw';
+import brandApple from '@tabler/icons/outline/brand-apple.svg?raw';
 import brandGithub from '@tabler/icons/outline/brand-github.svg?raw';
 import check from '@tabler/icons/outline/check.svg?raw';
 import chevronDown from '@tabler/icons/outline/chevron-down.svg?raw';
@@ -72,6 +73,7 @@ export const ICONS = {
   'binary-tree-2': binaryTree2,
   bolt,
   brain,
+  'brand-apple': brandApple,
   'brand-github': brandGithub,
   check,
   'chevron-down': chevronDown,
