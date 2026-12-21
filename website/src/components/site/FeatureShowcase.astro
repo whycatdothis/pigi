@@ -9,7 +9,7 @@ import FilesView from '../demos/FilesView.astro';
 import SettingsSidebar from '../demos/SettingsSidebar.astro';
 import AppearanceSettings from '../demos/AppearanceSettings.astro';
 import { FEATURE_CLAIM, FEATURE_SECTIONS } from '../../lib/features';
-import { COPY_SESSION_TITLE, builderTurns, terminalTurns, treeTurns } from '../../lib/sessions';
+import { COPY_SESSION_TITLE, forkTurns, terminalTurns, treeTurns } from '../../lib/sessions';
 ---
 
 <div data-feature-showcase>
@@ -19,14 +19,35 @@ import { COPY_SESSION_TITLE, builderTurns, terminalTurns, treeTurns } from '../.
     </h2>
     <p class="feature-body mx-auto mt-7 max-w-2xl md:mt-8" set:html={FEATURE_CLAIM.body} />
     <div
-      data-feature-panel={FEATURE_CLAIM.visual.id}
-      class="feature-visual mx-auto mt-12 w-full max-w-[620px] md:mt-16"
+      class="mx-auto mt-12 grid w-full max-w-[1360px] grid-cols-1 gap-6 text-left md:mt-16 xl:grid-cols-3 xl:gap-5"
     >
-      <DetailCrop crop={FEATURE_CLAIM.visual.crop}>
-        <AppWindow title="Bump electron-builder" composerText="/" slashMenuOpen>
-          <Transcript turns={builderTurns} />
-        </AppWindow>
-      </DetailCrop>
+      {
+        FEATURE_CLAIM.visuals.map((visual) => (
+          <div
+            data-feature-panel={visual.id}
+            class="feature-visual mx-auto w-full max-w-[424px] min-w-0 xl:max-w-none"
+          >
+            <DetailCrop crop={visual.crop}>
+              {visual.id === 'pi' && (
+                <AppWindow title="New chat" composerText="/" slashMenuOpen>
+                  <Transcript turns={[]} />
+                </AppWindow>
+              )}
+              {visual.id === 'fork' && (
+                <AppWindow title="Bump electron-builder">
+                  <Transcript turns={forkTurns} />
+                </AppWindow>
+              )}
+              {visual.id === 'tree' && (
+                <AppWindow title="Add the chat minimap" overlayOpen>
+                  <Transcript turns={treeTurns} />
+                  <SessionTreeDialog slot="overlay" />
+                </AppWindow>
+              )}
+            </DetailCrop>
+          </div>
+        ))
+      }
     </div>
   </section>
 
@@ -64,36 +85,23 @@ import { COPY_SESSION_TITLE, builderTurns, terminalTurns, treeTurns } from '../.
                 : 'feature-visual min-w-0'
             }
           >
-            {section.visual.kind === 'crop' ? (
-              <DetailCrop crop={section.visual.crop} canvas={section.visual.canvas}>
-                {section.visual.id === 'tree' && (
-                  <AppWindow title="Add the chat minimap" overlayOpen>
-                    <Transcript turns={treeTurns} />
-                    <SessionTreeDialog slot="overlay" />
-                  </AppWindow>
-                )}
-              </DetailCrop>
-            ) : (
-              <Fragment>
-                {section.visual.id === 'appearance' && (
-                  <AppWindow title="Appearance" page>
-                    <SettingsSidebar slot="sidebar" />
-                    <AppearanceSettings />
-                  </AppWindow>
-                )}
-                {section.visual.id === 'files' && (
-                  <AppWindow title={COPY_SESSION_TITLE} tab="files" running>
-                    <FilesSidebar slot="sidebar" />
-                    <FilesView />
-                  </AppWindow>
-                )}
-                {section.visual.id === 'terminal' && (
-                  <AppWindow title="Fix the tree header overlap" terminalOpen>
-                    <Transcript turns={terminalTurns} />
-                    <TerminalPanel slot="panel" />
-                  </AppWindow>
-                )}
-              </Fragment>
+            {section.visual.id === 'appearance' && (
+              <AppWindow title="Appearance" page>
+                <SettingsSidebar slot="sidebar" />
+                <AppearanceSettings />
+              </AppWindow>
+            )}
+            {section.visual.id === 'files' && (
+              <AppWindow title={COPY_SESSION_TITLE} tab="files" running>
+                <FilesSidebar slot="sidebar" />
+                <FilesView />
+              </AppWindow>
+            )}
+            {section.visual.id === 'terminal' && (
+              <AppWindow title="Fix the tree header overlap" terminalOpen>
+                <Transcript turns={terminalTurns} />
+                <TerminalPanel slot="panel" />
+              </AppWindow>
             )}
           </div>
         </section>

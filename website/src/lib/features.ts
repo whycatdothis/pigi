@@ -21,8 +21,6 @@ export type FeatureVisual =
       kind: 'crop';
       id: string;
       crop: FeatureCrop;
-      /** The window the crop is taken from; the app's minimum window unless set. */
-      canvas?: number;
     };
 
 export interface FeatureSection {
@@ -33,15 +31,22 @@ export interface FeatureSection {
 }
 
 // The statement the hero hands off to: what pigi keeps, and what it adds on top.
+//
+// Its crops are the same square so the plates stand as one row at a time the
+// window's own size: none of them is scaled into a mockup.
 export const FEATURE_CLAIM = {
   title: 'Your pi, unchanged.',
-  body: 'Models, skills, extensions and sessions are the ones already on your machine, read from pi’s own configuration and session directory — nothing to import, nothing to keep in sync. And everything pigi adds stays: fork a session, walk its tree of branches, open a terminal beside the chat.',
-  visual: {
-    kind: 'crop',
-    id: 'pi',
-    crop: { x: 244, y: 379, width: 436, height: 421 },
-  },
-} as const;
+  body: 'Models, skills, extensions and sessions are the ones already on your machine, read from pi’s own configuration and session directory — nothing to import, nothing to keep in sync. Forking still copies the conversation up to any message into a chat of its own; the tree still keeps every branch, hover a row to read it, click to go back. Nothing is deleted.',
+  visuals: [
+    { kind: 'crop', id: 'pi', crop: { x: 250, y: 369, width: 424, height: 424 } },
+    { kind: 'crop', id: 'fork', crop: { x: 250, y: 41, width: 424, height: 424 } },
+    { kind: 'crop', id: 'tree', crop: { x: 250, y: 72, width: 424, height: 424 } },
+  ],
+} as const satisfies {
+  title: string;
+  body: string;
+  visuals: readonly Extract<FeatureVisual, { kind: 'crop' }>[];
+};
 
 // Order must match the windows in FeatureShowcase.astro.
 export const FEATURE_SECTIONS: readonly FeatureSection[] = [
@@ -56,16 +61,6 @@ export const FEATURE_SECTIONS: readonly FeatureSection[] = [
     title: 'The project, beside the chat.',
     body: '<span class="mono">⌘2</span> opens the project’s files beside the conversation — the source highlighted, the rendered page a click away — and <span class="mono">⌘3</span> shows what the agent changed, against main or any ref.',
     visual: { kind: 'window', id: 'files' },
-  },
-  {
-    id: 'branch',
-    title: 'Sessions that branch.',
-    body: 'Forking copies the conversation up to any message into a chat of its own, and the tree keeps every branch: hover a row to read it, click to go back. Nothing is deleted.',
-    visual: {
-      kind: 'crop',
-      id: 'tree',
-      crop: { x: 250, y: 80, width: 424, height: 404 },
-    },
   },
   {
     id: 'flow',

@@ -27,11 +27,12 @@ its composer with its own view, and a `sidebar` slot takes its sidebar's place; 
 with no tabs (Settings). The transcripts live in `src/lib/sessions.ts`; the geometry of a window (the
 app's 800px height, the sidebar's 244px, the terminal's 280px) lives in `src/lib/appLayout.ts`.
 
-A feature is one claim and one visual. Most claims show the whole app — Appearance, Files, the terminal
+A feature is one claim and one visual. Three claims show the whole app — Appearance, Files, the terminal
 with the transcript above it — because the layout is the claim: the terminal is only "a terminal in the
-project" with the conversation above it and the sidebar beside it. Two claims are about a single piece
-of UI that a whole window would shrink past reading, so they show a **crop**: the composer with its
-slash menu open, and the session tree dialog, scaled up out of the still's window to fill the column.
+project" with the conversation above it and the sidebar beside it. The statement above them is about
+single pieces of pi's UI that a whole window would shrink past reading, so it shows three **crops** in a
+row: the composer with its slash menu open, the message actions with their fork tooltip, and the session
+tree dialog.
 
 `src/lib/features.ts` holds the copy and the visual, and `src/components/site/FeatureShowcase.astro`
 draws the sections from it. A section is its copy (`h3.feature-title`, one `.feature-body` paragraph)
@@ -44,25 +45,33 @@ stacks over the visual and the visual takes the full width. A whole window is fl
 A crop (`src/components/site/DetailCrop.astro`) holds the still's window at a fixed canvas width and one
 `FeatureCrop` — `x, y, width, height` in that window's own pixels — and `initDetailCrops` in
 `src/scripts/interactions.ts` scales the crop's width to its plate and sets the frame's height,
-re-measuring on resize. The plate is at most 620px wide and centred in the column: a detail, not a
+re-measuring on resize. The plate is at most 620px wide and centred in its column: a detail, not a
 window, and zooming past that turns app text into a mockup. The canvas is the app's minimum window
 (680px, `createMainWindow.ts`), so a change to a still's layout is a change to its crop entry in
 `features.ts`.
 
-The statement the hero hands off to is the page's first claim — **Your pi, unchanged.** — with a
-paragraph saying what that means (pi's own configuration and session directory, and forking, the tree
-and the terminal all still there) and a crop of the composer holding a `/` with the command menu open
-over it, so the skill under the rule is visible as a skill — pi's, not pigi's — and `/reload` says in
-the app's own words what it reads. `#features` lands on it.
+Three rules keep a crop readable rather than sliced. Its rectangle stays at least 4px inside the
+window's border, so no plate shows a length of the window's own outline or the sidebar's divider (that
+hairline down a plate's edge is the window, not the content; verify refuses it). Its edges fall in
+background — a crop of the composer ends in the margin around the card, not through a line of text. And
+it is square: the three plates of the statement sit in one row, and equal squares keep the row level at
+every width from `xl` up, where each plate is about the window's own size (0.99) and nothing is
+magnified into a mockup.
 
-Four sections follow, alternating sides of the page:
+The statement the hero hands off to is the page's first claim — **Your pi, unchanged.** — with a
+paragraph saying what that means (pi's own configuration and session directory; forking, the tree and
+nothing deleted) and three square plates under it: the composer holding a `/` with the command menu
+open over a new chat's empty background, so the skill under the rule is visible as a skill — pi's, not
+pigi's — and `/reload` says in the app's own words what it reads; a message's actions with the fork
+icon lit and its tooltip, "Fork this msg in new session"; and the session tree dialog, where hovering a
+row lights its branch and shows its preview and clicking moves the session. `#features` lands on it.
+
+Three sections follow, alternating sides of the page:
 
 1. **Make it yours.** — the whole Appearance page. Its controls re-colour the page live.
 2. **The project, beside the chat.** — the whole Files tab, the session's own project in the sidebar,
    the file open in the viewer with the Quote button over a selection.
-3. **Sessions that branch.** — a crop of the session tree dialog; hovering a row lights its branch and
-   shows its preview, clicking moves the session.
-4. **One keystroke away.** — the whole window with the terminal open under the transcript.
+3. **One keystroke away.** — the whole window with the terminal open under the transcript.
 
 ### The colours
 
@@ -116,7 +125,7 @@ measured against the page — everything is the window's own layout, scaled.
 
 ### What is on the page
 
-Header, hero, statement, four feature sections, closing call to action, footer. That is the whole page:
+Header, hero, statement, three feature sections, closing call to action, footer. That is the whole page:
 no install section, no shortcut table, no FAQ. Nothing that is not a feature or a claim about one.
 
 The header is the page at the top and a floating strip once the page moves. It holds the logo,
@@ -129,9 +138,9 @@ The hero is the headline (`A sleek GUI for pi`, 64px at desktop, weight 550, tig
 two-line subhead, the primary pill download button, and the window sitting on a rounded wallpaper card
 with its own shadow — no badge, no second button. The statement below it is the giant centered `h2`
 (`Your pi, unchanged.`, 96px at desktop) and carries the `#features` anchor, so Features
-lands on the claim and its crop.
+lands on the claim and its plates.
 
-The showcase is the claim with its crop, then four sections, each one visual, alternating sides. The visuals keep
+The showcase is the claim with its three plates, then three sections, each one visual, alternating sides. The visuals keep
 answering the pointer: the Appearance controls re-colour the page, Preview and Source swap in the Files
 tab, a tree row lights its branch and opens its preview, a terminal tab activates.
 
@@ -141,7 +150,7 @@ composer, as in the app), the model and thinking button, the round send button, 
 capsule beside the branch picker. Windows carry `text-left` of their own: the hero's section is
 centred text, and without it the placeholder inherited the centring and drifted away from its inset.
 
-The Files window and the tree crop tell one story: a session that taught the Files tab to copy a file's
+The Files window and the session tree tell one story: a session that taught the Files tab to copy a file's
 name. The file open in the viewer is the head of this repository's own `docs/architecture.md`, read at
 build time, with a selection and the Quote button over it. Code is highlighted at build time by Shiki in
 the app's default code theme (`src/lib/highlight.ts`), both modes at once, and file icons are Material
@@ -149,8 +158,9 @@ Icon Theme's, resolved the way the app resolves them (`src/lib/fileIcons.ts`).
 
 Every window is the app's own size — a dialog is 520px wide, not 520px tall, and a shorter window
 would only be a lie about how the app looks. The crop then decides what is shown of it: the pi crop
-starts above the composer's slash menu and ends at the status line, the tree crop holds the dialog and
-its dimmed edges.
+starts above the composer's slash menu and ends below the branch row, the fork crop below the chat's
+toolbar and around one exchange of messages, the tree crop holds the dialog's upper half and its dimmed
+edges.
 
 The sidebar lists three rows in most windows — the session that is open, the fork that came off it,
 and one older chat. A developer's own sidebar is a column of thirty, but a still is read in a second and
@@ -199,7 +209,7 @@ Both scripts drive the built `dist/` in a real browser:
 ```bash
 npm run build
 npm run shots         # writes .shots/*.png: full page, per section, and one per feature section at desktop
-npm run verify        # asserts the interactions, the visual layout, and the narrow-viewport contract (43 checks)
+npm run verify        # asserts the interactions, the visual layout, and the narrow-viewport contract (45 checks)
 npm run check:drift   # asserts the copied app classes still exist in the app
 ```
 

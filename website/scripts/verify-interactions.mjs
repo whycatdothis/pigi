@@ -42,13 +42,13 @@ page.on('request', (request) => {
 await page.goto(`http://localhost:${port}/`, { waitUntil: 'networkidle' });
 
 // Must match the claim and sections in src/lib/features.ts.
+const CLAIM = ['pi', 'fork', 'tree'];
 const SECTIONS = [
   { id: 'yours', visual: 'appearance', kind: 'window' },
   { id: 'project', visual: 'files', kind: 'window' },
-  { id: 'branch', visual: 'tree', kind: 'crop' },
   { id: 'flow', visual: 'terminal', kind: 'window' },
 ];
-const VISUAL_IDS = ['pi', ...SECTIONS.map((section) => section.visual)];
+const VISUAL_IDS = [...CLAIM, ...SECTIONS.map((section) => section.visual)];
 
 const results = [];
 function check(name, passed, detail = '') {
@@ -96,20 +96,37 @@ async function showVisual(id) {
   await page.reload({ waitUntil: 'networkidle' });
   const claim = await page.evaluate(() => {
     const section = document.querySelector('#features');
+    const plates = [...section.querySelectorAll('[data-feature-panel]')].map((panel) => {
+      const box = panel.querySelector('.detail-frame').getBoundingClientRect();
+      return {
+        id: panel.dataset.featurePanel,
+        width: Math.round(box.width),
+        height: Math.round(box.height),
+      };
+    });
     return {
       title: section.querySelector('[data-feature-claim]')?.textContent.trim() ?? '',
       body: section.querySelector('.feature-body')?.textContent.trim() ?? '',
-      visual: section.querySelector('[data-feature-panel]')?.dataset.featurePanel ?? '',
+      plates,
     };
   });
   check(
-    'features: the claim says the pi you have is unchanged, fork and tree included',
+    'features: the claim says the pi you have is unchanged, with a plate each for commands, fork and tree',
     claim.title === 'Your pi, unchanged.' &&
-      claim.visual === 'pi' &&
+      claim.plates.map((plate) => plate.id).join() === CLAIM.join() &&
       claim.body.includes('configuration') &&
-      claim.body.includes('fork') &&
+      claim.body.includes('Forking') &&
       claim.body.includes('tree'),
     JSON.stringify(claim),
+  );
+  check(
+    'features: the claim’s plates are one row of equal squares',
+    claim.plates.every(
+      (plate) =>
+        Math.abs(plate.width - claim.plates[0].width) <= 1 &&
+        Math.abs(plate.height - claim.plates[0].height) <= 1,
+    ) && claim.plates[0].width > 200,
+    JSON.stringify(claim.plates),
   );
 
   const sections = await page.evaluate(() =>
@@ -124,7 +141,7 @@ async function showVisual(id) {
     })),
   );
   check(
-    'features: the claim opens the showcase, then four sections, each one visual, in order',
+    'features: the claim opens the showcase, then three sections, each one visual, in order',
     sections.length === SECTIONS.length &&
       sections.every(
         (section, index) =>
@@ -211,7 +228,7 @@ async function showVisual(id) {
     visuals
       .filter((visual) => visual.kind === 'crop')
       .map((visual) => visual.id)
-      .join() === 'pi,tree' &&
+      .join() === CLAIM.join() &&
       visuals
         .filter((visual) => visual.kind === 'crop')
         .every(
@@ -243,6 +260,35 @@ async function showVisual(id) {
             window_.width <= 1200,
         ),
     JSON.stringify(visuals.filter((visual) => visual.kind === 'window')),
+  );
+
+  const interior = await page.evaluate(() =>
+    [...document.querySelectorAll('.detail-frame')].map((frame) => {
+      const [x, y, width, height] = frame.dataset.detailCrop.split(' ').map(Number);
+      const canvas = frame.querySelector('[data-detail-canvas]');
+      const window_ = canvas.querySelector('[data-window-title]');
+      const sidebar = canvas.querySelector('aside');
+      const box = window_.getBoundingClientRect();
+      const canvasBox = canvas.getBoundingClientRect();
+      const scale = canvasBox.width / canvas.offsetWidth;
+      const sidebarRight = sidebar ? (sidebar.getBoundingClientRect().right - box.left) / scale : 0;
+      return {
+        crop: [x, y, width, height],
+        clear: x >= 4 && y >= 4 && x + width <= 680 - 4 && y + height <= 800 - 4,
+        divider:
+          sidebarRight > 0 &&
+          x < sidebarRight &&
+          x + width > sidebarRight &&
+          // a crop over the whole window (a dialog's backdrop) has no divider to cross
+          !(width >= 680 - 8),
+        covered: canvas.querySelector('[role="dialog"]') !== null,
+      };
+    }),
+  );
+  check(
+    'features: a crop never slices the window border or the sidebar divider',
+    interior.every((crop) => crop.clear && (crop.covered || !crop.divider)),
+    JSON.stringify(interior),
   );
 
   const slashMenu = await page.evaluate(() => {
@@ -325,7 +371,7 @@ async function showVisual(id) {
   const sessionLists = lists.filter((list) => list.count > 0);
   check(
     'sidebar: every chat window lists three sessions, its own selected',
-    sessionLists.length === 4 &&
+    sessionLists.length === 5 &&
       sessionLists.every(
         (list) => list.count === 3 && list.selected.length === 1 && list.selected[0] === list.title,
       ),

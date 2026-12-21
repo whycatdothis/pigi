@@ -2,14 +2,13 @@
 import { WINDOW_MIN_WIDTH_PX } from '../../lib/appLayout';
 import type { FeatureCrop } from '../../lib/features';
 
-// A window region shown at the card's size: `initDetailCrops` writes the scale
-// and the card's height, so nothing here depends on the card's width at build.
+// A region of a still: `initDetailCrops` writes the scale, so nothing here
+// depends on the plate's width at build.
 interface Props {
   crop: FeatureCrop;
-  canvas?: number;
 }
 
-const { crop, canvas = WINDOW_MIN_WIDTH_PX } = Astro.props;
+const { crop } = Astro.props;
 const { x, y, width, height } = crop;
 ---
 
@@ -19,7 +18,7 @@ const { x, y, width, height } = crop;
   style={`--detail-aspect:${width} / ${height}`}
 >
   <div class="detail-crop" data-detail-box>
-    <div class="detail-canvas" data-detail-canvas style={`width:${canvas}px`}>
+    <div class="detail-canvas" data-detail-canvas style={`width:${WINDOW_MIN_WIDTH_PX}px`}>
       <slot />
     </div>
   </div>

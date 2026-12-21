@@ -73,6 +73,21 @@ export const builderTurns: Turn[] = [
   },
 ];
 
+export const forkTurns: Turn[] = [
+  {
+    user: 'the release DMG has been unsigned since the electron-builder bump',
+    time: '09:05',
+    reply:
+      'The config asks for notarization and names no identity, so the certificate has to arrive from the release job.',
+  },
+  {
+    user: 'pin the version that reads the identity from the environment',
+    time: '09:12',
+    actionTooltip: { on: 'user', action: 'fork', label: 'Fork this msg in new session' },
+    last: true,
+  },
+];
+
 export const treeTurns: Turn[] = [
   {
     user: 'Add a minimap to the transcript',
