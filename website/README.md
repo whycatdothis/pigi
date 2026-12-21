@@ -18,62 +18,53 @@ The marketing site for pigi. Static HTML, deployed to Cloudflare Pages.
 
 ## How the page is built
 
-The window is a component (`src/components/app/AppWindow.astro`), and **every feature is shown
-inside a full one of them** rather than as a cropped fragment, because the app's layout is what makes
-a feature legible: the terminal is only "the terminal" because it takes the bottom of the chat column
-with the transcript above it, the tree is only a dialog because the window behind it dims, and the
-view-mode menu only means something hanging off the toolbar button that opens it.
+Every piece of UI is markup — no screenshots — drawn by the app window component
+(`src/components/app/AppWindow.astro`) and the app's own design tokens. The window is self-contained —
+sidebar, header, transcript, optional panel, overlay and right sidebar — and takes its state as props
+(`tab`, `terminalOpen`, `viewMode`, `viewMenuOpen`, `overlayOpen`, `slashMenuOpen`,
+`rightSidebarOpen`, `page`). The header is the app's: the Chat, Files and Git tabs on the left, the
+session's buttons and the right sidebar's toggle on the right. Files and Git replace the chat column
+and its composer with their own view, and a `sidebar` slot takes their sidebar's place; `page` is a
+full page with no tabs (Packages, Settings). The transcripts live in `src/lib/sessions.ts`; the
+geometry of a window (the app's 800px height, the sidebar's 244px, the terminal's 280px) lives in
+`src/lib/appLayout.ts`.
 
-Each window is self-contained — sidebar, header, transcript, optional panel, overlay and right
-sidebar — and takes its state as props (`tab`, `terminalOpen`, `viewMode`, `viewMenuOpen`,
-`overlayOpen`, `slashMenuOpen`, `rightSidebarOpen`, `page`). The header is the app's: the Chat, Files
-and Git tabs on the left, the session's buttons and the right sidebar's toggle on the right. Files and
-Git replace the chat column and its composer with their own view, and a `sidebar` slot takes their
-sidebar's place; `page` is a full page with no tabs (Packages, Settings). The transcripts live in
-`src/lib/sessions.ts`; the geometry of a window (the app's 800px height, the sidebar's 244px, the
-terminal's 280px) lives in `src/lib/appLayout.ts`.
+The hero shows a whole window; nothing else does. A feature is a **detail card**: one region of a
+window — the composer and its slash menu, the Appearance controls, the diff, the tree dialog — cropped
+and scaled to fill the card, with a caption under it. A whole window squeezed into a card is a
+screenshot nobody can read; the region is the thing the sentence is about, at a size where its own
+text is legible, and the card's copy stays one line.
 
-The page wears an LM-Studio-like shell around them: a centered hero with a large, tight-tracked
-headline, a two-line subhead (the second line at half contrast), one pill download button and the hero
-window sitting on a rounded wallpaper card; a giant centered statement; five feature rows alternating
-copy and window; a centered closing call to action; and a multi-column footer on a slightly different
-surface. The shell's own tokens are `--site-*` (ink, body, muted, faint, border, surface, footer, chip,
-glass) and `--hero-*` (wash, ridges, ring, shadow), separate from the app's tokens, because windows
-inside the page keep the app's.
+`src/lib/features.ts` holds the copy and the crop, and `src/components/site/FeatureShowcase.astro` draws
+the cards from it. A section is its copy (`h3.feature-title`, one `.feature-body` paragraph) followed by
+its cards; from `lg` (1024px) each section is a two-column grid — the copy beside the first card, the
+rest of the cards under it — and below that everything stacks. Each card
+(`src/components/site/DetailCrop.astro`) holds the still's window at a fixed canvas width and one
+`FeatureCrop` — `x, y, width, height` in that window's own pixels — and `initDetailCrops` in
+`src/scripts/interactions.ts` scales the crop into the card and sets the card's height, re-measuring on
+resize. A crop narrower than the card is zoomed no further than its `maxScale` and centred, with the
+card's own surface behind it.
 
-Rows are described in `src/lib/features.ts` and drawn by `src/components/site/FeatureShowcase.astro`.
-A row is copy (`h3.feature-title`, two `.feature-body` paragraphs, and a pill tab bar when it has more
-than one still) beside a `.feature-bay` holding its windows. From `xl` (1280px) the two sit side by
-side; below that the copy stacks over the window, because the `8fr` column of `13` cannot hold the
-app's 680px minimum any narrower. The window always takes the wider column and the copy swaps sides
-row by row — the grid template flips with it rather than only the order, so a mirrored row does not
-put the window in the narrower column. The bay has 12px of padding, not 16: at the 1280px container
-the window stays about 695px wide, so the app's toolbar keeps its view-mode button (its chat column
-hides that control under 430px).
+The canvas is the app's minimum window (680px, `createMainWindow.ts`) unless a still needs more: the
+View modes card takes 760 so the toolbar keeps its view-mode button (it drops that control when the
+chat column's content box is under 430px), and the Quote card takes the app's 1200px window so the
+right sidebar has room beside a transcript. The crop is measured in the window's own pixels, so a
+change to a still's layout is a change to its crop entry in `features.ts`.
 
-Each row stacks its stills in one grid cell (`grid` + `col-start-1 row-start-1`) and hides the
-inactive ones with `invisible`, not `display: none`, so the minimaps, the transcript clips and
-`initWindowFits` measure a laid-out window. The tabs are plain buttons (`role="tab"`,
-`data-feature-tab`) and `initFeatureTabs` in `src/scripts/interactions.ts` moves `data-active` between
-panels and tabs, with arrow/Home/End keys; the CSS fades between panels and keeps the tabs on one
-scrollable row. Clicking a tab in a still's own row is not an outside click for that still's menus
-(`tabClickKeepsStillMenu`); clicking a tab in another row is, so an open View modes menu closes when
-the reader moves on.
-
-The five rows, in order, are the question a pi user arrives with and then the four ways pigi extends
-it:
+The five sections, in order, are the question a pi user arrives with and then the four ways pigi
+extends it:
 
 1. **Your pi, unchanged.** — the composer holding a `/` with the command menu open over it, so the
    skill under the rule is visible as a skill — pi's, not pigi's — and `/reload` says in the app's own
-   words what it reads. One still, no tabs.
+   words what it reads. One card.
 2. **Make it yours.** — Appearance, View modes, Packages. The Appearance controls re-colour the page
    live; the view-mode menu picks a density; the Packages tabs switch.
-3. **The project, beside the chat.** — Files, Git, Quote. Preview and Source swap, a diff is shown
+3. **The project, beside the chat.** — Files, Git, Quotes. Preview and Source swap, a diff is shown
    against main, and Quote adds the selection to the panel.
-4. **Sessions that branch.** — Fork, Tree, Subagents. The tree's `?` opens its help; hovering a row
-   lights the tree and shows its preview; the parent's subagent row folds its two children.
-5. **One keystroke away.** — Terminal, Session switcher, Instant session switch. A terminal tab
-   activates; the switcher filters and takes a row; the switch still cycles sessions.
+4. **Sessions that branch.** — Fork, Session tree, Subagents. Hovering a row lights the tree and shows
+   its preview; the parent's subagent row folds its two children.
+5. **One keystroke away.** — Terminal, Session switcher, Minimap. A terminal tab activates; the
+   switcher filters and takes a row; a minimap bar jumps.
 
 ### The colours
 
@@ -95,7 +86,7 @@ but the mode; a reload is the page as it shipped.
 The page's own colours come out of the same call. `--brand` is the app's `--primary`, `--brand-ink`
 the ink the app solved for it, and `--brand-hover` the app's hover fill; the download pills mix the
 brand toward black enough for their 15px label to clear AA (the app solves its fill for a 3:1 icon),
-so the pills, the feature bay's tint and the hero wallpaper's main glow all follow the accent.
+so the pills, the card surfaces and the hero wallpaper's main glow all follow the accent.
 `--page-background` is near-white by day
 (0.992 lightness, 0.004 chroma) and near-black at night (0.132, 0.012), holding only the primary's
 hue — dark enough that the wallpaper is the one bright surface on the page, the way the reference
@@ -113,22 +104,18 @@ the app in use, not the app just opened.
 
 ### Narrow viewports
 
-A window is always a window the app can actually be. It is fluid from the app's minimum width
-(`WINDOW_MIN_WIDTH_PX`, 680, from `createMainWindow.ts`) up to its default 1200 whenever its column
-can hold 680px: at a 1440px desktop the hero's window is drawn at 1104px inside its wallpaper card
-and each row's window at 695px; at a 768px viewport both the hero's frame (12px padding) and a
-stacked row's bay land on exactly 680, their own size and unscaled; and between 768 and 1279 the
-stacked window grows with the column. Rows only go side by side at `xl` (1280px), where the `8fr`
-column first clears 680px. When the column is narrower than 680 — a phone, or a 700px window —
-`AppWindow.astro` draws the window on a fixed 680px canvas and `initWindowFits` in
-`src/scripts/interactions.ts` scales that canvas to the room available (about 0.49 at 390px), and rows
-stack the copy above the window.
+A window is always a window the app can actually be. The hero's is fluid from the app's minimum width
+(`WINDOW_MIN_WIDTH_PX`, 680, from `createMainWindow.ts`) up to its default 1200, and when its column is
+narrower than 680 — a phone, or a 700px window — `AppWindow.astro` draws it on a fixed 680px canvas and
+`initWindowFits` in `src/scripts/interactions.ts` scales that canvas to the room available (about 0.48
+at 390px). Scaling instead of reflowing is the whole point: a 1200px window reflowed into 390px is not
+a small window, it is a layout the app has no such thing as, with the sidebar dropped and every dialog
+cut to a ragged truncation.
 
-Scaling instead of reflowing is the whole point. A 1200px window reflowed into 390px is not a small
-window: it is a layout the app has no such thing as, with the sidebar dropped and every dialog cut to
-a ragged truncation — and the sidebar is where the sessions and the fork lineage live, which is half
-of what the page is showing. Scaled, a phone gets the app complete: sidebar, toolbar, transcript,
-dialogs and terminal, at about half size, with the copy around it still at reading size.
+A card's window is always drawn at its canvas width — 680, 760 or 1200 — and the crop is lifted out of
+it; the card's width then fixes the scale, so a phone shows the same region at about 0.8 and a desktop
+at 1.1 to 1.5. A crop capped by `maxScale` is narrower than the card and sits centred on the card's
+surface rather than stretched.
 
 Everything inside a window is therefore measured, not assumed. The minimap's bars are the clearest
 case: their width comes from the room between the transcript's column and the window edge
@@ -137,8 +124,9 @@ strip rather than letting it lie over the text.
 
 ### What is on the page
 
-Header, hero, statement, five feature rows, closing call to action, footer. That is the whole page: no
-install section, no shortcut table, no FAQ. Nothing that is not a feature or a claim about one.
+Header, hero, statement, five feature sections of detail cards, closing call to action, footer. That is
+the whole page: no install section, no shortcut table, no FAQ. Nothing that is not a feature or a claim
+about one.
 
 The header is the page at the top and a floating strip once the page moves. It holds the logo,
 _Features_ and _Changelog_ centered, the theme toggle, a GitHub pill and the compact download pill; it
@@ -150,15 +138,15 @@ The hero is the headline (`A sleek GUI for pi`, 64px at desktop, weight 550, tig
 two-line subhead, the primary pill download button, and the window sitting on a rounded wallpaper card
 with its own shadow — no badge, no second button. The statement below it is the giant centered `h2`
 (`Your pi.` / `At your fingertips.`, 96px at desktop) and carries the `#features` anchor, so Features
-lands on the claim and the rows follow.
+lands on the claim and the cards follow.
 
-The showcase holds thirteen stills across five rows — all thirteen are on the page, and each row shows
-its first by default; the others are a tab click away, stacked in the same cell. The stills keep
-answering the pointer: the Appearance controls re-colour the page, the filter menu picks a density,
-the Packages tabs switch, Preview and Source swap, Quote adds the selection to the panel, the tree's
-`?` opens the help, a terminal tab activates, a minimap bar jumps.
+The showcase is thirteen cards across five sections, all on the page at once — nothing is hidden behind
+a tab, because the card is already small enough to show. Each card is one region of a window and keeps
+answering the pointer: the Appearance controls re-colour the page, the filter menu picks a density, the
+Packages tabs switch, Preview and Source swap, Quote adds the selection to the panel, a tree row lights
+its branch and opens its preview, a terminal tab activates, a minimap bar jumps.
 
-The Files, Git and Quote stills tell one story: a session that taught the Files tab to copy a file's
+The Files, Git and Quotes cards tell one story: a session that taught the Files tab to copy a file's
 name. The file open in the viewer is the head of this repository's own `docs/architecture.md`, read at
 build time; the diff is that feature's change; and the quotes panel holds one quote from each tab.
 Code is highlighted at build time by Shiki in the app's default code theme (`src/lib/highlight.ts`),
@@ -167,7 +155,9 @@ both modes at once, and file icons are Material Icon Theme's, resolved the way t
 every tab quotes.
 
 Every window is the app's own size — a dialog is 520px wide, not 520px tall, and a shorter window
-would only be a lie about how the app looks.
+would only be a lie about how the app looks. The crop then decides what is shown of it: the tree card
+ends inside the dialog's rows, the terminal card is the panel alone, the fork card is the last message
+and its `Fork this msg in new session` tooltip.
 
 The _View modes_ still opens on **Compact**, the mode most of a real session is read in, with the menu
 open over it on the checked item — and the check is in every item, shown by `data-state`, so choosing a
@@ -181,32 +171,24 @@ and one older chat. The subagent still lists two more: the row that folds the se
 the two children under it, one of them still running. A developer's own sidebar is a column of thirty,
 but a still is read in a second and thirty rows say nothing three do not; the fork is the row that
 cannot go, because it is where the fork action's result lives. The windows that have to keep their
-list still take it as a prop (`Sidebar`'s `sessions`), which is what the instant-switch still does.
+list still take it as a prop (`Sidebar`'s `sessions`), which is what the subagents card does.
 
-The instant-switch still answers with motion. Switching sessions is the claim, and a picture of one
-session cannot show it: three sessions are stacked in the same cell and `initSessionCycle` opens the
-next one every 1.5s (`AUTO_ADVANCE_MS`), the window's title and the sidebar's selection moving with
-it. All three are sessions the reader has already met — the hero's, the tree's, the long one the
-minimap is drawn for — and the timer only runs while its panel is the active one, its row is on screen,
-and not at all for a reader who asked for less motion. The window's first frame is that long session,
-so the minimap the row is about is the one a reduced-motion reader gets.
+The _View modes_ card moves on a timer: one turn drawn three ways is a claim a single picture cannot
+make either, so `initViewModes` opens the next density every 1.5s with the menu open over the window,
+and the check visibly moves with it. A reader who picks a density keeps it: the timer stops for good.
+The timer holds while the pointer is over the card (a still being used is not a still to move) and does
+not run under reduced motion or off screen.
 
-The _View modes_ still moves for the same reason: one turn drawn three ways is a claim a single
-picture cannot make either, so `initViewModes` opens the next density every 1.5s with the menu open
-over the window, and the check visibly moves with it. A reader who picks a density keeps it: the timer
-stops for good. Both timers hold while the pointer is over the window (a still being used is not a
-still to move) and neither runs under reduced motion or off screen.
+The minimap card is the long session, clipped at its newest message, with the strip beside it and the
+panel behind a hover — the same `historyTurns` the old instant-switch still cycled through.
 
 Minimal keeps the turn folded, and its timer row is a real button, as it is in the app
 (`minimalView.tsx`): clicking it opens the same entries the other two panels draw — the thinking, the
 read group, the edit — and turns the `size-4` chevron ninety degrees. Drawn as a still with no details
 behind the row, Minimal was the one panel that showed less than the app does.
 
-One markup rule the stills have to keep: a tooltip is a **sibling** of its button, never a child. The
-tree's tooltip carries the app's round `?`, which is a button itself, and a `<button>` inside a
-`<button>` is markup a parser does not accept — it closes the outer one at the inner tag, which
-dropped that `?` out of the tooltip and drew it in the toolbar, an icon the app only ever shows while
-its tooltip is open.
+One markup rule the stills keep: a tooltip is a **sibling** of its button, never a child. A `<button>`
+inside a `<button>` is markup a parser does not accept — it closes the outer one at the inner tag.
 
 The download pills are real downloads — there is no `#install` anchor to scroll to. The header's says
 `Download`; the hero's and the closing section's say `Download for macOS` with the Apple mark. Their URL
@@ -246,8 +228,8 @@ Both scripts drive the built `dist/` in a real browser:
 
 ```bash
 npm run build
-npm run shots         # writes .shots/*.png: full page, per section, and one per feature row at desktop
-npm run verify        # asserts the interactions, the row/tab layout, and the narrow-viewport contract (93 checks)
+npm run shots         # writes .shots/*.png: full page, per section, and one per feature section at desktop
+npm run verify        # asserts the interactions, the card/crop layout, and the narrow-viewport contract (74 checks)
 npm run check:drift   # asserts the copied app classes still exist in the app
 ```
 

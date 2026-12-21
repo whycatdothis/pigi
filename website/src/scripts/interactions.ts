@@ -18,6 +18,31 @@ import {
 } from '../lib/appTheme';
 import { getLineWidth, measureMaxLineWidth } from '../lib/minimapGeometry';
 
+// A detail card shows one region of a window: the scale that fits the crop's
+// width into the card, the crop box that clips it, and the card's height.
+function initDetailCrops(): void {
+  for (const frame of document.querySelectorAll<HTMLElement>('[data-detail-crop]')) {
+    const cropBox = frame.querySelector<HTMLElement>('[data-detail-box]');
+    const canvas = frame.querySelector<HTMLElement>('[data-detail-canvas]');
+    const [x, y, width, height] = (frame.dataset.detailCrop ?? '').split(' ').map(Number);
+    if (cropBox === null || canvas === null) continue;
+    if (![x, y, width, height].every(Number.isFinite) || width <= 0) continue;
+    const maxScale = Number(frame.dataset.cropMaxScale ?? '1.5');
+
+    const measure = (): void => {
+      const scale = Math.min(maxScale, frame.clientWidth / width);
+      cropBox.style.width = `${width * scale}px`;
+      cropBox.style.height = `${height * scale}px`;
+      canvas.style.transform = `translate(${-x * scale}px, ${-y * scale}px) scale(${scale})`;
+      frame.style.height = `${height * scale}px`;
+      frame.dataset.cropReady = 'true';
+    };
+
+    measure();
+    new ResizeObserver(measure).observe(frame);
+  }
+}
+
 // Below the app's minimum window width (680, `createMainWindow.ts`) draw the
 // window at that width and scale it down; above it the window is fluid.
 function initWindowFits(): void {
@@ -69,22 +94,9 @@ const AUTO_ADVANCE_MS = 1500;
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
-// A click on a tab of the still's own row is the reader switching between the
-// row's stills, not clicking outside the still; any other click closes its menu.
-function tabClickKeepsStillMenu(event: Event, root: HTMLElement): boolean {
-  const target = event.target;
-  if (!(target instanceof Element)) return false;
-  const tab = target.closest('[data-feature-tab]');
-  if (tab === null) return false;
-  const row = root.closest('[data-feature-row]');
-  return row !== null && tab.closest('[data-feature-row]') === row;
-}
-
 function stillIsWatched(root: HTMLElement): boolean {
   if (document.visibilityState !== 'visible') return false;
-  const panel = root.closest<HTMLElement>('[data-feature-panel]');
-  if (panel !== null && panel.dataset.active !== 'true') return false;
-  // Rows scroll like any other section; a timer in a row off screen has nothing to animate.
+  // A card scrolled off screen has nothing to animate.
   const box = root.getBoundingClientRect();
   return box.bottom > 0 && box.top < window.innerHeight;
 }
@@ -151,8 +163,7 @@ function initViewModes(): void {
       if (next !== undefined) check(next);
     }, AUTO_ADVANCE_MS);
 
-    document.addEventListener('click', (event) => {
-      if (tabClickKeepsStillMenu(event, root)) return;
+    document.addEventListener('click', () => {
       if (menu.dataset.open === 'true') close();
     });
     document.addEventListener('keydown', (event) => {
@@ -171,39 +182,6 @@ function initMinimalDetails(): void {
       turn.dataset.details = String(open);
       button.setAttribute('aria-expanded', String(open));
     });
-  }
-}
-
-function initSessionCycle(): void {
-  const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
-  for (const cycle of document.querySelectorAll<HTMLElement>('[data-session-cycle]')) {
-    const frames = Array.from(cycle.querySelectorAll<HTMLElement>('[data-session-frame]'));
-    if (frames.length < 2) continue;
-    let open = frames.findIndex((frame) => frame.dataset.active === 'true');
-    if (open < 0) open = 0;
-
-    reducedMotion.addEventListener('change', () => {
-      if (reducedMotion.matches) show(0);
-    });
-
-    let held = false;
-    holdUnderPointer(cycle, (next) => {
-      held = next;
-    });
-
-    const show = (next: number): void => {
-      frames.forEach((frame, index) => {
-        frame.dataset.active = String(index === next);
-        frame.setAttribute('aria-hidden', String(index !== next));
-      });
-      open = next;
-    };
-
-    window.setInterval(() => {
-      if (reducedMotion.matches || held) return;
-      if (!stillIsWatched(cycle)) return;
-      show((open + 1) % frames.length);
-    }, AUTO_ADVANCE_MS);
   }
 }
 
@@ -584,99 +562,6 @@ function fuzzyMatchIndexes(text: string, query: string): number[] | null {
   return queryIndex === query.length ? indexes : null;
 }
 
-function initFeatureTabs(): void {
-  for (const row of document.querySelectorAll<HTMLElement>('[data-feature-row]')) {
-    const tabs = Array.from(row.querySelectorAll<HTMLButtonElement>('[data-feature-tab]'));
-    const panels = Array.from(row.querySelectorAll<HTMLElement>('[data-feature-panel]'));
-    if (tabs.length < 2 || tabs.length !== panels.length) continue;
-
-    const select = (id: string): void => {
-      for (const tab of tabs) {
-        const on = tab.dataset.featureTab === id;
-        tab.dataset.active = on ? 'true' : 'false';
-        tab.setAttribute('aria-selected', String(on));
-        tab.tabIndex = on ? 0 : -1;
-      }
-      for (const panel of panels) {
-        const on = panel.dataset.featurePanel === id;
-        panel.dataset.active = on ? 'true' : 'false';
-        panel.setAttribute('aria-hidden', String(!on));
-      }
-    };
-
-    tabs.forEach((tab, index) => {
-      tab.addEventListener('click', () => {
-        select(tab.dataset.featureTab ?? '');
-      });
-      tab.addEventListener('keydown', (event) => {
-        const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-        if (step === 0 && event.key !== 'Home' && event.key !== 'End') return;
-        event.preventDefault();
-        const next =
-          event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? tabs.length - 1
-              : (index + step + tabs.length) % tabs.length;
-        const id = tabs[next].dataset.featureTab;
-        if (id === undefined) return;
-        select(id);
-        tabs[next].focus();
-      });
-    });
-  }
-}
-
-function initTreeHelp(): void {
-  const toggles = document.querySelectorAll<HTMLElement>('[data-tree-help-toggle]');
-  if (toggles.length === 0) return;
-
-  const dialogs: HTMLElement[] = [];
-
-  for (const toggle of toggles) {
-    const scope = toggle.closest<HTMLElement>('[data-window-canvas]');
-    if (scope === null) continue;
-    const dialog = scope.querySelector<HTMLElement>('[data-tree-help]');
-    if (dialog === null) continue;
-    dialogs.push(dialog);
-
-    const opener = { current: toggle };
-
-    const set = (open: boolean): void => {
-      if ((dialog.dataset.state === 'open') === open) return;
-      dialog.dataset.state = open ? 'open' : 'closed';
-      for (const other of scope.querySelectorAll<HTMLElement>('[data-tree-help-toggle]')) {
-        other.setAttribute('aria-expanded', open ? 'true' : 'false');
-      }
-      if (open) {
-        opener.current = toggle;
-        dialog.focus();
-      } else {
-        opener.current.focus();
-      }
-    };
-
-    toggle.addEventListener('click', () => {
-      set(dialog.dataset.state !== 'open');
-    });
-  }
-
-  if (dialogs.length === 0) return;
-  document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
-    for (const dialog of dialogs) {
-      if (dialog.dataset.state !== 'open') continue;
-      dialog.dataset.state = 'closed';
-      const scope = dialog.closest<HTMLElement>('[data-window-canvas]');
-      if (scope === null) continue;
-      for (const toggle of scope.querySelectorAll<HTMLElement>('[data-tree-help-toggle]')) {
-        toggle.setAttribute('aria-expanded', 'false');
-      }
-      scope.querySelector<HTMLElement>('[data-tree-help-toggle]')?.focus();
-    }
-  });
-}
-
 const HEADER_SCROLLED_AT_PX = 4;
 
 function initHeaderScroll(): void {
@@ -909,8 +794,7 @@ function initAppearanceStill(): void {
       setMenuOpen(false);
     });
   }
-  document.addEventListener('click', (event) => {
-    if (tabClickKeepsStillMenu(event, root)) return;
+  document.addEventListener('click', () => {
     setMenuOpen(false);
   });
   document.addEventListener('keydown', (event) => {
@@ -924,15 +808,13 @@ function initAppearanceStill(): void {
   render();
 }
 
-initFeatureTabs();
-initTreeHelp();
 initHeaderScroll();
 initThemeToggle();
 initWindowFits();
+initDetailCrops();
 initTranscriptClips();
 initViewModes();
 initMinimalDetails();
-initSessionCycle();
 initMinimaps();
 initSessionTrees();
 initSessionSwitcher();

@@ -285,18 +285,6 @@ export function sidebarRows(activeTitle: string): SessionRow[] {
   ];
 }
 
-export const switchSessions: { title: string; turns: Turn[] }[] = [
-  { title: 'Terminal panel resize jank', turns: historyTurns },
-  { title: 'Add the chat minimap', turns: treeTurns },
-  { title: 'Fix the tree header overlap', turns: heroTurns },
-];
-
-export const switchSessionRows: SessionRow[] = [
-  { title: 'Fix the tree header overlap', time: 'now' },
-  { title: 'Add the chat minimap', time: '4m' },
-  { title: 'Terminal panel resize jank', time: '18m' },
-];
-
 export const COPY_SESSION_TITLE = 'Copy file names from the Files tab';
 
 export const quoteTurns: Turn[] = [

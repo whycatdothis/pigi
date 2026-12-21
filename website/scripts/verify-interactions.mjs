@@ -56,7 +56,7 @@ const STILL_IDS = [
   'subagents',
   'terminal',
   'switcher',
-  'switch',
+  'minimap',
 ];
 
 const results = [];
@@ -64,14 +64,8 @@ function check(name, passed, detail = '') {
   results.push({ name, passed, detail });
 }
 
-// Brings a still forward by pressing its row's tab, scrolling it into view first.
+// Scrolls a card into view so its timers and hover targets are on screen.
 async function showStill(id) {
-  const tab = page.locator(`[data-feature-tab="${id}"]`);
-  if ((await tab.count()) > 0) {
-    await tab.first().click();
-    await page.waitForTimeout(350);
-    return;
-  }
   const panel = page.locator(`[data-feature-panel="${id}"]`);
   if ((await panel.count()) > 0) {
     await panel.first().scrollIntoViewIfNeeded();
@@ -108,265 +102,120 @@ async function showStill(id) {
 }
 
 {
-  // Tooltip content has `pointer-events: none`, so a `?` inside one could never be pressed
-  // yet stayed in the tab order. The only `?` belongs in the tree dialog header.
-  await showStill('tree');
-  const toggles = await page.evaluate(() =>
-    [...document.querySelectorAll('[data-tree-help-toggle]')].map((toggle) => {
-      const tooltip = toggle.closest('.app-tooltip');
-      return {
-        inTooltip: tooltip !== null,
-        inDialog: toggle.closest('[role="dialog"]') !== null,
-        visible: getComputedStyle(toggle).visibility !== 'hidden' && toggle.checkVisibility(),
-      };
-    }),
-  );
-  check(
-    'toolbar: no `?` is hidden inside a tooltip, where it cannot be pressed',
-    toggles.every((entry) => !entry.inTooltip),
-    JSON.stringify(toggles),
-  );
-  check(
-    'toolbar: the `?` that is left is in the tree dialog, and drawn',
-    toggles.length > 0 && toggles.every((entry) => entry.inDialog && entry.visible),
-    JSON.stringify(toggles),
-  );
-}
-
-{
-  // The toolbar check above brought the tree still forward; reload for the shipped state.
   await page.reload({ waitUntil: 'networkidle' });
   const expectedRows = [
-    { id: 'pi', panels: ['pi'] },
-    { id: 'yours', panels: ['appearance', 'views', 'packages'] },
-    { id: 'project', panels: ['files', 'git', 'quote'] },
-    { id: 'branch', panels: ['fork', 'tree', 'subagents'] },
-    { id: 'flow', panels: ['terminal', 'switcher', 'switch'] },
+    { id: 'pi', cards: ['pi'] },
+    { id: 'yours', cards: ['appearance', 'views', 'packages'] },
+    { id: 'project', cards: ['files', 'git', 'quote'] },
+    { id: 'branch', cards: ['fork', 'tree', 'subagents'] },
+    { id: 'flow', cards: ['terminal', 'switcher', 'minimap'] },
   ];
   const readShowcase = () =>
     page.evaluate(() =>
       [...document.querySelectorAll('[data-feature-row]')].map((row) => ({
         id: row.dataset.featureRow,
-        tabs: [...row.querySelectorAll('[data-feature-tab]')].map((tab) => ({
-          id: tab.dataset.featureTab,
-          active: tab.dataset.active === 'true',
-          selected: tab.getAttribute('aria-selected') === 'true',
-          tabbable: tab.tabIndex === 0,
-        })),
-        panels: [...row.querySelectorAll('[data-feature-panel]')].map((panel) => ({
-          id: panel.dataset.featurePanel,
-          active: panel.dataset.active === 'true',
-          shown: getComputedStyle(panel).visibility !== 'hidden',
-          ariaHidden: panel.getAttribute('aria-hidden') === 'true',
-        })),
+        cards: [...row.querySelectorAll('[data-feature-panel]')].map(
+          (panel) => panel.dataset.featurePanel,
+        ),
       })),
     );
 
   const atLoad = await readShowcase();
   check(
-    'features: five rows carry all thirteen stills, in order',
-    atLoad.length === ROW_COUNT &&
-      JSON.stringify(atLoad.map((row) => [row.id, row.panels.map((panel) => panel.id)])) ===
-        JSON.stringify(expectedRows.map((row) => [row.id, row.panels])),
-    JSON.stringify(atLoad.map((row) => [row.id, row.panels.map((panel) => panel.id)])),
-  );
-  check(
-    'features: every row opens on its first still, tab and window in step',
-    atLoad.every((row) => {
-      const shown = row.panels.filter((panel) => panel.shown).map((panel) => panel.id);
-      const active = row.panels.filter((panel) => panel.active).map((panel) => panel.id);
-      const first = row.panels[0].id;
-      const tabsInStep = row.tabs.every(
-        (tab, index) =>
-          tab.active === (index === 0) &&
-          tab.selected === (index === 0) &&
-          tab.tabbable === (index === 0),
-      );
-      return (
-        JSON.stringify(shown) === JSON.stringify([first]) &&
-        JSON.stringify(active) === JSON.stringify([first]) &&
-        row.panels.every((panel) => panel.ariaHidden === (panel.id !== first)) &&
-        tabsInStep
-      );
-    }),
+    'features: five sections carry all thirteen cards, in order',
+    atLoad.length === ROW_COUNT && JSON.stringify(atLoad) === JSON.stringify(expectedRows),
     JSON.stringify(atLoad),
   );
   check(
-    'features: every still id the tests use exists, once',
+    'features: every card id the tests use exists, once',
     STILL_IDS.every(
-      (id) => atLoad.flatMap((row) => row.panels).filter((panel) => panel.id === id).length === 1,
+      (id) => atLoad.flatMap((row) => row.cards).filter((card) => card === id).length === 1,
     ),
-    JSON.stringify(atLoad.flatMap((row) => row.panels).map((panel) => panel.id)),
+    JSON.stringify(atLoad.flatMap((row) => row.cards)),
   );
 
-  const columns = await page.evaluate(() =>
-    [...document.querySelectorAll('[data-feature-row]')].map((row) => {
-      const [copy, visual] = [...row.children].map((child) => child.getBoundingClientRect());
-      return {
-        copyLeft: Math.round(copy.left),
-        copyRight: Math.round(copy.right),
-        visualLeft: Math.round(visual.left),
-        visualRight: Math.round(visual.right),
-        copyWidth: Math.round(copy.width),
-        visualWidth: Math.round(visual.width),
-      };
-    }),
-  );
-  check(
-    'features: the copy and the window sit side by side, alternating sides, window wider',
-    columns.every(
-      (column, index) =>
-        column.visualWidth > column.copyWidth &&
-        (index % 2 === 0
-          ? column.copyRight <= column.visualLeft
-          : column.visualRight <= column.copyLeft),
-    ),
-    JSON.stringify(columns),
-  );
-
-  const fits = await page.evaluate(() => ({
+  const layout = await page.evaluate(() => ({
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    panels: [...document.querySelectorAll('[data-feature-panel]')].map((panel) => {
-      const box = panel.getBoundingClientRect();
-      const window_ = panel
-        .querySelector('[data-window-canvas]')
-        ?.firstElementChild?.getBoundingClientRect();
+    sections: [...document.querySelectorAll('[data-feature-row]')].map((row) => {
+      const [copy, ...cards] = [...row.children].map((child) => child.getBoundingClientRect());
       return {
-        id: panel.dataset.featurePanel,
-        width: Math.round(box.width),
-        inside:
-          window_ !== undefined && window_.left >= box.left - 1 && window_.right <= box.right + 1,
+        id: row.dataset.featureRow,
+        copyWidth: Math.round(copy.width),
+        cardWidth: Math.round(cards[0].width),
+        cards: cards.length,
+        copyBesideFirstCard: cards[0].left >= copy.right - 1,
+        paired: cards.length === 1 || cards[1].left <= cards[0].left + 1,
+        cardsAligned: cards.every((card) => Math.abs(card.width - cards[0].width) <= 1),
       };
     }),
   }));
   check(
-    'features: every window fits the bay it sits in, and nothing scrolls sideways',
-    fits.overflow === 0 && fits.panels.every((panel) => panel.inside && panel.width > 300),
-    JSON.stringify(fits),
+    'features: the copy sits beside the first card, the cards paired in one column each',
+    layout.overflow === 0 &&
+      layout.sections.every(
+        (section) =>
+          section.copyBesideFirstCard &&
+          section.paired &&
+          section.cardsAligned &&
+          Math.abs(section.cardWidth - section.copyWidth) <= 1 &&
+          section.cardWidth > 500,
+      ),
+    JSON.stringify(layout),
   );
 
-  const fluid = await page.evaluate(() =>
-    [...document.querySelectorAll('[data-window-canvas]')].map((canvas) => ({
-      width: Math.round(canvas.getBoundingClientRect().width),
-      transform: getComputedStyle(canvas).transform,
-    })),
+  const crops = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-feature-panel]')].map((panel) => {
+      const frame = panel.querySelector('.detail-frame');
+      const box = panel.querySelector('[data-detail-box]');
+      const canvas = panel.querySelector('[data-detail-canvas]');
+      const [, , width, height] = frame.dataset.detailCrop.split(' ').map(Number);
+      const frameBox = frame.getBoundingClientRect();
+      const boxBox = box.getBoundingClientRect();
+      return {
+        id: panel.dataset.featurePanel,
+        ready: frame.dataset.cropReady === 'true',
+        inside:
+          boxBox.left >= frameBox.left - 1 &&
+          boxBox.right <= frameBox.right + 1 &&
+          boxBox.top >= frameBox.top - 1 &&
+          boxBox.bottom <= frameBox.bottom + 1,
+        scaled: getComputedStyle(canvas).transform !== 'none',
+        canvasWidth: canvas.offsetWidth,
+        region: width < canvas.offsetWidth || height < 800,
+        frameHeight: Math.round(frameBox.height),
+        boxHeight: Math.round(boxBox.height),
+      };
+    }),
   );
   check(
-    'features: at desktop width every window is laid out fluidly, never scaled',
-    fluid.length === 16 && fluid.every((entry) => entry.transform === 'none' && entry.width > 680),
-    JSON.stringify(fluid.slice(0, 4)),
+    'features: every card clips a scaled crop of its window to the crop box',
+    crops.every(
+      (crop) =>
+        crop.ready &&
+        crop.inside &&
+        crop.scaled &&
+        crop.canvasWidth >= 680 &&
+        Math.abs(crop.frameHeight - crop.boxHeight) <= 1,
+    ),
+    JSON.stringify(crops),
+  );
+  check(
+    'features: no card is a whole app window — every one is a region of it',
+    crops.length === STILL_IDS.length && crops.every((crop) => crop.region),
+    JSON.stringify(crops.map((crop) => [crop.id, crop.region])),
   );
 
   await showStill('views');
-  const switched = await readShowcase();
-  const viewsRow = switched.find((row) => row.id === 'yours');
-  check(
-    'features: a tab brings its window forward, moves the selection, and hides the rest',
-    viewsRow !== undefined &&
-      JSON.stringify(viewsRow.panels.filter((panel) => panel.shown).map((panel) => panel.id)) ===
-        JSON.stringify(['views']) &&
-      JSON.stringify(viewsRow.panels.filter((panel) => panel.active).map((panel) => panel.id)) ===
-        JSON.stringify(['views']) &&
-      JSON.stringify(viewsRow.tabs.filter((tab) => tab.selected).map((tab) => tab.id)) ===
-        JSON.stringify(['views']) &&
-      viewsRow.tabs.every((tab) => tab.active === tab.selected && tab.tabbable === tab.selected) &&
-      viewsRow.panels.every((panel) => panel.ariaHidden === !panel.active),
-    JSON.stringify(viewsRow),
-  );
-
-  const hiddenState = await page.evaluate(() => {
-    const all = [...document.querySelectorAll('[data-feature-panel]')];
-    const hidden = all.filter((panel) => panel.getAttribute('aria-hidden') === 'true');
-    const active = all.filter((panel) => panel.dataset.active === 'true');
-    return {
-      hiddenCount: hidden.length,
-      activeCount: active.length,
-      activeVisible: active.every((panel) => getComputedStyle(panel).visibility !== 'hidden'),
-      hiddenClear: hidden.every(
-        (panel) =>
-          getComputedStyle(panel).visibility === 'hidden' &&
-          [...panel.querySelectorAll('button, a, input, [tabindex]')].every(
-            (control) => !control.checkVisibility({ visibilityProperty: true }),
-          ),
-      ),
-    };
-  });
-  check(
-    'features: hidden panels are aria-hidden and none of their controls is drawn or tabbable',
-    hiddenState.hiddenCount === STILL_IDS.length - ROW_COUNT &&
-      hiddenState.activeCount === ROW_COUNT &&
-      hiddenState.activeVisible &&
-      hiddenState.hiddenClear,
-    JSON.stringify(hiddenState),
-  );
-
-  await page.locator('[data-feature-tab="views"]').focus();
-  await page.keyboard.press('ArrowRight');
-  const keyboard = await page.evaluate(() => {
-    const row = document.querySelector('[data-feature-row="yours"]');
-    return {
-      selected: [...row.querySelectorAll('[data-feature-tab]')]
-        .filter((tab) => tab.getAttribute('aria-selected') === 'true')
-        .map((tab) => tab.dataset.featureTab),
-      shown: [...row.querySelectorAll('[data-feature-panel]')]
-        .filter((panel) => getComputedStyle(panel).visibility !== 'hidden')
-        .map((panel) => panel.dataset.featurePanel),
-      focused: document.activeElement?.dataset?.featureTab,
-    };
-  });
-  check(
-    'features: the arrow keys move to the next still and leave the focus on its tab',
-    JSON.stringify(keyboard) ===
-      JSON.stringify({ selected: ['packages'], shown: ['packages'], focused: 'packages' }),
-    JSON.stringify(keyboard),
-  );
-  await showStill('appearance');
-
-  const cycleStart = await page.evaluate(() => {
-    const frames = [...document.querySelectorAll('[data-session-frame]')];
-    return frames.filter((frame) => frame.dataset.active === 'true').length;
-  });
-  check('switch: one session frame is drawn at rest', cycleStart === 1, String(cycleStart));
-
-  await showStill('switch');
-  const cycleState = () =>
-    page.evaluate(() => {
-      const frames = [...document.querySelectorAll('[data-session-frame]')];
-      const open = frames.findIndex((frame) => frame.dataset.active === 'true');
-      const check = (frame) =>
-        [...frame.querySelectorAll('[data-sidebar-row]')]
-          .filter((row) => row.querySelector('[data-active]') !== null)
-          .map((row) => row.dataset.sidebarRow);
-      return {
-        open,
-        openCount: frames.filter((frame) => frame.dataset.active === 'true').length,
-        title: frames[open].querySelector('[data-window-title]').dataset.windowTitle,
-        rows: frames.map((frame) =>
-          [...frame.querySelectorAll('[data-sidebar-row]')].map((row) => row.dataset.sidebarRow),
-        ),
-        selected: check(frames[open]),
-      };
-    });
-
-  // Pointer off the still (hover pauses it), then wait past one advance.
-  await page.mouse.move(4, 4);
-  const firstCycle = await cycleState();
-  await page.waitForTimeout(1700);
-  const secondCycle = await cycleState();
-  check(
-    'switch: the still opens another session on its own',
-    firstCycle.openCount === 1 &&
-      secondCycle.openCount === 1 &&
-      secondCycle.open !== firstCycle.open,
-    JSON.stringify({ first: firstCycle.open, second: secondCycle.open }),
+  const shown = await page.evaluate(
+    () =>
+      [...document.querySelectorAll('[data-feature-panel]')].filter(
+        (panel) => getComputedStyle(panel).visibility !== 'hidden',
+      ).length,
   );
   check(
-    'switch: the list stays put while the selection moves through it',
-    firstCycle.rows.length === 3 &&
-      JSON.stringify(firstCycle.rows) === JSON.stringify(secondCycle.rows) &&
-      secondCycle.selected.length === 1 &&
-      secondCycle.selected[0] === secondCycle.title,
-    JSON.stringify({ rows: secondCycle.rows, selected: secondCycle.selected }),
+    'features: every card is on the page at once, nothing hidden behind a tab',
+    shown === STILL_IDS.length,
+    `shown=${shown}`,
   );
 
   const lists = await page.evaluate(() =>
@@ -417,11 +266,10 @@ async function showStill(id) {
     JSON.stringify(sessionLists.map((list) => [list.title, list.count, list.selected])),
   );
 
-  // `- 3`: the switch still's three sessions have no fork.
   const forkLists = sessionLists.filter((list) => !isSubagentList(list));
   check(
     'sidebar: the fork is listed under the session it came from',
-    forkLists.filter((list) => list.forks.length === 1).length === forkLists.length - 3,
+    forkLists.length > 0 && forkLists.every((list) => list.forks.length === 1),
     JSON.stringify(forkLists.map((list) => list.forks)),
   );
   const subagentList = sessionLists.find(isSubagentList);
@@ -449,18 +297,16 @@ async function showStill(id) {
     String(await menu.getAttribute('data-open')),
   );
 
-  // A tab in another row is a click outside this still: the open menu closes and does
-  // not reopen on return; the toolbar trigger opens it again.
-  await showStill('terminal');
-  const closedByOtherRow = await menu.getAttribute('data-open');
-  await showStill('views');
-  const closedOnReturn = await menu.getAttribute('data-open');
+  // A click on the page, or in another card, is a click outside this still: the open
+  // menu closes and does not reopen; the toolbar trigger opens it again.
+  await page.click('[data-feature-panel="terminal"] .feature-card-title');
+  const closedByOtherCard = await menu.getAttribute('data-open');
   await page.click('[data-view-modes] [data-view-menu-trigger]');
   const reopenedByTrigger = await menu.getAttribute('data-open');
   check(
-    'view modes: a tab in another row is an outside click, and the trigger reopens the menu',
-    closedByOtherRow === 'false' && closedOnReturn === 'false' && reopenedByTrigger === 'true',
-    `otherRow=${closedByOtherRow} returned=${closedOnReturn} reopened=${reopenedByTrigger}`,
+    'view modes: a click outside the card closes the menu, and the trigger reopens it',
+    closedByOtherCard === 'false' && reopenedByTrigger === 'true',
+    `otherCard=${closedByOtherCard} reopened=${reopenedByTrigger}`,
   );
 
   const density = () =>
@@ -651,47 +497,8 @@ async function showStill(id) {
 }
 
 {
-  await showStill('tree');
-  const dialog = page.locator('[data-tree-help]');
-  const closed = await dialog.getAttribute('data-state');
-  const hidden = await dialog.isVisible();
-  check(
-    'tree help: it ships closed, the way the app is until the `?` is clicked',
-    closed === 'closed' && !hidden,
-    `state=${closed} visible=${hidden}`,
-  );
-
-  await page.locator('[data-tree-dialog] [data-tree-help-toggle]').first().click();
-  await page.waitForTimeout(300);
-  const opened = await dialog.getAttribute('data-state');
-  const visible = await dialog.isVisible();
-  check(
-    'tree help: the ? in the tree opens it',
-    opened === 'open' && visible,
-    `state=${opened} visible=${visible}`,
-  );
-
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(300);
-  const escaped = await dialog.getAttribute('data-state');
-  check('tree help: escape closes it', escaped === 'closed', String(escaped));
-}
-
-{
-  await showStill('switch');
-  // Reduced motion holds the still on session 0, the long one the minimap is drawn for.
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.waitForTimeout(200);
-  const openSession = await page.evaluate(() => {
-    const frames = [...document.querySelectorAll('[data-session-frame]')];
-    return frames.find((frame) => frame.dataset.active === 'true')?.dataset.sessionIndex;
-  });
-  check(
-    'minimap: the still holds the long session for a reader who asked for less motion',
-    openSession === '0',
-    `open=${openSession}`,
-  );
-  const scope = page.locator('[data-session-frame][data-active="true"] [data-minimap-scope]');
+  await showStill('minimap');
+  const scope = page.locator('[data-feature-panel="minimap"] [data-minimap-scope]');
   const litIndex = () =>
     scope
       .locator('[data-minimap-bar]')
@@ -918,36 +725,6 @@ async function showStill(id) {
   await switcher.locator('[data-switcher-input]').press('Escape');
   const reset = await visibleRows();
   check('switcher: escape clears the query', reset === 9, `visible=${reset}`);
-}
-
-{
-  await showStill('tree');
-  const toggle = page.locator('[data-tree-help-toggle]');
-  const dialog = page.locator('[data-tree-help]');
-  await toggle.click();
-  await page.waitForTimeout(200);
-  const opened = await dialog.evaluate((node) => ({
-    state: node.dataset.state,
-    focused: document.activeElement === node,
-  }));
-  check(
-    'tree help: the `?` opens the dialog and focus moves into it',
-    opened.state === 'open' && opened.focused,
-    JSON.stringify(opened),
-  );
-
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(200);
-  const closed = await page.evaluate(() => ({
-    state: document.querySelector('[data-tree-help]').dataset.state,
-    onToggle: document.activeElement?.matches('[data-tree-help-toggle]') ?? false,
-    expanded: document.activeElement?.getAttribute('aria-expanded'),
-  }));
-  check(
-    'tree help: Escape closes it and puts focus back on the `?`',
-    closed.state === 'closed' && closed.onToggle && closed.expanded === 'false',
-    JSON.stringify(closed),
-  );
 }
 
 {
@@ -1264,6 +1041,8 @@ async function showStill(id) {
 }
 
 {
+  // Without the script a card cannot be cropped, so its frame keeps the CSS aspect
+  // ratio it was built with: the page still reads, and every card still holds its window.
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     javaScriptEnabled: false,
@@ -1271,18 +1050,24 @@ async function showStill(id) {
   const stillPage = await context.newPage();
   await stillPage.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
   const withoutScript = await stillPage.evaluate(() => ({
-    rows: [...document.querySelectorAll('[data-feature-row]')].map((row) => ({
-      shown: [...row.querySelectorAll('[data-feature-panel]')]
-        .filter((panel) => getComputedStyle(panel).visibility !== 'hidden')
-        .map((panel) => panel.dataset.featurePanel),
-      first: row.querySelector('[data-feature-panel]')?.dataset.featurePanel,
-    })),
+    cards: [...document.querySelectorAll('[data-feature-panel]')].map((panel) => {
+      const frame = panel.querySelector('.detail-frame');
+      return {
+        id: panel.dataset.featurePanel,
+        window: frame?.querySelector('[data-window-fit]') !== null,
+        title: panel.querySelector('.feature-card-title')?.textContent.trim() ?? '',
+        copy: panel.querySelector('.feature-card-copy')?.textContent.trim() ?? '',
+        reserved: Math.round(frame.getBoundingClientRect().height),
+      };
+    }),
   }));
   check(
-    'features: without the script each row still shows its first still, and only it',
-    withoutScript.rows.length === ROW_COUNT &&
-      withoutScript.rows.every((row) => JSON.stringify(row.shown) === JSON.stringify([row.first])),
-    JSON.stringify(withoutScript.rows),
+    'features: without the script every card still holds its window, its title and its copy',
+    withoutScript.cards.length === STILL_IDS.length &&
+      withoutScript.cards.every(
+        (card) => card.window && card.title !== '' && card.copy !== '' && card.reserved > 100,
+      ),
+    JSON.stringify(withoutScript.cards.map((card) => [card.id, card.reserved])),
   );
   await context.close();
 }
@@ -1293,164 +1078,128 @@ async function showStill(id) {
 
   const measured = await phone.evaluate(() => {
     const round = (value) => Math.round(value);
-    const windows = [...document.querySelectorAll('[data-window-fit]')].map((fit) => {
-      const canvas = fit.querySelector('[data-window-canvas]');
-      const window_ = canvas.firstElementChild;
-      const fitBox = fit.getBoundingClientRect();
-      const windowBox = window_.getBoundingClientRect();
-      // 680 is the app's minimum width; divide the scale out to get drawn sizes.
-      const scale = windowBox.width / 680;
-      const sidebar = window_.querySelector('aside');
+    const hero = document.querySelector('main > section:first-of-type [data-window-fit]');
+    const heroBox = hero.getBoundingClientRect();
+    const heroCanvas = hero.querySelector('[data-window-canvas]');
+    const cards = [...document.querySelectorAll('[data-feature-panel]')].map((panel) => {
+      const frame = panel.querySelector('.detail-frame');
+      const box = panel.querySelector('[data-detail-box]');
+      const frameBox = frame.getBoundingClientRect();
+      const boxBox = box.getBoundingClientRect();
       return {
-        canvasWidth: canvas.style.width,
-        fitWidth: round(fitBox.width),
-        fitHeight: round(fitBox.height),
-        windowWidth: round(windowBox.width / scale),
-        windowHeight: round(windowBox.height / scale),
-        scale: Number(scale.toFixed(3)),
-        sidebarWidth: round(sidebar.getBoundingClientRect().width / scale),
-        dialogsOutside: [...window_.querySelectorAll('[role="dialog"]')]
-          .map((dialog) => dialog.getBoundingClientRect())
-          .filter(
-            (box) =>
-              box.left < windowBox.left - 1 ||
-              box.right > windowBox.right + 1 ||
-              box.top < windowBox.top - 1 ||
-              box.bottom > windowBox.bottom + 1,
-          ).length,
+        id: panel.dataset.featurePanel,
+        fills: Math.abs(boxBox.width - frameBox.width) <= 1,
+        inside: boxBox.left >= frameBox.left - 1 && boxBox.right <= frameBox.right + 1,
       };
     });
     return {
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      windows,
+      heroScale: Number((heroBox.width / 680).toFixed(3)),
+      heroScaled: getComputedStyle(heroCanvas).transform !== 'none',
+      heroHeight: round(heroBox.height),
+      cards,
     };
   });
 
-  const { windows } = measured;
   check(
     'phone: the page never scrolls sideways',
     measured.overflow === 0,
     `overflow ${measured.overflow}px`,
   );
   check(
-    "phone: every window is the app's 680px minimum, scaled to the column",
-    windows.length > 0 &&
-      windows.every(
-        (window_) =>
-          window_.canvasWidth === '680px' &&
-          window_.windowWidth === 680 &&
-          window_.scale > 0.4 &&
-          window_.scale < 0.6,
-      ),
-    JSON.stringify(windows.map((window_) => [window_.canvasWidth, window_.scale])),
+    "phone: the hero window is the app's 680px minimum, scaled to the column",
+    measured.heroScaled &&
+      measured.heroScale > 0.4 &&
+      measured.heroScale < 0.6 &&
+      Math.abs(measured.heroHeight - Math.round(800 * measured.heroScale)) <= 2,
+    JSON.stringify({ scale: measured.heroScale, height: measured.heroHeight }),
   );
   check(
-    'phone: the canvas keeps the app 800px tall',
-    windows.every((window_) => window_.windowHeight === 800),
-    JSON.stringify(windows.map((window_) => window_.windowHeight)),
-  );
-  check(
-    'phone: the wrapper reserves the scaled height, not the app height',
-    windows.every((window_) => Math.abs(window_.fitHeight - Math.round(800 * window_.scale)) <= 2),
-    JSON.stringify(windows.map((window_) => [window_.fitHeight, window_.scale])),
-  );
-  check(
-    'phone: the sidebar is drawn in every window',
-    windows.every((window_) => window_.sidebarWidth === 244),
-    JSON.stringify(windows.map((window_) => window_.sidebarWidth)),
-  );
-  check(
-    'phone: no dialog leaves the window it belongs to',
-    windows.every((window_) => window_.dialogsOutside === 0),
-    JSON.stringify(windows.map((window_) => window_.dialogsOutside)),
-  );
-
-  await phone.locator('[data-feature-tab="packages"]').click();
-  await phone.waitForTimeout(400);
-  const phoneStills = await phone.evaluate(() => {
-    const row = document.querySelector('[data-feature-row="yours"]');
-    return {
-      shown: [...row.querySelectorAll('[data-feature-panel]')]
-        .filter((panel) => getComputedStyle(panel).visibility !== 'hidden')
-        .map((panel) => panel.dataset.featurePanel),
-      tab: [...row.querySelectorAll('[data-feature-tab]')]
-        .filter((tab) => tab.getAttribute('aria-selected') === 'true')
-        .map((tab) => tab.dataset.featureTab),
-    };
-  });
-  check(
-    'features: on a phone the tabs still swap one window for another',
-    JSON.stringify(phoneStills) === JSON.stringify({ shown: ['packages'], tab: ['packages'] }),
-    JSON.stringify(phoneStills),
+    'phone: every card crop fills the card it sits in',
+    measured.cards.length === STILL_IDS.length &&
+      measured.cards.every((card) => card.fills && card.inside),
+    JSON.stringify(measured.cards.filter((card) => !card.fills || !card.inside)),
   );
 
   const tablet = await browser.newPage({ viewport: { width: 768, height: 900 } });
   await tablet.goto(`http://localhost:${port}/`, { waitUntil: 'networkidle' });
   const stacked = await tablet.evaluate(() => {
-    const row = document.querySelector('[data-feature-row]');
-    const copy = row.children[0].getBoundingClientRect();
-    const bay = row.children[1];
-    const bayBox = bay.getBoundingClientRect();
-    const fit = bay.querySelector('[data-window-fit]');
-    const canvas = fit.querySelector('[data-window-canvas]');
+    const sections = [...document.querySelectorAll('[data-feature-row]')].map((row) => {
+      const [copy, ...cards] = [...row.children].map((child) => child.getBoundingClientRect());
+      return {
+        id: row.dataset.featureRow,
+        copyAbove: cards.every((card) => copy.bottom <= card.top),
+        cardColumns: new Set(cards.map((card) => Math.round(card.left))).size,
+      };
+    });
     return {
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      copyAbove: copy.bottom <= bayBox.top,
-      fitWidth: Math.round(fit.getBoundingClientRect().width),
-      windowWidth: Math.round(canvas.firstElementChild.getBoundingClientRect().width),
-      scaled: getComputedStyle(canvas).transform !== 'none',
+      sections,
     };
   });
   check(
-    'tablet: rows stack copy over the window, which is drawn at the 680px column it has',
+    'tablet: the copy stacks over the cards, and the cards share one column',
     stacked.overflow === 0 &&
-      stacked.copyAbove &&
-      stacked.fitWidth === 680 &&
-      stacked.windowWidth === 680 &&
-      !stacked.scaled,
-    JSON.stringify(stacked),
+      stacked.sections.every((section) => section.copyAbove && section.cardColumns === 1),
+    JSON.stringify(stacked.sections),
   );
 
-  // Side by side only starts at xl; the 8fr column must already hold the app's 680px
-  // minimum there, or the toolbar drops its view-mode trigger and the window scales.
-  for (const width of [1024, 1200, 1280]) {
+  for (const width of [1024, 1280]) {
     const mid = await browser.newPage({ viewport: { width, height: 900 } });
     await mid.goto(`http://localhost:${port}/`, { waitUntil: 'networkidle' });
-    await mid.locator('[data-feature-tab="views"]').click();
-    await mid.waitForTimeout(400);
-    const measuredMid = await mid.evaluate(() => {
-      const rows = [...document.querySelectorAll('[data-feature-row]')].map((row) => {
-        const [copy, bay] = [...row.children].map((child) => child.getBoundingClientRect());
+    const measuredMid = await mid.evaluate(() => ({
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      sections: [...document.querySelectorAll('[data-feature-row]')].map((row) => {
+        const [copy, ...cards] = [...row.children];
+        const copyBox = copy.getBoundingClientRect();
+        const cardBoxes = cards.map((card) => card.getBoundingClientRect());
         return {
-          stacked: copy.bottom <= bay.top,
-          sideBySide: copy.right <= bay.left || bay.right <= copy.left,
-          fits: [...row.querySelectorAll('[data-window-fit]')].map((fit) => ({
-            width: Math.round(fit.getBoundingClientRect().width),
-            scaled:
-              getComputedStyle(fit.querySelector('[data-window-canvas]')).transform !== 'none',
-          })),
+          id: row.dataset.featureRow,
+          beside: cardBoxes[0].left >= copyBox.right - 1,
+          width: Math.round(cardBoxes[0].width),
+          fitsCard: cards.every((card) => {
+            const frame = card.querySelector('.detail-frame').getBoundingClientRect();
+            const box = card.querySelector('[data-detail-box]').getBoundingClientRect();
+            return (
+              box.width <= frame.width + 1 &&
+              box.left >= frame.left - 1 &&
+              box.right <= frame.right + 1 &&
+              Math.abs(box.height - frame.height) <= 1
+            );
+          }),
         };
-      });
-      const trigger = document.querySelector(
-        '[data-feature-row="yours"] [data-feature-panel="views"] [data-view-menu-trigger]',
-      );
-      return {
-        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        rows,
-        triggerVisible: trigger !== null && trigger.checkVisibility({ visibilityProperty: true }),
-      };
-    });
-    const sideBySide = width >= 1280;
+      }),
+      trigger: (() => {
+        const button = document.querySelector(
+          '[data-feature-panel="views"] [data-view-menu-trigger]',
+        );
+        return button !== null && button.checkVisibility({ visibilityProperty: true });
+      })(),
+      triggerInCrop: (() => {
+        const panel = document.querySelector('[data-feature-panel="views"]');
+        const button = panel.querySelector('[data-view-menu-trigger]').getBoundingClientRect();
+        const frame = panel.querySelector('.detail-frame').getBoundingClientRect();
+        return (
+          button.left >= frame.left - 1 &&
+          button.right <= frame.right + 1 &&
+          button.top >= frame.top - 1 &&
+          button.bottom <= frame.bottom + 1
+        );
+      })(),
+    }));
     check(
-      `mid-width ${width}: the window keeps its fluid 680px+ layout and the view-mode button is drawn`,
+      `mid-width ${width}: the copy sits beside two card columns, each crop inside its card`,
       measuredMid.overflow === 0 &&
-        measuredMid.rows.every(
-          (row) =>
-            (sideBySide ? row.sideBySide : row.stacked) &&
-            row.fits.every((fit) => fit.width >= 680 && !fit.scaled),
+        measuredMid.sections.every(
+          (section) => section.beside && section.width > 400 && section.fitsCard,
         ) &&
-        measuredMid.triggerVisible,
-      JSON.stringify(measuredMid.rows[1]),
+        measuredMid.trigger &&
+        measuredMid.triggerInCrop,
+      JSON.stringify({
+        trigger: measuredMid.trigger,
+        triggerInCrop: measuredMid.triggerInCrop,
+        section: measuredMid.sections[1],
+      }),
     );
     await mid.close();
   }
