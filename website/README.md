@@ -210,7 +210,7 @@ Nobody searches for "pigi"; they search for what it is. So the title and the des
 category — `pigi — a pi agent GUI for macOS`, a "sleek pi GUI for macOS" — and the structured data
 (`SoftwareApplication` in `BaseLayout.astro`) carries the same phrases as `alternateName`: `pi agent
 GUI`, `pi GUI`, `pigi GUI for pi`. The rest of the object is what the page can honestly claim: a
-free, arm64 macOS developer application, licensed Apache-2.0, not affiliated with pi's authors.
+free, arm64 macOS developer application, licensed MITNC-1.0, not affiliated with pi's authors.
 
 Only the home page describes the app; the changelog keeps its own title and description, because a
 release log is not the thing being searched for.

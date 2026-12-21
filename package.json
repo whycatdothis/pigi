@@ -5,7 +5,7 @@
   "description": "A high performance pi GUI",
   "main": "./out/main/index.js",
   "author": "whycatdothis",
-  "license": "Apache-2.0",
+  "license": "SEE LICENSE IN LICENSE",
   "homepage": "https://pigi.pink",
   "scripts": {
     "check": "npm run typecheck && node scripts/checkDesignTokens.mjs && node scripts/checkLockfileRegistry.mjs && node scripts/checkImports.mjs && node scripts/checkFileSize.mjs && node scripts/checkDangerousApis.mjs && npm run lint:fix && npm run format",

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="GitHub License" src="https://img.shields.io/github/license/whycatdothis/pigi?style=flat-square&color=blue">
+  <a href="./LICENSE"><img alt="License: MITNC-1.0" src="https://img.shields.io/badge/License-MITNC--1.0-red.svg"></a>
   <img alt="GitHub Release" src="https://img.shields.io/github/v/release/whycatdothis/pigi?style=flat-square&color=blue">
 </p>
 
@@ -56,4 +56,4 @@ npm run build:mac
 
 ## License
 
-[Apache 2.0](./LICENSE)
+[MITNC-1.0](./LICENSE)

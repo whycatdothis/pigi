@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- pigi is now licensed under MITNC-1.0 (MIT + NO CLAUDE): MIT-style terms for everyone except Anthropic, PBC. The website's licence label, footer link and licence notice follow the swap, and robots.txt turns away the Anthropic crawlers.
+
 ## [0.6.30] - 2026-12-17
 
 ### Fixed

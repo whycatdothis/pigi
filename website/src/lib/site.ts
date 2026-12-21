@@ -6,7 +6,7 @@ export const RELEASES_URL = `${REPO_URL}/releases`;
 export const DOWNLOAD_URL = `${RELEASES_URL}/latest/download/pigi-arm64.dmg`;
 export const PI_URL = 'https://pi.dev';
 
-export const LICENSE_NAME = 'Apache-2.0';
+export const LICENSE_NAME = 'MITNC-1.0';
 export const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
 
 // Cookieless, so no consent banner.
