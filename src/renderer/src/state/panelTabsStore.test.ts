@@ -60,6 +60,16 @@ describe('panelTabsStore', () => {
     expect(usePanelTabsStore.getState().activeTabBySide.right).toBe(first[0]);
   });
 
+  it('focuses an existing left Quotes tab instead of creating a second one', () => {
+    const store = usePanelTabsStore.getState();
+    store.moveTab('quote-default', 'left', 1);
+    const side = focusQuoteTab();
+    const state = usePanelTabsStore.getState();
+    expect(side).toBe('left');
+    expect(state.activeTabBySide.left).toBe('quote-default');
+    expect(state.tabsBySide.right).toEqual([]);
+  });
+
   it('clears a consumed pending input without touching other tabs', () => {
     const store = usePanelTabsStore.getState();
     const sideChat = store.addTab('sideChat', 'right', {

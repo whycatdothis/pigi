@@ -1,6 +1,12 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import type { PromptInput, ModelInfo, ThinkingLevel } from '../../../../shared/ipcContract';
+import type {
+  PromptInput,
+  ModelInfo,
+  ModelCatalogSnapshot,
+  SessionOptions,
+  ThinkingLevel,
+} from '../../../../shared/ipcContract';
 import { useAppStore } from '../../state/appStore';
 import { useTranscript, ensureTranscriptSession } from '../../hooks/useTranscript';
 import {
@@ -12,7 +18,12 @@ import {
 import {
   abort,
   followUp,
+  getModelCatalog,
+  getSessionOptions,
+  getState,
+  onModelCatalogUpdated,
   prompt,
+  refreshModelCatalog,
   setModel,
   setThinkingLevel,
   steer,
@@ -24,7 +35,7 @@ import { usePanelWorkspace } from '../tabs/PanelWorkspaceContext';
 
 const NO_SKILLS: never[] = [];
 const NO_MODELS: ModelInfo[] = [];
-const NO_THINKING: ThinkingLevel[] = [];
+const NO_OPTIONS_THINKING: ThinkingLevel[] = [];
 
 function extractHistory(nodes: ReturnType<typeof useTranscript>['state']['nodes']): string[] {
   return nodes
@@ -35,14 +46,14 @@ function extractHistory(nodes: ReturnType<typeof useTranscript>['state']['nodes'
 
 /** A forked session shown beside the main chat, with its own composer. */
 export default function SideChatPanel({
-  tabId,
   sessionPath,
   pendingInput,
+  active,
   onConsumePendingInput,
 }: {
-  tabId: string;
   sessionPath: string;
   pendingInput: PromptInput | null;
+  active: boolean;
   onConsumePendingInput: () => void;
 }): React.JSX.Element {
   const workspace = usePanelWorkspace();
@@ -53,8 +64,65 @@ export default function SideChatPanel({
   const [restoreInputs, setRestoreInputs] = useState<PromptInput[] | null>(
     pendingInput ? [pendingInput] : null,
   );
-  const [lastModel, setLastModel] = useState<ModelInfo | null>(null);
-  const [lastThinking, setLastThinking] = useState<ThinkingLevel | null>(null);
+  const [sessionOptions, setSessionOptions] = useState<SessionOptions | null>(null);
+  const [catalogModels, setCatalogModels] = useState<ModelInfo[]>([]);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!sessionPath) return;
+    let cancelled = false;
+    void getSessionOptions(sessionPath)
+      .then((options) => {
+        if (!cancelled) setSessionOptions(options);
+      })
+      .catch((error) => console.error('Failed to load side chat options:', error));
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionPath]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const apply = (snapshot: ModelCatalogSnapshot): void => {
+      if (!cancelled) setCatalogModels(snapshot.models);
+    };
+    void getModelCatalog()
+      .then(apply)
+      .catch((error) => console.error('Failed to load model catalog:', error));
+    const unsubscribe = onModelCatalogUpdated(apply);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, []);
+
+  const refreshSession = useCallback(async () => {
+    if (!sessionPath) return;
+    try {
+      const [state, options] = await Promise.all([
+        getState(sessionPath),
+        getSessionOptions(sessionPath),
+      ]);
+      if (!mountedRef.current) return;
+      useAppStore.getState().updateSession(sessionPath, {
+        model: state.model,
+        thinkingLevel: state.thinkingLevel,
+        contextUsage: state.contextUsage,
+        autoCompactionEnabled: state.autoCompactionEnabled,
+        messageCount: state.messageCount,
+      });
+      setSessionOptions(options);
+    } catch (error) {
+      console.error('Failed to refresh side chat state:', error);
+    }
+  }, [sessionPath]);
 
   const userHistory = useMemo(() => extractHistory(transcript.nodes), [transcript.nodes]);
   const cwd = session?.cwd ?? workspace.activeCwd;
@@ -117,42 +185,66 @@ export default function SideChatPanel({
     if (sessionPath) void abort(sessionPath).catch(() => {});
   }, [sessionPath]);
   const handleNoopSlash = useCallback(() => {}, []);
-  const handleRequestModelRefresh = useCallback(() => {}, []);
   const handleRefreshGitBranch = useCallback(() => Promise.resolve(), []);
+  const handleRequestModelRefresh = useCallback(() => {
+    void refreshModelCatalog()
+      .then((snapshot) => {
+        if (mountedRef.current) setCatalogModels(snapshot.models);
+      })
+      .catch((error) => console.error('Failed to refresh model catalog:', error));
+  }, []);
   const handleSelectModel = useCallback(
     (model: ModelInfo) => {
-      setLastModel(model);
       if (!sessionPath) return;
-      void setModel(sessionPath, model.provider, model.id).catch((error) => {
-        toast.error(error instanceof Error ? error.message : 'Failed to set the model');
-      });
+      useAppStore.getState().updateSession(sessionPath, { model });
+      void setModel(sessionPath, model.provider, model.id)
+        .then(() => refreshSession())
+        .catch((error) => {
+          toast.error(error instanceof Error ? error.message : 'Failed to set the model');
+          void refreshSession();
+        });
     },
-    [sessionPath],
+    [refreshSession, sessionPath],
   );
   const handleSelectThinkingLevel = useCallback(
     (level: ThinkingLevel) => {
-      setLastThinking(level);
       if (!sessionPath) return;
-      void setThinkingLevel(sessionPath, level).catch((error) => {
-        toast.error(error instanceof Error ? error.message : 'Failed to set thinking level');
-      });
+      useAppStore.getState().updateSession(sessionPath, { thinkingLevel: level });
+      void setThinkingLevel(sessionPath, level)
+        .then(() => refreshSession())
+        .catch((error) => {
+          toast.error(error instanceof Error ? error.message : 'Failed to set thinking level');
+          void refreshSession();
+        });
     },
-    [sessionPath],
+    [refreshSession, sessionPath],
   );
 
-  const modelOptions = session?.model ? [session.model] : lastModel ? [lastModel] : NO_MODELS;
-  const thinkingLevelOptions = session?.thinkingLevel
-    ? [session.thinkingLevel]
-    : lastThinking
-      ? [lastThinking]
-      : NO_THINKING;
+  const modelOptions =
+    sessionOptions && sessionOptions.models.length > 0
+      ? sessionOptions.models
+      : catalogModels.length > 0
+        ? catalogModels
+        : session?.model
+          ? [session.model]
+          : NO_MODELS;
+  const thinkingLevelOptions =
+    sessionOptions?.thinkingLevels ??
+    (session?.thinkingLevel ? [session.thinkingLevel] : NO_OPTIONS_THINKING);
+  const skillOptions = sessionOptions?.skills ?? NO_SKILLS;
   const isStreaming = transcript.status !== 'idle';
 
   return (
-    <div key={tabId} className="flex h-full min-h-0 flex-col" data-testid="side-chat-panel">
+    <div className="flex h-full min-h-0 flex-col" data-testid="side-chat-panel">
       <div className="relative min-h-0 flex-1 overflow-clip">
         <ChatFilesContext.Provider value={chatFiles}>
-          <MessageList key={sessionPath} nodes={transcript.nodes} sessionPath={sessionPath} />
+          <MessageList
+            key={sessionPath}
+            nodes={transcript.nodes}
+            sessionPath={sessionPath}
+            quoteSessionPath={workspace.sessionPath}
+            active={active}
+          />
         </ChatFilesContext.Provider>
       </div>
       <div className="relative z-10 shrink-0">
@@ -170,7 +262,7 @@ export default function SideChatPanel({
           session={session}
           modelOptions={modelOptions}
           thinkingLevelOptions={thinkingLevelOptions}
-          skillOptions={NO_SKILLS}
+          skillOptions={skillOptions}
           userHistory={userHistory}
           onSelectModel={handleSelectModel}
           onSelectThinkingLevel={handleSelectThinkingLevel}

@@ -11,6 +11,7 @@ import { FolderOpen, GitBranch } from 'lucide-react';
 import type { ShortcutBinding } from '../../../../shared/ipcContract';
 import {
   normalizeInsertIndex,
+  PANEL_TAB_DRAG_MIME,
   type CreatablePanelTabType,
   type PanelSide,
   type PanelTab,
@@ -27,8 +28,7 @@ import {
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
 import { terminalController } from '../terminal/terminalController';
-
-const TAB_DRAG_MIME = 'application/x-pigi-panel-tab';
+import { cleanupSideChatSession } from '../../services/sideChatSession';
 
 const HEADER_TAB_CLASS_NAME =
   'follows-text-size-capped h-full gap-1.5 px-3 text-ui font-normal text-muted-foreground hover:text-foreground/80 dark:hover:text-foreground/80 data-[state=active]:text-foreground';
@@ -159,21 +159,85 @@ export default function PanelTabBar({
     return () => window.removeEventListener('dragend', clearDrop);
   }, []);
 
-  useEffect(() => {
+  const focusTab = useCallback((id: string): void => {
+    tabListRef.current?.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(id)}"]`)?.focus();
+  }, []);
+
+  const scrollActiveTabIntoView = useCallback(() => {
     if (!activeId) return;
-    const activeTab = tabListRef.current?.querySelector<HTMLElement>(
-      `[data-tab-id="${CSS.escape(activeId)}"]`,
-    );
-    activeTab?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [activeId, tabs.length]);
+    const list = tabListRef.current;
+    const tab = list?.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(activeId)}"]`);
+    if (!list || !tab) return;
+    const listRect = list.getBoundingClientRect();
+    if (listRect.width === 0) return;
+    const tabRect = tab.getBoundingClientRect();
+    if (tabRect.left < listRect.left) {
+      list.scrollLeft += tabRect.left - listRect.left;
+    } else if (tabRect.right > listRect.right) {
+      list.scrollLeft += tabRect.right - listRect.right;
+    }
+  }, [activeId]);
+
+  useEffect(() => {
+    scrollActiveTabIntoView();
+  }, [scrollActiveTabIntoView, tabs.length]);
+
+  useEffect(() => {
+    const list = tabListRef.current;
+    if (!list) return;
+    const observer = new ResizeObserver(() => scrollActiveTabIntoView());
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [scrollActiveTabIntoView]);
 
   const close = (tab: PanelTab): void => {
     if (tab.type === 'terminal') terminalController.disposeSurface(tab.id);
+    else if (tab.type === 'sideChat' && tab.sessionPath) cleanupSideChatSession(tab.sessionPath);
     closeTab(tab.id);
   };
 
+  const handleTabKeyDown = (
+    event: React.KeyboardEvent<HTMLDivElement>,
+    tab: PanelTab,
+    index: number,
+  ): void => {
+    if (event.target !== event.currentTarget) return;
+    if (
+      event.key === 'ArrowRight' ||
+      event.key === 'ArrowLeft' ||
+      event.key === 'Home' ||
+      event.key === 'End'
+    ) {
+      event.preventDefault();
+      const nextIndex =
+        event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? tabs.length - 1
+            : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+      const nextTab = tabs[nextIndex];
+      if (!nextTab) return;
+      activateTab(nextTab.id);
+      focusTab(nextTab.id);
+      return;
+    }
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      activateTab(tab.id);
+      return;
+    }
+    if (tab.type !== 'chat' && (event.key === 'Delete' || event.key === 'Backspace')) {
+      event.preventDefault();
+      close(tab);
+      queueMicrotask(() => {
+        const nextId = usePanelTabsStore.getState().activeTabBySide[side];
+        if (nextId) focusTab(nextId);
+      });
+    }
+  };
+
   const handleDragOverTab = (event: React.DragEvent<HTMLDivElement>, index: number): void => {
-    if (!event.dataTransfer.types.includes(TAB_DRAG_MIME)) return;
+    if (!event.dataTransfer.types.includes(PANEL_TAB_DRAG_MIME)) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
     const rect = event.currentTarget.getBoundingClientRect();
@@ -193,16 +257,17 @@ export default function PanelTabBar({
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropIndex(null);
       }}
       onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes(TAB_DRAG_MIME)) return;
+        if (!event.dataTransfer.types.includes(PANEL_TAB_DRAG_MIME)) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = 'move';
-        if (event.target === event.currentTarget) {
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target?.closest('[role="tab"]')) {
           const nextIndex = normalizeInsertIndex(side, tabs.length, tabs.length);
           setDropIndex((current) => (current === nextIndex ? current : nextIndex));
         }
       }}
       onDrop={(event) => {
-        const id = event.dataTransfer.getData(TAB_DRAG_MIME);
+        const id = event.dataTransfer.getData(PANEL_TAB_DRAG_MIME);
         if (!id) return;
         event.preventDefault();
         moveTab(id, side, dropIndex ?? normalizeInsertIndex(side, tabs.length, tabs.length));
@@ -265,18 +330,13 @@ export default function PanelTabBar({
               draggable={!isChat}
               onDragStart={(event) => {
                 if (isChat) return;
-                event.dataTransfer.setData(TAB_DRAG_MIME, tab.id);
+                event.dataTransfer.setData(PANEL_TAB_DRAG_MIME, tab.id);
                 event.dataTransfer.effectAllowed = 'move';
               }}
               onDragEnd={() => setDropIndex(null)}
               onDragOver={(event) => handleDragOverTab(event, index)}
               onClick={() => activateTab(tab.id)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  activateTab(tab.id);
-                }
-              }}
+              onKeyDown={(event) => handleTabKeyDown(event, tab, index)}
               onDoubleClick={isChat && chat?.onRename && chatName ? handleStartRename : undefined}
               className={cn(
                 TAB_CLASS_NAME,
@@ -331,6 +391,7 @@ export default function PanelTabBar({
                       event.stopPropagation();
                       close(tab);
                     }}
+                    tabIndex={-1}
                     className="-mr-1 flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover/tab:opacity-100 group-data-[state=active]/tab:opacity-100 hover:bg-foreground/10 hover:text-foreground"
                   >
                     <IconX size={10} />

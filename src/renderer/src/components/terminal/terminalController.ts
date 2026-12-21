@@ -213,6 +213,10 @@ class TerminalController {
     terminal.attachCustomKeyEventHandler((event) => this.handleMacKeyBindings(id, event));
 
     terminal.onData((data) => {
+      if (!tab.started) {
+        this.startTab(tab);
+        return;
+      }
       window.piApi.terminal.write(id, data);
       this.markActivity(tab.groupKey);
     });
@@ -296,12 +300,21 @@ class TerminalController {
     }
   }
 
+  private startTab(tab: TerminalTab): void {
+    if (tab.started) return;
+    tab.started = true;
+    if (tab.groupKey.startsWith('surface:')) {
+      this.fitSurface(tab.groupKey.slice('surface:'.length));
+    } else if (tab === this.activeTab) {
+      this.fit();
+    }
+    void window.piApi.terminal.start(tab.id, tab.cwd, tab.terminal.cols, tab.terminal.rows);
+  }
+
   private ensureActiveStarted(): void {
     const tab = this.activeTab;
-    if (!tab || tab.started) return;
-    tab.started = true;
-    this.fit();
-    void window.piApi.terminal.start(tab.id, tab.cwd, tab.terminal.cols, tab.terminal.rows);
+    if (!tab) return;
+    this.startTab(tab);
   }
 
   private syncActiveGroupToStore(): void {
@@ -515,10 +528,10 @@ class TerminalController {
       tab.host.parentElement?.removeChild(tab.host);
       container.appendChild(tab.host);
     }
-    this.fitSurface(surfaceKey);
     if (!tab.started) {
-      tab.started = true;
-      void window.piApi.terminal.start(tab.id, tab.cwd, tab.terminal.cols, tab.terminal.rows);
+      this.startTab(tab);
+    } else {
+      this.fitSurface(surfaceKey);
     }
   }
 
@@ -543,7 +556,10 @@ class TerminalController {
   }
 
   focusSurface(surfaceKey: string): void {
-    this.surfaces.get(surfaceKey)?.terminal.focus();
+    const tab = this.surfaces.get(surfaceKey);
+    if (!tab) return;
+    if (!tab.started) this.startTab(tab);
+    tab.terminal.focus();
   }
 
   /**

@@ -26,7 +26,6 @@ interface PanelTabsStore extends PanelTabsState {
   closeTab: (id: string) => void;
   activateTab: (id: string) => void;
   moveTab: (id: string, side: PanelSide, index: number) => void;
-  ensureTab: (type: CreatablePanelTabType, side: PanelSide, options?: PanelTabOptions) => string;
   clearPendingInput: (id: string) => void;
 }
 
@@ -34,7 +33,7 @@ function nextTabId(type: PanelTabType): string {
   return `${type}-${crypto.randomUUID()}`;
 }
 
-export const usePanelTabsStore = create<PanelTabsStore>()((set, get) => ({
+export const usePanelTabsStore = create<PanelTabsStore>()((set) => ({
   ...defaultPanelTabsState(),
 
   addTab: (type, side, options = {}) => {
@@ -84,16 +83,6 @@ export const usePanelTabsStore = create<PanelTabsStore>()((set, get) => ({
     set((state) => movePanelTab(state, id, side, index));
   },
 
-  ensureTab: (type, side, options = {}) => {
-    const state = get();
-    const existing = state.tabsBySide[side].find((tab) => tab.type === type);
-    if (existing) {
-      get().activateTab(existing.id);
-      return existing.id;
-    }
-    return get().addTab(type, side, options);
-  },
-
   clearPendingInput: (id) => {
     set((state) => {
       const tab = findPanelTab(state, id);
@@ -112,15 +101,47 @@ export const usePanelTabsStore = create<PanelTabsStore>()((set, get) => ({
   },
 }));
 
-/** Adding a quote focuses the right sidebar's quote tab (creating one if needed). */
-export function focusQuoteTab(): void {
+/** Adding a quote focuses an existing Quotes tab on either side, else creates one on the right. */
+export function focusQuoteTab(): PanelSide {
   const store = usePanelTabsStore.getState();
   const existing = store.tabsBySide.right.find((tab) => tab.type === 'quote');
   if (existing) {
     store.activateTab(existing.id);
-    return;
+    return 'right';
+  }
+  const leftQuote = store.tabsBySide.left.find((tab) => tab.type === 'quote');
+  if (leftQuote) {
+    store.activateTab(leftQuote.id);
+    return 'left';
   }
   store.addTab('quote', 'right');
+  return 'right';
+}
+
+/** Which side's Files tab should own the file search palette, if any. */
+export function filesPanelSide(
+  focusedSide: PanelSide | null,
+  rightOpen: boolean,
+): PanelSide | null {
+  const state = usePanelTabsStore.getState();
+  const activeType = (side: PanelSide): PanelTabType | undefined =>
+    state.tabsBySide[side].find((tab) => tab.id === state.activeTabBySide[side])?.type;
+  const leftIsFiles = activeType('left') === 'files';
+  const rightIsFiles = rightOpen && activeType('right') === 'files';
+  if (focusedSide === 'right' && rightIsFiles) return 'right';
+  if (focusedSide === 'left' && leftIsFiles) return 'left';
+  if (leftIsFiles) return 'left';
+  return rightIsFiles ? 'right' : null;
+}
+
+/** The Files side that owns focus, else the first visible Files tab. */
+export function filesPanelSideForWindow(rightOpen: boolean): PanelSide | null {
+  const element = document.activeElement;
+  const side =
+    element instanceof Element
+      ? element.closest('[data-panel-side]')?.getAttribute('data-panel-side')
+      : null;
+  return filesPanelSide(side === 'right' ? 'right' : side === 'left' ? 'left' : null, rightOpen);
 }
 
 /** Whether the panel that owns focus is showing a Files tab. */

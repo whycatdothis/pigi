@@ -18,7 +18,6 @@ import { RenderItemRenderer } from './messageListRows';
 import { escapeAbortScopeProps } from '../../lib/focusScopes';
 import MessageSearch from './MessageSearch';
 import ContainerFind from '../ui/containerFind';
-import { WORKSPACE_TABS } from '../../lib/workspaceTabs';
 import { useMessageListScrollController } from '../../hooks/useMessageListScrollController';
 import { useActiveUserMessageIndex } from '../../hooks/useActiveUserMessageIndex';
 import { useMessageSearchController } from '../../hooks/useMessageSearchController';
@@ -31,6 +30,10 @@ import { analyzeTurns, buildTurns, turnRunEnd, type RunEnd } from '../../lib/min
 interface MessageListProps {
   nodes: TranscriptNode[];
   sessionPath: string;
+  /** Whether this list's panel tab is the visible one (search/highlight). */
+  active?: boolean;
+  /** Session whose quote panel receives selected text; defaults to sessionPath. */
+  quoteSessionPath?: string | null;
 }
 
 /** Imperative surface for actions that run around a transcript change. */
@@ -55,6 +58,8 @@ function isRenderableNode(node: TranscriptNode): boolean {
 export default React.memo(function MessageList({
   nodes,
   sessionPath,
+  active = true,
+  quoteSessionPath,
   ref,
 }: MessageListProps & { ref?: React.Ref<MessageListHandle> }): React.JSX.Element {
   // Created here (not inside the scroll controller) because the virtualizer
@@ -70,7 +75,8 @@ export default React.memo(function MessageList({
   // scroll container, sharing auto-scroll / restore / minimap with other modes.
   const isMinimal = toolBlockViewMode === 'minimal';
   const pinSentMessage = useSettingsStore((state) => state.chat.pinSentMessage);
-  const isChatTabActive = useAppStore((state) => state.workspaceTab === WORKSPACE_TABS.chat);
+  const isChatTabActive = active;
+  const quoteTargetSession = quoteSessionPath === undefined ? sessionPath : quoteSessionPath;
   const sessionStatus = useAppStore(
     (state) => (sessionPath ? state.sessions.get(sessionPath)?.status : undefined) ?? 'idle',
   );
@@ -439,8 +445,8 @@ export default React.memo(function MessageList({
         />
       )}
       {/* A draft has no session to keep quotes for yet. */}
-      {sessionPath && (
-        <QuoteSelectionPopover containerRef={containerRef} sessionPath={sessionPath} />
+      {quoteTargetSession && (
+        <QuoteSelectionPopover containerRef={containerRef} sessionPath={quoteTargetSession} />
       )}
       <UserMessageMiniMap
         turns={turns}

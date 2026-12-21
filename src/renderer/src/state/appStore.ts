@@ -710,16 +710,16 @@ const createAppState: StateCreator<AppState> = (set) => ({
     set({ terminalTabs, activeTerminalTabId }),
 
   quotesBySession: storedQuotes.load(),
-  addQuote: (sessionPath, content, comment) =>
-    set((state) => {
-      const quote: MessageQuote = { id: crypto.randomUUID(), ...content, comment };
-      const quotes = [...(state.quotesBySession.get(sessionPath) ?? []), quote];
-      focusQuoteTab();
-      return {
-        quotesBySession: withSessionQuotes(state.quotesBySession, sessionPath, quotes),
-        rightSidebarOpen: true,
-      };
-    }),
+  addQuote: (sessionPath, content, comment) => {
+    const quote: MessageQuote = { id: crypto.randomUUID(), ...content, comment };
+    set((state) => ({
+      quotesBySession: withSessionQuotes(state.quotesBySession, sessionPath, [
+        ...(state.quotesBySession.get(sessionPath) ?? []),
+        quote,
+      ]),
+    }));
+    if (focusQuoteTab() === 'right') set({ rightSidebarOpen: true });
+  },
   updateQuoteComment: (sessionPath, quoteId, comment) =>
     set((state) => {
       const quotes = (state.quotesBySession.get(sessionPath) ?? []).map((quote) =>

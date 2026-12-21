@@ -178,10 +178,13 @@ const GlobalCommentCard = React.memo(function GlobalCommentCard({
  */
 export default React.memo(function QuotePanel({
   sessionPath,
+  active = true,
   onSend,
   sendShortcut,
 }: {
   sessionPath: string;
+  /** Whether this Quotes tab is the visible one; hidden panels ignore the shortcut. */
+  active?: boolean;
   /** Stable callback that sends a message like the chat input does. */
   onSend: (message: string) => Promise<void>;
   sendShortcut: ShortcutBinding | undefined;
@@ -196,6 +199,7 @@ export default React.memo(function QuotePanel({
     const store = useAppStore.getState();
     const sentQuotes = store.quotesBySession.get(sessionPath) ?? [];
     const sentGlobalComment = store.globalCommentBySession.get(sessionPath) ?? '';
+    if (sentQuotes.length === 0 && !sentGlobalComment) return;
     setSending(true);
     store.setSessionQuotes(sessionPath, []);
     store.setGlobalComment(sessionPath, '');
@@ -215,11 +219,11 @@ export default React.memo(function QuotePanel({
   };
   const canSend = (quotes.length > 0 || hasGlobalComment) && !sending;
 
-  // The panel stays mounted while the sidebar is closed, so the shortcut only
-  // sends when the sidebar is open and the Send button can be seen.
+  // The panel stays mounted behind other tabs, so the shortcut only sends
+  // when this Quotes tab is the visible one and the Send button can be seen.
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (!sendShortcut || event.isComposing || !bindingMatches(sendShortcut, event)) return;
-    if (!canSend || !useAppStore.getState().rightSidebarOpen) return;
+    if (!active || !canSend) return;
     event.preventDefault();
     void handleSend();
   });

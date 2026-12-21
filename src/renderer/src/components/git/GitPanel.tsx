@@ -5,11 +5,14 @@ import GitTab from './GitTab';
 import GitNarrowBar from './GitNarrowBar';
 
 /** A Git tab: its own file-list sidebar on the right when wide, a top action bar when narrow. */
-export default function GitPanel(): React.JSX.Element {
+export default function GitPanel({ active = true }: { active?: boolean }): React.JSX.Element {
   const workspace = usePanelWorkspace();
   const project = workspace.workspaceProject;
   const projectPath = project?.path ?? null;
-  const gitWorkspace = useGitWorkspace({ cwd: projectPath, enabled: Boolean(projectPath) });
+  const gitWorkspace = useGitWorkspace({
+    cwd: projectPath,
+    enabled: Boolean(projectPath) && active,
+  });
 
   if (!project || !projectPath) {
     return (

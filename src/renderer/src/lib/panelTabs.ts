@@ -29,6 +29,7 @@ export interface PanelTabsState {
   activeTabBySide: Record<PanelSide, string | null>;
 }
 
+export const PANEL_TAB_DRAG_MIME = 'application/x-pigi-panel-tab';
 export const CHAT_TAB_ID = 'chat';
 export const DEFAULT_QUOTE_TAB_ID = 'quote-default';
 
@@ -93,6 +94,7 @@ export function movePanelTab(
       ? { ...state.tabsBySide, [toSide]: moved }
       : { ...state.tabsBySide, [fromSide]: removed, [toSide]: moved };
 
+  if (fromSide === toSide) return { tabsBySide, activeTabBySide: state.activeTabBySide };
   const activeTabBySide = { ...state.activeTabBySide };
   if (activeTabBySide[fromSide] === id) {
     activeTabBySide[fromSide] = neighborTabId(fromTabs, fromIndex);

@@ -1,6 +1,7 @@
 import type { PromptInput } from '../../../shared/ipcContract';
 import { useAppStore } from '../state/appStore';
 import {
+  disposeTranscriptSession,
   getTranscriptController,
   markSessionHydrated,
   ensureTranscriptSession,
@@ -8,6 +9,7 @@ import {
 import { latestForkableEntry } from '../lib/latestForkableEntry';
 import {
   createSession,
+  destroySession,
   forkSession,
   getSessionTree,
   getState,
@@ -56,44 +58,60 @@ export async function createSideChatSession(parentSessionPath: string): Promise<
   const cwd = parent.cwd;
   const fresh = !result.sessionPath;
   const newPath = result.sessionPath ?? (await createSession(cwd, parentSessionPath));
-  markSessionHydrated(newPath);
 
-  if (fresh) {
-    if (parent.model) {
-      void setModel(newPath, parent.model.provider, parent.model.id).catch(() => {});
+  try {
+    if (fresh) {
+      markSessionHydrated(newPath);
+      if (parent.model) {
+        await setModel(newPath, parent.model.provider, parent.model.id).catch(() => {});
+      }
+      if (parent.thinkingLevel) {
+        await setThinkingLevel(newPath, parent.thinkingLevel).catch(() => {});
+      }
+    } else {
+      const { messages, compactionCount, cacheWarmEntries } = await readSessionMessages(newPath);
+      getTranscriptController(newPath).hydrate(messages, compactionCount, cacheWarmEntries);
+      await resumeSession(newPath);
+      markSessionHydrated(newPath);
     }
-    if (parent.thinkingLevel) {
-      void setThinkingLevel(newPath, parent.thinkingLevel).catch(() => {});
-    }
-  } else {
-    const { messages, compactionCount, cacheWarmEntries } = await readSessionMessages(newPath);
-    getTranscriptController(newPath).hydrate(messages, compactionCount, cacheWarmEntries);
-    await resumeSession(newPath);
+
+    const now = new Date().toISOString();
+    useAppStore.getState().addSessionEntry({
+      sessionPath: newPath,
+      persistedSessionId: '',
+      parentSessionPath,
+      status: 'idle',
+      title: parent.title || 'Side chat',
+      cwd,
+      createdAt: now,
+      model: parent.model,
+      thinkingLevel: parent.thinkingLevel,
+      contextUsage: null,
+      autoCompactionEnabled: false,
+      messageCount: 0,
+      error: null,
+    });
+    ensureTranscriptSession(newPath);
+    void touchSession(newPath);
+    refreshSideChatState(newPath);
+    void listProjectSessions([cwd]);
+    return {
+      sessionPath: newPath,
+      pendingInput: result.editorInput,
+      droppedFileNames: result.droppedFileNames,
+    };
+  } catch (error) {
+    disposeTranscriptSession(newPath);
+    void destroySession(newPath).catch(() => {});
+    throw error;
   }
+}
 
-  const now = new Date().toISOString();
-  useAppStore.getState().addSessionEntry({
-    sessionPath: newPath,
-    persistedSessionId: '',
-    parentSessionPath,
-    status: 'idle',
-    title: parent.title || 'Side chat',
-    cwd,
-    createdAt: now,
-    model: parent.model,
-    thinkingLevel: parent.thinkingLevel,
-    contextUsage: null,
-    autoCompactionEnabled: false,
-    messageCount: 0,
-    error: null,
-  });
-  ensureTranscriptSession(newPath);
-  void touchSession(newPath);
-  refreshSideChatState(newPath);
-  void listProjectSessions([cwd]);
-  return {
-    sessionPath: newPath,
-    pendingInput: result.editorInput,
-    droppedFileNames: result.droppedFileNames,
-  };
+/** Stop a side chat's renderer subscriptions and process once its tab is gone. */
+export function cleanupSideChatSession(sessionPath: string): void {
+  const store = useAppStore.getState();
+  if (store.activeSessionPath === sessionPath) return;
+  disposeTranscriptSession(sessionPath);
+  store.removeSession(sessionPath);
+  void destroySession(sessionPath).catch(() => {});
 }

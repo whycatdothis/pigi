@@ -8,9 +8,16 @@ import QuotePanel from './QuotePanel';
 const SESSION_PATH = '/tmp/sessions/quotes.jsonl';
 const SEND_SHORTCUT = { key: 'Enter', meta: true };
 
-function renderPanel(): ReturnType<typeof vi.fn<(message: string) => Promise<void>>> {
+function renderPanel(active = true): ReturnType<typeof vi.fn<(message: string) => Promise<void>>> {
   const onSend = vi.fn<(message: string) => Promise<void>>().mockResolvedValue(undefined);
-  render(<QuotePanel sessionPath={SESSION_PATH} onSend={onSend} sendShortcut={SEND_SHORTCUT} />);
+  render(
+    <QuotePanel
+      sessionPath={SESSION_PATH}
+      active={active}
+      onSend={onSend}
+      sendShortcut={SEND_SHORTCUT}
+    />,
+  );
   return onSend;
 }
 
@@ -79,12 +86,11 @@ describe('QuotePanel send shortcut', () => {
   it('sends quotes added after the panel mounted', () => {
     // The shortcut handler is registered once, so it must read the current
     // quotes rather than the empty list the panel mounted with.
-    useAppStore.setState({ quotesBySession: new Map(), rightSidebarOpen: false });
+    useAppStore.setState({ quotesBySession: new Map() });
     const onSend = renderPanel();
     act(() => {
       useAppStore.setState({
         quotesBySession: new Map([[SESSION_PATH, [{ id: 'a', text: 'quoted', comment: '' }]]]),
-        rightSidebarOpen: true,
       });
     });
     fireEvent.keyDown(window, { key: 'Enter', metaKey: true });
@@ -101,11 +107,32 @@ describe('QuotePanel send shortcut', () => {
     expect(onSend).toHaveBeenCalledWith('Comments on quotes:\n1. > quoted\nTyped, not saved.');
   });
 
-  it('ignores the shortcut while the sidebar is closed or on a plain Enter', () => {
+  it('ignores the shortcut while inactive or on a plain Enter', () => {
     const onSend = renderPanel();
     fireEvent.keyDown(window, { key: 'Enter' });
-    useAppStore.setState({ rightSidebarOpen: false });
-    fireEvent.keyDown(window, { key: 'Enter', metaKey: true });
     expect(onSend).not.toHaveBeenCalled();
+    cleanup();
+    const inactiveSend = renderPanel(false);
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true });
+    expect(inactiveSend).not.toHaveBeenCalled();
+  });
+
+  it('sends once when two visible quote panels share a session', () => {
+    const first = vi.fn<(message: string) => Promise<void>>().mockResolvedValue(undefined);
+    const second = vi.fn<(message: string) => Promise<void>>().mockResolvedValue(undefined);
+    render(
+      <>
+        <QuotePanel sessionPath={SESSION_PATH} active onSend={first} sendShortcut={SEND_SHORTCUT} />
+        <QuotePanel
+          sessionPath={SESSION_PATH}
+          active
+          onSend={second}
+          sendShortcut={SEND_SHORTCUT}
+        />
+      </>,
+    );
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true });
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
   });
 });

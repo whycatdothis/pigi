@@ -99,7 +99,7 @@ import { SessionTreeHelpContext } from './components/sessionTree/sessionTreeHelp
 import SessionTreeHelpDialog from './components/sessionTree/SessionTreeHelpDialog';
 import TerminalPanel from './components/terminal/TerminalPanel';
 import ChatInput, { type ChatInputHandle } from './components/chatInput';
-import RightSidebar from './components/rightSidebar/RightSidebar';
+import RightSidebar, { RightSidebarEqualGuide } from './components/rightSidebar/RightSidebar';
 import StreamingQueue from './components/transcript/StreamingQueue';
 import LoginDialog from './components/app/LoginDialog';
 import WorkspaceHeader from './components/app/WorkspaceHeader';
@@ -108,6 +108,7 @@ import FileSearchPalette from './components/files/FileSearchPalette';
 import type { FileLineTarget } from './components/files/FileViewer';
 import SessionSwitcher from './components/session/SessionSwitcher';
 import PanelTabView from './components/tabs/PanelTabView';
+import RightPanelDropZone from './components/tabs/RightPanelDropZone';
 import { PanelWorkspaceContext } from './components/tabs/PanelWorkspaceContext';
 import PackagesPage from './components/packages/PackagesPage';
 import { reloadSessionResources } from './lib/sessionResourceReload';
@@ -118,7 +119,11 @@ import { ESCAPE_ABORT_SCOPE_SELECTOR } from './lib/focusScopes';
 import { getProjectSessions } from './lib/projectSessions';
 import { WORKSPACE_TABS, type WorkspaceTab } from './lib/workspaceTabs';
 import { CHAT_TAB_ID } from './lib/panelTabs';
-import { focusedPanelIsFiles, usePanelTabsStore } from './state/panelTabsStore';
+import {
+  filesPanelSideForWindow,
+  focusedPanelIsFiles,
+  usePanelTabsStore,
+} from './state/panelTabsStore';
 import {
   STREAMING_QUEUE_BAR_STEP_PX,
   TERMINAL_HEIGHT_PROPERTY,
@@ -161,6 +166,7 @@ function App(): React.JSX.Element {
   const [rightSidebarEqualGuide, setRightSidebarEqualGuide] = useState(false);
   const rightSidebarSnapLatchedRef = useRef(false);
   const rightSidebarRef = useRef<HTMLDivElement>(null);
+  const rightSidebarContentRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   // Used only for immediate sidebar feedback while a persisted session is resuming.
   const [pendingSelectedPath, setPendingSelectedPath] = useState<string | null>(null);
@@ -1414,7 +1420,10 @@ function App(): React.JSX.Element {
       const activeLeft = panel.tabsBySide.left.find(
         (candidate) => candidate.id === panel.activeTabBySide.left,
       );
-      if (activeLeft?.type !== tab) {
+      const activeRight = panel.tabsBySide.right.find(
+        (candidate) => candidate.id === panel.activeTabBySide.right,
+      );
+      if (activeLeft?.type !== tab && activeRight?.type !== tab) {
         window.piApi.reportTelemetry({ type: 'feature_used', feature: `tab.${tab}` });
       }
       if (tab === WORKSPACE_TABS.chat) {
@@ -1522,7 +1531,10 @@ function App(): React.JSX.Element {
 
   const handleOpenFileSearch = useCallback(() => {
     closeSettings();
-    setFileSearchContainer(mainRef.current);
+    const filesSide = filesPanelSideForWindow(useAppStore.getState().rightSidebarOpen);
+    setFileSearchContainer(
+      filesSide === 'right' ? (rightSidebarContentRef.current ?? mainRef.current) : mainRef.current,
+    );
     setFileSearchOpen(true);
   }, [closeSettings]);
 
@@ -2080,7 +2092,7 @@ function App(): React.JSX.Element {
                         >
                           <div className="relative min-h-0 flex-1 overflow-clip">
                             <div className={workspaceLayoutClassName} style={workspaceLayoutStyle}>
-                              <PanelTabView tab={tab} />
+                              <PanelTabView tab={tab} active={leftActiveTabId === tab.id} />
                             </div>
                           </div>
                         </div>
@@ -2108,6 +2120,7 @@ function App(): React.JSX.Element {
                                 ref={messageListRef}
                                 nodes={transcript.nodes}
                                 sessionPath={activeSessionPath ?? ''}
+                                active={leftActiveTab?.type === 'chat'}
                               />
                             </ChatFilesContext.Provider>
                             <div className="relative z-10 shrink-0">
@@ -2244,6 +2257,8 @@ function App(): React.JSX.Element {
               )}
             </main>
 
+            <RightPanelDropZone rightSidebarOpen={rightSidebarOpen} />
+
             {/* Mirrors the left sidebar: the wrapper's width animates (reserving real
               space), and the content, anchored to the wrapper's left edge at its
               full width, slides in from the right without reflowing. */}
@@ -2252,14 +2267,14 @@ function App(): React.JSX.Element {
               data-panel-side="right"
               inert={!rightSidebarOpen}
               className={cn(
-                'relative flex h-full shrink-0 overflow-hidden transition-[width] data-[panel-resizing]:transition-none',
+                'relative flex h-full shrink-0 overflow-clip transition-[width] data-[panel-resizing]:transition-none',
                 SIDEBAR_TRANSITION_CLASS_NAME,
                 rightSidebarOpen ? 'w-(--right-sidebar-width)' : 'w-0',
               )}
               style={rightSidebarLayoutStyle}
             >
               <div className="flex h-full w-(--right-sidebar-width) min-w-full shrink-0 border-l-[0.5px] border-foreground/27 bg-background">
-                <RightSidebar />
+                <RightSidebar contentRef={rightSidebarContentRef} />
               </div>
               {rightSidebarOpen && (
                 <div
@@ -2271,15 +2286,7 @@ function App(): React.JSX.Element {
                 />
               )}
             </div>
-            {rightSidebarEqualGuide && (
-              <div
-                aria-hidden
-                className="pointer-events-none fixed inset-y-0 z-50 w-0.5 -translate-x-1/2 bg-[var(--system-accent)]"
-                style={{
-                  left: (window.innerWidth + (sidebarExpanded ? sidebarWidth : 0)) / 2,
-                }}
-              />
-            )}
+            {rightSidebarEqualGuide && <RightSidebarEqualGuide sidebarWidth={sidebarWidth} />}
 
             {!sidebarExpanded && (
               // Beside the traffic lights while the sidebar (and its own toggle) is hidden.

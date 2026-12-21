@@ -45,6 +45,23 @@ describe('panel tab moves', () => {
     expect(moved.activeTabBySide).toEqual({ left: 'b', right: null });
   });
 
+  it('reorders an inactive tab within a side without activating it', () => {
+    const state = stateWith(
+      {
+        left: [{ id: 'chat', type: 'chat' }],
+        right: [
+          { id: 'a', type: 'files' },
+          { id: 'b', type: 'git' },
+          { id: 'c', type: 'quote' },
+        ],
+      },
+      { left: 'chat', right: 'a' },
+    );
+    const moved = movePanelTab(state, 'b', 'right', 3);
+    expect(moved.tabsBySide.right.map((tab) => tab.id)).toEqual(['a', 'c', 'b']);
+    expect(moved.activeTabBySide.right).toBe('a');
+  });
+
   it('reorders within a side after removing the dragged tab', () => {
     const state = stateWith(
       {
