@@ -41,15 +41,14 @@ page.on('request', (request) => {
 
 await page.goto(`http://localhost:${port}/`, { waitUntil: 'networkidle' });
 
-// Must match the sections in src/lib/features.ts.
+// Must match the claim and sections in src/lib/features.ts.
 const SECTIONS = [
-  { id: 'pi', visual: 'pi', kind: 'crop' },
   { id: 'yours', visual: 'appearance', kind: 'window' },
   { id: 'project', visual: 'files', kind: 'window' },
   { id: 'branch', visual: 'tree', kind: 'crop' },
   { id: 'flow', visual: 'terminal', kind: 'window' },
 ];
-const VISUAL_IDS = SECTIONS.map((section) => section.visual);
+const VISUAL_IDS = ['pi', ...SECTIONS.map((section) => section.visual)];
 
 const results = [];
 function check(name, passed, detail = '') {
@@ -95,6 +94,24 @@ async function showVisual(id) {
 
 {
   await page.reload({ waitUntil: 'networkidle' });
+  const claim = await page.evaluate(() => {
+    const section = document.querySelector('#features');
+    return {
+      title: section.querySelector('[data-feature-claim]')?.textContent.trim() ?? '',
+      body: section.querySelector('.feature-body')?.textContent.trim() ?? '',
+      visual: section.querySelector('[data-feature-panel]')?.dataset.featurePanel ?? '',
+    };
+  });
+  check(
+    'features: the claim says the pi you have is unchanged, fork and tree included',
+    claim.title === 'Your pi, unchanged.' &&
+      claim.visual === 'pi' &&
+      claim.body.includes('configuration') &&
+      claim.body.includes('fork') &&
+      claim.body.includes('tree'),
+    JSON.stringify(claim),
+  );
+
   const sections = await page.evaluate(() =>
     [...document.querySelectorAll('[data-feature-row]')].map((row) => ({
       id: row.dataset.featureRow,
@@ -107,7 +124,7 @@ async function showVisual(id) {
     })),
   );
   check(
-    'features: five sections, each one visual, in order',
+    'features: the claim opens the showcase, then four sections, each one visual, in order',
     sections.length === SECTIONS.length &&
       sections.every(
         (section, index) =>
@@ -247,6 +264,43 @@ async function showVisual(id) {
     'features: the pi crop frames the composer and the open slash menu',
     slashMenu.visible && slashMenu.inside && slashMenu.items >= 7,
     JSON.stringify(slashMenu),
+  );
+
+  const composer = await page.evaluate(() => {
+    const group = document.querySelector('main > section:first-of-type [data-slot="input-group"]');
+    const editor = group.querySelector('.chat-composer');
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    const box = editor.getBoundingClientRect();
+    const text = range.getBoundingClientRect();
+    const label = [...group.querySelectorAll('button')].map(
+      (button) => button.getAttribute('aria-label') ?? button.textContent.trim(),
+    );
+    return {
+      placeholder: editor.textContent.trim(),
+      inset: Math.round(text.left - box.left),
+      padding: Math.round(Number.parseFloat(getComputedStyle(editor).paddingLeft)),
+      labels: label,
+      capsule: group.parentElement.querySelector('[style*="color-mix"]') !== null,
+    };
+  });
+  check(
+    'composer: the app’s placeholder, left-aligned at the editor’s own inset',
+    composer.placeholder === 'Ask anything' && Math.abs(composer.inset - composer.padding) <= 1,
+    JSON.stringify(composer),
+  );
+  check(
+    'composer: the attach button, the / $ @ triggers, the model picker and the send button',
+    JSON.stringify(composer.labels) ===
+      JSON.stringify([
+        'Add attachments',
+        'command',
+        'directory',
+        'file',
+        'DeepSeek V4.1 Flashmax',
+        'Send',
+      ]) && composer.capsule,
+    JSON.stringify(composer.labels),
   );
 
   const lists = await page.evaluate(() =>
@@ -623,6 +677,12 @@ async function showVisual(id) {
   const stillPage = await context.newPage();
   await stillPage.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
   const withoutScript = await stillPage.evaluate(() => ({
+    claim: {
+      title: document.querySelector('[data-feature-claim]')?.textContent.trim() ?? '',
+      reserved: Math.round(
+        document.querySelector('#features .detail-frame')?.getBoundingClientRect().height ?? 0,
+      ),
+    },
     sections: [...document.querySelectorAll('[data-feature-row]')].map((row) => ({
       id: row.dataset.featureRow,
       title: row.querySelector('h3')?.textContent.trim() ?? '',
@@ -637,7 +697,9 @@ async function showVisual(id) {
   }));
   check(
     'features: without the script every section still draws its window, its title and its copy',
-    withoutScript.sections.length === SECTIONS.length &&
+    withoutScript.claim.title === 'Your pi, unchanged.' &&
+      withoutScript.claim.reserved > 100 &&
+      withoutScript.sections.length === SECTIONS.length &&
       withoutScript.sections.every(
         (section) =>
           section.window && section.title !== '' && section.body !== '' && section.reserved > 100,

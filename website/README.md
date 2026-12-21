@@ -49,18 +49,20 @@ window, and zooming past that turns app text into a mockup. The canvas is the ap
 (680px, `createMainWindow.ts`), so a change to a still's layout is a change to its crop entry in
 `features.ts`.
 
-The five sections, in order, are the question a pi user arrives with and then the four ways pigi
-extends it:
+The statement the hero hands off to is the page's first claim — **Your pi, unchanged.** — with a
+paragraph saying what that means (pi's own configuration and session directory, and forking, the tree
+and the terminal all still there) and a crop of the composer holding a `/` with the command menu open
+over it, so the skill under the rule is visible as a skill — pi's, not pigi's — and `/reload` says in
+the app's own words what it reads. `#features` lands on it.
 
-1. **Your pi, unchanged.** — a crop of the composer holding a `/` with the command menu open over it, so
-   the skill under the rule is visible as a skill — pi's, not pigi's — and `/reload` says in the app's
-   own words what it reads.
-2. **Make it yours.** — the whole Appearance page. Its controls re-colour the page live.
-3. **The project, beside the chat.** — the whole Files tab, the session's own project in the sidebar,
+Four sections follow, alternating sides of the page:
+
+1. **Make it yours.** — the whole Appearance page. Its controls re-colour the page live.
+2. **The project, beside the chat.** — the whole Files tab, the session's own project in the sidebar,
    the file open in the viewer with the Quote button over a selection.
-4. **Sessions that branch.** — a crop of the session tree dialog; hovering a row lights its branch and
+3. **Sessions that branch.** — a crop of the session tree dialog; hovering a row lights its branch and
    shows its preview, clicking moves the session.
-5. **One keystroke away.** — the whole window with the terminal open under the transcript.
+4. **One keystroke away.** — the whole window with the terminal open under the transcript.
 
 ### The colours
 
@@ -114,9 +116,8 @@ measured against the page — everything is the window's own layout, scaled.
 
 ### What is on the page
 
-Header, hero, statement, five feature sections of detail cards, closing call to action, footer. That is
-the whole page: no install section, no shortcut table, no FAQ. Nothing that is not a feature or a claim
-about one.
+Header, hero, statement, four feature sections, closing call to action, footer. That is the whole page:
+no install section, no shortcut table, no FAQ. Nothing that is not a feature or a claim about one.
 
 The header is the page at the top and a floating strip once the page moves. It holds the logo,
 _Features_ and _Changelog_ centered, the theme toggle, a GitHub pill and the compact download pill; it
@@ -127,12 +128,18 @@ links legible over the content passing underneath.
 The hero is the headline (`A sleek GUI for pi`, 64px at desktop, weight 550, tight tracking), the
 two-line subhead, the primary pill download button, and the window sitting on a rounded wallpaper card
 with its own shadow — no badge, no second button. The statement below it is the giant centered `h2`
-(`Your pi.` / `At your fingertips.`, 96px at desktop) and carries the `#features` anchor, so Features
-lands on the claim and the cards follow.
+(`Your pi, unchanged.`, 96px at desktop) and carries the `#features` anchor, so Features
+lands on the claim and its crop.
 
-The showcase is five sections, each one visual, alternating sides of the page. The visuals keep
+The showcase is the claim with its crop, then four sections, each one visual, alternating sides. The visuals keep
 answering the pointer: the Appearance controls re-colour the page, Preview and Source swap in the Files
 tab, a tree row lights its branch and opens its preview, a terminal tab activates.
+
+The composer is the app's current one: `Ask anything` as the placeholder, the attach button and the
+monospaced `/ command`, `$ directory`, `@ file` triggers (their labels step aside under a 320px
+composer, as in the app), the model and thinking button, the round send button, and the context-usage
+capsule beside the branch picker. Windows carry `text-left` of their own: the hero's section is
+centred text, and without it the placeholder inherited the centring and drifted away from its inset.
 
 The Files window and the tree crop tell one story: a session that taught the Files tab to copy a file's
 name. The file open in the viewer is the head of this repository's own `docs/architecture.md`, read at
@@ -192,7 +199,7 @@ Both scripts drive the built `dist/` in a real browser:
 ```bash
 npm run build
 npm run shots         # writes .shots/*.png: full page, per section, and one per feature section at desktop
-npm run verify        # asserts the interactions, the visual layout, and the narrow-viewport contract (40 checks)
+npm run verify        # asserts the interactions, the visual layout, and the narrow-viewport contract (43 checks)
 npm run check:drift   # asserts the copied app classes still exist in the app
 ```
 

@@ -101,6 +101,76 @@ export const CHAT_CARD = {
   alsoFrom: [`${UI}/input-group.tsx`],
 } satisfies CopiedClasses;
 
+// `rounded-control` is left out: every button inside the composer overrides it.
+export const BUTTON_BASE = {
+  classes:
+    "group/button inline-flex shrink-0 items-center justify-center border border-transparent bg-clip-padding text-body font-normal whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  source: `${UI}/button.tsx`,
+} satisfies CopiedClasses;
+
+export const BUTTON_GHOST = {
+  classes:
+    'hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50',
+  source: `${UI}/button.tsx`,
+} satisfies CopiedClasses;
+
+export const INPUT_GROUP = {
+  classes:
+    'group/input-group relative flex w-full min-w-0 items-center border border-input transition-colors outline-none',
+  source: `${UI}/input-group.tsx`,
+} satisfies CopiedClasses;
+
+export const INPUT_GROUP_ADDON = {
+  classes:
+    "flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-body font-normal text-muted-foreground select-none [&>svg:not([class*='size-'])]:size-4",
+  source: `${UI}/input-group.tsx`,
+} satisfies CopiedClasses;
+
+export const INPUT_GROUP_ADDON_END = {
+  classes: 'order-last w-full justify-start px-2.5 pb-2',
+  source: `${UI}/input-group.tsx`,
+} satisfies CopiedClasses;
+
+export const INPUT_GROUP_BUTTON = {
+  classes: 'flex items-center gap-2 text-body shadow-none',
+  source: `${UI}/input-group.tsx`,
+} satisfies CopiedClasses;
+
+export const INPUT_GROUP_BUTTON_ICON = {
+  classes: 'size-8 p-0 has-[>svg]:p-0',
+  source: `${UI}/input-group.tsx`,
+} satisfies CopiedClasses;
+
+// The trigger's `rounded-control-sm` comes from InputGroupButton's `xs` size.
+export const COMPOSER_TRIGGER = {
+  classes:
+    'h-8 shrink-0 gap-px rounded-control-sm px-1 font-mono text-caption text-muted-foreground aria-expanded:text-foreground',
+  source: `${RENDERER}/chatInput/composerPickerButtons.tsx`,
+  alsoFrom: [`${UI}/input-group.tsx`],
+} satisfies CopiedClasses;
+
+export const COMPOSER_TRIGGER_LABEL = {
+  classes: '@max-[320px]:hidden',
+  source: `${RENDERER}/chatInput/composerPickerButtons.tsx`,
+} satisfies CopiedClasses;
+
+export const COMPOSER_MODEL_BUTTON = {
+  classes:
+    'h-7 max-w-60 min-w-0 gap-1.5 rounded-control px-1.5 text-body font-normal hover:bg-muted/70',
+  source: `${RENDERER}/chatInput/modelSettingsPicker.tsx`,
+} satisfies CopiedClasses;
+
+export const GIT_BRANCH_TRIGGER = {
+  classes:
+    '-mx-1 flex min-w-0 max-w-full items-center gap-1 rounded-chip px-1 py-0.5 text-body text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground',
+  source: `${RENDERER}/git/GitBranchPicker.tsx`,
+} satisfies CopiedClasses;
+
+export const CONTEXT_CAPSULE = {
+  classes: 'relative flex h-5 w-24 items-center justify-between overflow-hidden rounded-full px-2',
+  source: `${RENDERER}/chatInput/contextUsageTooltip.tsx`,
+} satisfies CopiedClasses;
+
 export const SIDEBAR_MENU_BUTTON = {
   classes:
     'flex w-full items-center gap-1.5 overflow-hidden rounded-control p-2 text-left text-body outline-hidden hover:bg-primary/5 hover:text-sidebar-accent-foreground data-active:bg-primary/10 data-active:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span]:min-w-0 [&>span]:truncate h-8',
@@ -210,6 +280,18 @@ export const APP_UI_GROUPS: Record<string, CopiedClasses> = {
   TERMINAL_TAB,
   TERMINAL_TAB_CLOSE,
   CHAT_CARD,
+  BUTTON_BASE,
+  BUTTON_GHOST,
+  INPUT_GROUP,
+  INPUT_GROUP_ADDON,
+  INPUT_GROUP_ADDON_END,
+  INPUT_GROUP_BUTTON,
+  INPUT_GROUP_BUTTON_ICON,
+  COMPOSER_TRIGGER,
+  COMPOSER_TRIGGER_LABEL,
+  COMPOSER_MODEL_BUTTON,
+  GIT_BRANCH_TRIGGER,
+  CONTEXT_CAPSULE,
   SIDEBAR_MENU_BUTTON,
   SESSION_ROW,
   SESSION_COLLAPSE_TOGGLE,

@@ -46,7 +46,7 @@ const chatStyle = `bottom:${terminalOpen ? `${TERMINAL_DEFAULT_HEIGHT}px` : '0'}
 <div data-window-fit={WINDOW_MIN_WIDTH_PX}>
   <div data-window-canvas class="origin-top-left">
     <div
-      class="group/view relative mx-auto w-full max-w-none overflow-hidden rounded-xl border border-[var(--window-border)] bg-background shadow-[var(--window-shadow)]"
+      class="group/view relative mx-auto w-full max-w-none overflow-hidden rounded-xl border border-[var(--window-border)] bg-background text-left shadow-[var(--window-shadow)]"
       style={`height:${WINDOW_HEIGHT_PX}px; max-width:${WINDOW_WIDTH_PX}px`}
       data-window-title={title}
     >
@@ -90,7 +90,7 @@ const chatStyle = `bottom:${terminalOpen ? `${TERMINAL_DEFAULT_HEIGHT}px` : '0'}
               </div>
               {
                 chatColumn && (
-                  <ChatInput text={composerText} running={running}>
+                  <ChatInput text={composerText} running={running} commandOpen={slashMenuOpen}>
                     {slashMenuOpen && <SlashMenu slot="menu" />}
                   </ChatInput>
                 )

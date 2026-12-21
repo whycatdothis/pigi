@@ -32,18 +32,19 @@ export interface FeatureSection {
   visual: FeatureVisual;
 }
 
+// The statement the hero hands off to: what pigi keeps, and what it adds on top.
+export const FEATURE_CLAIM = {
+  title: 'Your pi, unchanged.',
+  body: 'Models, skills, extensions and sessions are the ones already on your machine, read from pi’s own configuration and session directory — nothing to import, nothing to keep in sync. And everything pigi adds stays: fork a session, walk its tree of branches, open a terminal beside the chat.',
+  visual: {
+    kind: 'crop',
+    id: 'pi',
+    crop: { x: 244, y: 379, width: 436, height: 421 },
+  },
+} as const;
+
 // Order must match the windows in FeatureShowcase.astro.
 export const FEATURE_SECTIONS: readonly FeatureSection[] = [
-  {
-    id: 'pi',
-    title: 'Your pi, unchanged.',
-    body: 'Models, skills, extensions and sessions are the ones already on your machine, read from pi’s own configuration and session directory — no import step, no second setup, nothing to keep in sync.',
-    visual: {
-      kind: 'crop',
-      id: 'pi',
-      crop: { x: 244, y: 379, width: 436, height: 421 },
-    },
-  },
   {
     id: 'yours',
     title: 'Make it yours.',

@@ -8,11 +8,28 @@ import FilesSidebar from '../demos/FilesSidebar.astro';
 import FilesView from '../demos/FilesView.astro';
 import SettingsSidebar from '../demos/SettingsSidebar.astro';
 import AppearanceSettings from '../demos/AppearanceSettings.astro';
-import { FEATURE_SECTIONS } from '../../lib/features';
+import { FEATURE_CLAIM, FEATURE_SECTIONS } from '../../lib/features';
 import { COPY_SESSION_TITLE, builderTurns, terminalTurns, treeTurns } from '../../lib/sessions';
 ---
 
 <div data-feature-showcase>
+  <section id="features" class="scroll-mt-16 px-5 pt-24 pb-4 text-center md:pt-36">
+    <h2 data-feature-claim class="statement-title mx-auto max-w-5xl text-site-ink">
+      {FEATURE_CLAIM.title}
+    </h2>
+    <p class="feature-body mx-auto mt-7 max-w-2xl md:mt-8" set:html={FEATURE_CLAIM.body} />
+    <div
+      data-feature-panel={FEATURE_CLAIM.visual.id}
+      class="feature-visual mx-auto mt-12 w-full max-w-[620px] md:mt-16"
+    >
+      <DetailCrop crop={FEATURE_CLAIM.visual.crop}>
+        <AppWindow title="Bump electron-builder" composerText="/" slashMenuOpen>
+          <Transcript turns={builderTurns} />
+        </AppWindow>
+      </DetailCrop>
+    </div>
+  </section>
+
   {
     FEATURE_SECTIONS.map((section, index) => {
       const flipped = index % 2 === 1;
@@ -49,11 +66,6 @@ import { COPY_SESSION_TITLE, builderTurns, terminalTurns, treeTurns } from '../.
           >
             {section.visual.kind === 'crop' ? (
               <DetailCrop crop={section.visual.crop} canvas={section.visual.canvas}>
-                {section.visual.id === 'pi' && (
-                  <AppWindow title="Bump electron-builder" composerText="/" slashMenuOpen>
-                    <Transcript turns={builderTurns} />
-                  </AppWindow>
-                )}
                 {section.visual.id === 'tree' && (
                   <AppWindow title="Add the chat minimap" overlayOpen>
                     <Transcript turns={treeTurns} />
