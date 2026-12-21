@@ -21,50 +21,44 @@ The marketing site for pigi. Static HTML, deployed to Cloudflare Pages.
 Every piece of UI is markup — no screenshots — drawn by the app window component
 (`src/components/app/AppWindow.astro`) and the app's own design tokens. The window is self-contained —
 sidebar, header, transcript, optional panel, overlay and right sidebar — and takes its state as props
-(`tab`, `terminalOpen`, `viewMode`, `viewMenuOpen`, `overlayOpen`, `slashMenuOpen`,
-`rightSidebarOpen`, `page`). The header is the app's: the Chat, Files and Git tabs on the left, the
-session's buttons and the right sidebar's toggle on the right. Files and Git replace the chat column
-and its composer with their own view, and a `sidebar` slot takes their sidebar's place; `page` is a
-full page with no tabs (Packages, Settings). The transcripts live in `src/lib/sessions.ts`; the
-geometry of a window (the app's 800px height, the sidebar's 244px, the terminal's 280px) lives in
-`src/lib/appLayout.ts`.
+(`tab`, `terminalOpen`, `overlayOpen`, `slashMenuOpen`, `page`). The header is the app's: the Chat,
+Files and Git tabs on the left, the session's buttons on the right. Files replaces the chat column and
+its composer with its own view, and a `sidebar` slot takes its sidebar's place; `page` is a full page
+with no tabs (Settings). The transcripts live in `src/lib/sessions.ts`; the geometry of a window (the
+app's 800px height, the sidebar's 244px, the terminal's 280px) lives in `src/lib/appLayout.ts`.
 
-The hero shows a whole window; nothing else does. A feature is a **detail card**: one region of a
-window — the composer and its slash menu, the Appearance controls, the diff, the tree dialog — cropped
-and scaled to fill the card, with a caption under it. A whole window squeezed into a card is a
-screenshot nobody can read; the region is the thing the sentence is about, at a size where its own
-text is legible, and the card's copy stays one line.
+A feature is one claim and one visual. Most claims show the whole app — Appearance, Files, the terminal
+with the transcript above it — because the layout is the claim: the terminal is only "a terminal in the
+project" with the conversation above it and the sidebar beside it. Two claims are about a single piece
+of UI that a whole window would shrink past reading, so they show a **crop**: the composer with its
+slash menu open, and the session tree dialog, scaled up out of the still's window to fill the column.
 
-`src/lib/features.ts` holds the copy and the crop, and `src/components/site/FeatureShowcase.astro` draws
-the cards from it. A section is its copy (`h3.feature-title`, one `.feature-body` paragraph) followed by
-its cards; from `lg` (1024px) each section is a two-column grid — the copy beside the first card, the
-rest of the cards under it — and below that everything stacks. Each card
-(`src/components/site/DetailCrop.astro`) holds the still's window at a fixed canvas width and one
+`src/lib/features.ts` holds the copy and the visual, and `src/components/site/FeatureShowcase.astro`
+draws the sections from it. A section is its copy (`h3.feature-title`, one `.feature-body` paragraph)
+beside its visual; from `xl` (1280px) the two sit side by side in a `5fr / 8fr` grid — the visual
+always takes the wider column, and the column template flips with the order so a mirrored section does
+not put the window in the narrow column. Below `xl` the copy stacks over the visual. A whole window is
+never wider than 760px, the app's own size range, so nothing is ever upscaled.
+
+A crop (`src/components/site/DetailCrop.astro`) holds the still's window at a fixed canvas width and one
 `FeatureCrop` — `x, y, width, height` in that window's own pixels — and `initDetailCrops` in
-`src/scripts/interactions.ts` scales the crop into the card and sets the card's height, re-measuring on
-resize. A crop narrower than the card is zoomed no further than its `maxScale` and centred, with the
-card's own surface behind it.
-
-The canvas is the app's minimum window (680px, `createMainWindow.ts`) unless a still needs more: the
-View modes card takes 760 so the toolbar keeps its view-mode button (it drops that control when the
-chat column's content box is under 430px), and the Quote card takes the app's 1200px window so the
-right sidebar has room beside a transcript. The crop is measured in the window's own pixels, so a
-change to a still's layout is a change to its crop entry in `features.ts`.
+`src/scripts/interactions.ts` scales the crop's width to the column and sets the frame's height,
+re-measuring on resize. The canvas is the app's minimum window (680px, `createMainWindow.ts`); the crop
+is measured in the window's own pixels, so a change to a still's layout is a change to its crop entry in
+`features.ts`.
 
 The five sections, in order, are the question a pi user arrives with and then the four ways pigi
 extends it:
 
-1. **Your pi, unchanged.** — the composer holding a `/` with the command menu open over it, so the
-   skill under the rule is visible as a skill — pi's, not pigi's — and `/reload` says in the app's own
-   words what it reads. One card.
-2. **Make it yours.** — Appearance, View modes, Packages. The Appearance controls re-colour the page
-   live; the view-mode menu picks a density; the Packages tabs switch.
-3. **The project, beside the chat.** — Files, Git, Quotes. Preview and Source swap, a diff is shown
-   against main, and Quote adds the selection to the panel.
-4. **Sessions that branch.** — Fork, Session tree, Subagents. Hovering a row lights the tree and shows
-   its preview; the parent's subagent row folds its two children.
-5. **One keystroke away.** — Terminal, Session switcher, Minimap. A terminal tab activates; the
-   switcher filters and takes a row; a minimap bar jumps.
+1. **Your pi, unchanged.** — a crop of the composer holding a `/` with the command menu open over it, so
+   the skill under the rule is visible as a skill — pi's, not pigi's — and `/reload` says in the app's
+   own words what it reads.
+2. **Make it yours.** — the whole Appearance page. Its controls re-colour the page live.
+3. **The project, beside the chat.** — the whole Files tab, the session's own project in the sidebar,
+   the file open in the viewer with the Quote button over a selection.
+4. **Sessions that branch.** — a crop of the session tree dialog; hovering a row lights its branch and
+   shows its preview, clicking moves the session.
+5. **One keystroke away.** — the whole window with the terminal open under the transcript.
 
 ### The colours
 
@@ -104,23 +98,17 @@ the app in use, not the app just opened.
 
 ### Narrow viewports
 
-A window is always a window the app can actually be. The hero's is fluid from the app's minimum width
-(`WINDOW_MIN_WIDTH_PX`, 680, from `createMainWindow.ts`) up to its default 1200, and when its column is
-narrower than 680 — a phone, or a 700px window — `AppWindow.astro` draws it on a fixed 680px canvas and
-`initWindowFits` in `src/scripts/interactions.ts` scales that canvas to the room available (about 0.48
-at 390px). Scaling instead of reflowing is the whole point: a 1200px window reflowed into 390px is not
-a small window, it is a layout the app has no such thing as, with the sidebar dropped and every dialog
-cut to a ragged truncation.
+A window is always a window the app can actually be. It is fluid from the app's minimum width
+(`WINDOW_MIN_WIDTH_PX`, 680, from `createMainWindow.ts`) up to its default 1200 whenever its column can
+hold 680px; when the column is narrower than that — a phone, or a 700px window — `AppWindow.astro` draws
+the window on a fixed 680px canvas and `initWindowFits` in `src/scripts/interactions.ts` scales that
+canvas to the room available (about 0.48 at 390px). Scaling instead of reflowing is the whole point: a
+1200px window reflowed into 390px is not a small window, it is a layout the app has no such thing as,
+with the sidebar dropped and every dialog cut to a ragged truncation.
 
-A card's window is always drawn at its canvas width — 680, 760 or 1200 — and the crop is lifted out of
-it; the card's width then fixes the scale, so a phone shows the same region at about 0.8 and a desktop
-at 1.1 to 1.5. A crop capped by `maxScale` is narrower than the card and sits centred on the card's
-surface rather than stretched.
-
-Everything inside a window is therefore measured, not assumed. The minimap's bars are the clearest
-case: their width comes from the room between the transcript's column and the window edge
-(`src/lib/minimapGeometry.ts`, ported from `UserMessageMiniMap.tsx`), so a narrow window narrows the
-strip rather than letting it lie over the text.
+A crop is always drawn from the same 680px window, and the column's width then fixes how much it is
+magnified: the same region at 0.8 on a phone and about 1.6 on a desktop. Nothing inside a window is
+measured against the page — everything is the window's own layout, scaled.
 
 ### What is on the page
 
@@ -140,52 +128,25 @@ with its own shadow — no badge, no second button. The statement below it is th
 (`Your pi.` / `At your fingertips.`, 96px at desktop) and carries the `#features` anchor, so Features
 lands on the claim and the cards follow.
 
-The showcase is thirteen cards across five sections, all on the page at once — nothing is hidden behind
-a tab, because the card is already small enough to show. Each card is one region of a window and keeps
-answering the pointer: the Appearance controls re-colour the page, the filter menu picks a density, the
-Packages tabs switch, Preview and Source swap, Quote adds the selection to the panel, a tree row lights
-its branch and opens its preview, a terminal tab activates, a minimap bar jumps.
+The showcase is five sections, each one visual, alternating sides of the page. The visuals keep
+answering the pointer: the Appearance controls re-colour the page, Preview and Source swap in the Files
+tab, a tree row lights its branch and opens its preview, a terminal tab activates.
 
-The Files, Git and Quotes cards tell one story: a session that taught the Files tab to copy a file's
+The Files window and the tree crop tell one story: a session that taught the Files tab to copy a file's
 name. The file open in the viewer is the head of this repository's own `docs/architecture.md`, read at
-build time; the diff is that feature's change; and the quotes panel holds one quote from each tab.
-Code is highlighted at build time by Shiki in the app's default code theme (`src/lib/highlight.ts`),
-both modes at once, and file icons are Material Icon Theme's, resolved the way the app resolves them
-(`src/lib/fileIcons.ts`). Each of those stills has a selection with the Quote button over it, because
-every tab quotes.
+build time, with a selection and the Quote button over it. Code is highlighted at build time by Shiki in
+the app's default code theme (`src/lib/highlight.ts`), both modes at once, and file icons are Material
+Icon Theme's, resolved the way the app resolves them (`src/lib/fileIcons.ts`).
 
 Every window is the app's own size — a dialog is 520px wide, not 520px tall, and a shorter window
-would only be a lie about how the app looks. The crop then decides what is shown of it: the tree card
-ends inside the dialog's rows, the terminal card is the panel alone, the fork card is the last message
-and its `Fork this msg in new session` tooltip.
-
-The _View modes_ still opens on **Compact**, the mode most of a real session is read in, with the menu
-open over it on the checked item — and the check is in every item, shown by `data-state`, so choosing a
-mode moves it. An icon that exists only in the markup of the row that shipped checked cannot follow a
-click. Its panels start at the top and grow downwards: the app's list is a plain scroll container
-(`pb-8 pt-6`, no `justify-end`), so a short turn sits under the toolbar rather than being pushed down
-to the composer.
+would only be a lie about how the app looks. The crop then decides what is shown of it: the pi crop
+starts above the composer's slash menu and ends at the status line, the tree crop holds the dialog and
+its dimmed edges.
 
 The sidebar lists three rows in most windows — the session that is open, the fork that came off it,
-and one older chat. The subagent still lists two more: the row that folds the session's subagents and
-the two children under it, one of them still running. A developer's own sidebar is a column of thirty,
-but a still is read in a second and thirty rows say nothing three do not; the fork is the row that
-cannot go, because it is where the fork action's result lives. The windows that have to keep their
-list still take it as a prop (`Sidebar`'s `sessions`), which is what the subagents card does.
-
-The _View modes_ card moves on a timer: one turn drawn three ways is a claim a single picture cannot
-make either, so `initViewModes` opens the next density every 1.5s with the menu open over the window,
-and the check visibly moves with it. A reader who picks a density keeps it: the timer stops for good.
-The timer holds while the pointer is over the card (a still being used is not a still to move) and does
-not run under reduced motion or off screen.
-
-The minimap card is the long session, clipped at its newest message, with the strip beside it and the
-panel behind a hover — the same `historyTurns` the old instant-switch still cycled through.
-
-Minimal keeps the turn folded, and its timer row is a real button, as it is in the app
-(`minimalView.tsx`): clicking it opens the same entries the other two panels draw — the thinking, the
-read group, the edit — and turns the `size-4` chevron ninety degrees. Drawn as a still with no details
-behind the row, Minimal was the one panel that showed less than the app does.
+and one older chat. A developer's own sidebar is a column of thirty, but a still is read in a second and
+thirty rows say nothing three do not; the fork is the row that cannot go, because it is where the fork
+action's result lives.
 
 One markup rule the stills keep: a tooltip is a **sibling** of its button, never a child. A `<button>`
 inside a `<button>` is markup a parser does not accept — it closes the outer one at the inner tag.
@@ -229,7 +190,7 @@ Both scripts drive the built `dist/` in a real browser:
 ```bash
 npm run build
 npm run shots         # writes .shots/*.png: full page, per section, and one per feature section at desktop
-npm run verify        # asserts the interactions, the card/crop layout, and the narrow-viewport contract (74 checks)
+npm run verify        # asserts the interactions, the visual layout, and the narrow-viewport contract (40 checks)
 npm run check:drift   # asserts the copied app classes still exist in the app
 ```
 

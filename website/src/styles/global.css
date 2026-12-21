@@ -353,25 +353,6 @@
   color: var(--shiki-dark);
 }
 
-/* Copied from the app's `assets/main.css`, which the site cannot import whole. */
-.package-tile {
-  background-color: oklch(0.94 0.04 var(--package-hue));
-  color: oklch(0.52 0.13 var(--package-hue));
-}
-
-.dark .package-tile {
-  background-color: oklch(0.32 0.05 var(--package-hue));
-  color: oklch(0.82 0.09 var(--package-hue));
-}
-
-.package-tile[data-kind='extensions'] {
-  --package-hue: 255;
-}
-
-.package-tile[data-kind='skills'] {
-  --package-hue: 300;
-}
-
 /* macOS selected-text colours. */
 .selection-tint {
   background-color: #b3d7ff;
@@ -540,54 +521,29 @@
   color: var(--site-body);
 }
 
-.feature-body + .feature-body {
-  margin-top: 1.25rem;
-}
-
-@media (min-width: 1024px) {
-  .feature-body {
-    font-size: 18px;
-    line-height: 1.6;
-  }
-}
-
-.feature-body .mono,
-.feature-card-copy .mono {
+.feature-body .mono {
   font-family: var(--font-mono);
   font-size: 0.88em;
   color: var(--site-ink);
 }
 
-/* A card is one region of the app: the crop, then what it is and why it matters. */
-.feature-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
-}
-
-.feature-card-title {
-  font-size: 17px;
-  font-weight: 550;
-  letter-spacing: -0.01em;
-  color: var(--site-ink);
-  margin-top: 0.25rem;
-}
-
-.feature-card-copy {
-  font-size: 15px;
-  line-height: 1.55;
-  color: var(--site-body);
-  margin-top: -0.5rem;
+/* A feature visual never outgrows a window the app would be: 760 is the widest
+   a stacked column gets, and the two-column grid's wider column is narrower. The
+   width is explicit — an auto margin alone would shrink the window to its content. */
+.feature-visual {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
 }
 
 /* The crop is the plate: the window region fills it edge to edge, already
-   scaled by `initDetailCrops`. A crop held under its max scale cannot fill the
-   card's width, so the frame centres the crop box and keeps the window's rest
-   behind the frame's edge. */
+   scaled by `initDetailCrops`; the aspect ratio holds the height before the
+   script writes it. */
 .detail-frame {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  /* A detail plate is narrower than a whole window: the app's text stays near its
+     own size instead of turning into a mockup. */
+  max-width: 620px;
+  margin-inline: auto;
   overflow: hidden;
   aspect-ratio: var(--detail-aspect, 4 / 3);
   border-radius: 18px;
@@ -600,7 +556,6 @@
 .detail-crop {
   position: relative;
   overflow: hidden;
-  flex: none;
 }
 
 .detail-canvas {

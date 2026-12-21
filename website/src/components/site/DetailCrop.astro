@@ -7,17 +7,15 @@ import type { FeatureCrop } from '../../lib/features';
 interface Props {
   crop: FeatureCrop;
   canvas?: number;
-  maxScale?: number;
 }
 
-const { crop, canvas = WINDOW_MIN_WIDTH_PX, maxScale = 1.5 } = Astro.props;
+const { crop, canvas = WINDOW_MIN_WIDTH_PX } = Astro.props;
 const { x, y, width, height } = crop;
 ---
 
 <div
   class="detail-frame"
   data-detail-crop={`${x} ${y} ${width} ${height}`}
-  data-crop-max-scale={maxScale}
   style={`--detail-aspect:${width} / ${height}`}
 >
   <div class="detail-crop" data-detail-box>

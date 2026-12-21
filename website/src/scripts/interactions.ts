@@ -16,10 +16,9 @@ import {
   themeTokens,
   type ThemeChoice,
 } from '../lib/appTheme';
-import { getLineWidth, measureMaxLineWidth } from '../lib/minimapGeometry';
 
-// A detail card shows one region of a window: the scale that fits the crop's
-// width into the card, the crop box that clips it, and the card's height.
+// A crop region fills its column: the scale that fits the crop's width, the
+// box that clips it, and the frame's height.
 function initDetailCrops(): void {
   for (const frame of document.querySelectorAll<HTMLElement>('[data-detail-crop]')) {
     const cropBox = frame.querySelector<HTMLElement>('[data-detail-box]');
@@ -27,10 +26,9 @@ function initDetailCrops(): void {
     const [x, y, width, height] = (frame.dataset.detailCrop ?? '').split(' ').map(Number);
     if (cropBox === null || canvas === null) continue;
     if (![x, y, width, height].every(Number.isFinite) || width <= 0) continue;
-    const maxScale = Number(frame.dataset.cropMaxScale ?? '1.5');
 
     const measure = (): void => {
-      const scale = Math.min(maxScale, frame.clientWidth / width);
+      const scale = frame.clientWidth / width;
       cropBox.style.width = `${width * scale}px`;
       cropBox.style.height = `${height * scale}px`;
       canvas.style.transform = `translate(${-x * scale}px, ${-y * scale}px) scale(${scale})`;
@@ -88,230 +86,6 @@ function initTranscriptClips(): void {
     // A scroll write cannot change the column's size, so this cannot loop.
     new ResizeObserver(pin).observe(column);
   }
-}
-
-const AUTO_ADVANCE_MS = 1500;
-
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
-
-function stillIsWatched(root: HTMLElement): boolean {
-  if (document.visibilityState !== 'visible') return false;
-  // A card scrolled off screen has nothing to animate.
-  const box = root.getBoundingClientRect();
-  return box.bottom > 0 && box.top < window.innerHeight;
-}
-
-function holdUnderPointer(root: HTMLElement, listener: (held: boolean) => void): void {
-  root.addEventListener('pointerenter', () => listener(true));
-  root.addEventListener('pointerleave', () => listener(false));
-}
-
-function initViewModes(): void {
-  for (const root of document.querySelectorAll<HTMLElement>('[data-view-modes]')) {
-    const trigger = root.querySelector<HTMLElement>('[data-view-menu-trigger]');
-    const menu = root.querySelector<HTMLElement>('[data-view-mode-menu]');
-    if (trigger === null || menu === null) continue;
-
-    const buttons = Array.from(menu.querySelectorAll<HTMLElement>('[data-view-mode-button]'));
-
-    const setOpen = (open: boolean): void => {
-      menu.dataset.open = String(open);
-      trigger.setAttribute('aria-expanded', String(open));
-    };
-
-    const close = (): void => setOpen(false);
-
-    const check = (button: HTMLElement): void => {
-      const mode = button.dataset.viewModeButton;
-      if (mode === undefined) return;
-      root.dataset.active = mode;
-      for (const other of buttons) {
-        // `data-state` mirrors Radix, which the app's menu styles key off
-        // (SessionToolbar.tsx).
-        other.dataset.state = other === button ? 'checked' : 'unchecked';
-        other.setAttribute('aria-checked', String(other === button));
-      }
-    };
-
-    trigger.addEventListener('click', (event) => {
-      event.stopPropagation();
-      setOpen(menu.dataset.open !== 'true');
-    });
-
-    let chosen: HTMLElement | null = null;
-
-    for (const button of buttons) {
-      button.addEventListener('click', (event) => {
-        event.stopPropagation();
-        chosen = button;
-        check(button);
-        close();
-      });
-    }
-
-    const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
-    let held = false;
-    holdUnderPointer(root, (next) => {
-      held = next;
-    });
-
-    window.setInterval(() => {
-      if (chosen !== null || held || reducedMotion.matches) return;
-      if (!stillIsWatched(root)) return;
-      const current = buttons.findIndex((button) => button.dataset.state === 'checked');
-      const next = buttons[(current + 1) % buttons.length];
-      if (next !== undefined) check(next);
-    }, AUTO_ADVANCE_MS);
-
-    document.addEventListener('click', () => {
-      if (menu.dataset.open === 'true') close();
-    });
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && menu.dataset.open === 'true') close();
-    });
-  }
-}
-
-function initMinimalDetails(): void {
-  for (const button of document.querySelectorAll<HTMLElement>('[data-minimal-timer]')) {
-    const turn = button.closest<HTMLElement>('[data-minimal-turn]');
-    if (turn === null) continue;
-
-    button.addEventListener('click', () => {
-      const open = turn.dataset.details !== 'true';
-      turn.dataset.details = String(open);
-      button.setAttribute('aria-expanded', String(open));
-    });
-  }
-}
-
-const HOVER_OPEN_DELAY_MS = 200;
-const HOVER_CLOSE_DELAY_MS = 300;
-
-function initMinimaps(): void {
-  for (const scope of document.querySelectorAll<HTMLElement>('[data-minimap-scope]')) {
-    const scroller = scope.querySelector<HTMLElement>('[data-minimap-scroll]');
-    const strip = scope.querySelector<HTMLElement>('[data-minimap]');
-    const panel = scope.querySelector<HTMLElement>('[data-minimap-panel]');
-    if (!scroller || !strip || !panel) continue;
-    bindMinimap(scroller, strip, panel);
-  }
-}
-
-function bindMinimap(scroller: HTMLElement, strip: HTMLElement, panel: HTMLElement): void {
-  const bars = Array.from(strip.querySelectorAll<HTMLElement>('[data-minimap-bar]'));
-  const entries = Array.from(panel.querySelectorAll<HTMLElement>('[data-minimap-entry]'));
-  const messages = Array.from(scroller.querySelectorAll<HTMLElement>('[data-message-index]'));
-  // On a markup mismatch leave the strip inert rather than guess the mapping.
-  if (bars.length === 0 || bars.length !== entries.length || bars.length !== messages.length) {
-    return;
-  }
-
-  let activeIndex = -1;
-  let openTimer: number | undefined;
-  let closeTimer: number | undefined;
-  let frame = 0;
-
-  // Same width rule as the app's `UserMessageMiniMap.tsx`; re-measured because
-  // the markup is built at the default window width and this window is fluid.
-  function sizeBars(): void {
-    const maxLineWidth = measureMaxLineWidth(scroller.clientWidth);
-    bars.forEach((bar, index) => {
-      bar.style.width = `${getLineWidth(index, bars.length, maxLineWidth)}px`;
-    });
-  }
-
-  function setActive(nextIndex: number): void {
-    if (nextIndex === activeIndex) return;
-    activeIndex = nextIndex;
-
-    bars.forEach((bar, index) => {
-      bar.style.backgroundColor =
-        index === activeIndex
-          ? 'var(--system-accent)'
-          : 'color-mix(in srgb, var(--muted-foreground) 50%, transparent)';
-    });
-    entries.forEach((entry, index) => {
-      entry.dataset.selected = String(index === activeIndex);
-    });
-  }
-
-  function scrollToIndex(index: number): void {
-    const message = messages[index];
-    if (message === undefined) return;
-    // Not `scrollIntoView`: it would scroll the page too. Rects are divided by
-    // the scale because the window canvas may be transform-scaled on a narrow viewport.
-    const box = scroller.getBoundingClientRect();
-    const scale = scroller.offsetHeight === 0 ? 1 : box.height / scroller.offsetHeight;
-    const offset =
-      (message.getBoundingClientRect().top - box.top) / (scale === 0 ? 1 : scale) +
-      scroller.scrollTop;
-    scroller.scrollTo({
-      top: offset,
-      behavior: window.matchMedia(REDUCED_MOTION_QUERY).matches ? 'auto' : 'smooth',
-    });
-  }
-
-  // Nearest to the viewport centre, as in the app's `useActiveUserMessageIndex`,
-  // so scrolling to the end lights the last message.
-  function updateFromScroll(): void {
-    const viewportCentre = scroller.scrollTop + scroller.clientHeight / 2;
-    let closestIndex = 0;
-    let closestDistance = Number.POSITIVE_INFINITY;
-
-    for (let index = 0; index < messages.length; index += 1) {
-      const centre = messages[index].offsetTop + messages[index].offsetHeight / 2;
-      const distance = Math.abs(centre - viewportCentre);
-      if (distance < closestDistance) {
-        closestDistance = distance;
-        closestIndex = index;
-      }
-    }
-
-    setActive(closestIndex);
-  }
-
-  function openPanel(): void {
-    window.clearTimeout(closeTimer);
-    openTimer = window.setTimeout(() => {
-      panel.dataset.open = 'true';
-    }, HOVER_OPEN_DELAY_MS);
-  }
-
-  function closePanel(): void {
-    window.clearTimeout(openTimer);
-    closeTimer = window.setTimeout(() => {
-      panel.dataset.open = 'false';
-    }, HOVER_CLOSE_DELAY_MS);
-  }
-
-  for (const target of [strip, panel]) {
-    target.addEventListener('mouseenter', openPanel);
-    target.addEventListener('mouseleave', closePanel);
-  }
-
-  for (const control of [...bars, ...entries]) {
-    control.addEventListener('click', () => {
-      const index = Number(control.dataset.target);
-      if (!Number.isFinite(index)) return;
-      scrollToIndex(index);
-      window.clearTimeout(closeTimer);
-      panel.dataset.open = 'false';
-    });
-  }
-
-  sizeBars();
-  new ResizeObserver(sizeBars).observe(scroller);
-
-  scroller.addEventListener(
-    'scroll',
-    () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(updateFromScroll);
-    },
-    { passive: true },
-  );
-  updateFromScroll();
 }
 
 const PREVIEW_OPEN_DELAY_MS = 260;
@@ -430,138 +204,6 @@ function bindSessionTree(tree: HTMLElement, rails: HTMLElement, rows: HTMLElemen
   });
 }
 
-function initSessionSwitcher(): void {
-  for (const root of document.querySelectorAll<HTMLElement>('[data-session-switcher]')) {
-    const input = root.querySelector<HTMLInputElement>('[data-switcher-input]');
-    const rows = Array.from(root.querySelectorAll<HTMLElement>('[data-switcher-row]'));
-    if (!input || rows.length === 0) continue;
-    bindSessionSwitcher(root, input, rows);
-  }
-}
-
-function bindSessionSwitcher(
-  root: HTMLElement,
-  input: HTMLInputElement,
-  rows: HTMLElement[],
-): void {
-  const empty = root.querySelector<HTMLElement>('[data-switcher-empty]');
-
-  function renderTitle(target: HTMLElement, text: string, indexes: number[]): void {
-    const fragment = document.createDocumentFragment();
-    const matched = new Set(indexes);
-    let run: string | null = null;
-
-    const flush = (): void => {
-      if (run === null) return;
-      const mark = document.createElement('mark');
-      mark.className = 'rounded-sm bg-[var(--system-accent)]/20 text-inherit';
-      mark.textContent = run;
-      fragment.append(mark);
-      run = null;
-    };
-
-    for (let index = 0; index < text.length; index += 1) {
-      if (matched.has(index)) {
-        run = (run ?? '') + text[index];
-        continue;
-      }
-      flush();
-      fragment.append(document.createTextNode(text[index]));
-    }
-    flush();
-    target.replaceChildren(fragment);
-  }
-
-  // aria-selected must move with the visual selection: when it was left at its
-  // build-time value, arrow keys lit one row and announced another.
-  function selectRow(selected: HTMLElement | null): void {
-    for (const row of rows) {
-      const isSelected = row === selected;
-      row.dataset.selected = String(isSelected);
-      row.setAttribute('aria-selected', String(isSelected));
-    }
-    if (selected?.id) input.setAttribute('aria-activedescendant', selected.id);
-    else input.removeAttribute('aria-activedescendant');
-  }
-
-  function applyFilter(): void {
-    const query = input.value.trim().toLowerCase();
-    let visibleCount = 0;
-    let firstVisible: HTMLElement | null = null;
-
-    for (const row of rows) {
-      const title = row.dataset.title ?? '';
-      const indexes = fuzzyMatchIndexes(title, query);
-      const titleElement = row.querySelector<HTMLElement>('[data-switcher-title]');
-
-      if (indexes === null) {
-        row.hidden = true;
-        continue;
-      }
-
-      row.hidden = false;
-      visibleCount += 1;
-      firstVisible ??= row;
-      if (titleElement) renderTitle(titleElement, title, query.length === 0 ? [] : indexes);
-    }
-
-    if (empty) empty.hidden = visibleCount > 0;
-
-    const selected = rows.find((row) => !row.hidden && row.dataset.selected === 'true');
-    selectRow(selected ?? firstVisible);
-  }
-
-  input.addEventListener('input', applyFilter);
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      input.value = '';
-      applyFilter();
-      return;
-    }
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      const selected = rows.find((row) => !row.hidden && row.dataset.selected === 'true');
-      if (selected) root.dataset.selectedTitle = selected.dataset.title ?? '';
-      return;
-    }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    event.preventDefault();
-
-    const visible = rows.filter((row) => !row.hidden);
-    if (visible.length === 0) return;
-    const current = visible.findIndex((row) => row.dataset.selected === 'true');
-    const step = event.key === 'ArrowDown' ? 1 : -1;
-    const next = visible[(current + step + visible.length) % visible.length];
-    selectRow(next);
-    next.scrollIntoView({ block: 'nearest' });
-  });
-
-  for (const row of rows) {
-    row.addEventListener('click', () => {
-      selectRow(row);
-      root.dataset.selectedTitle = row.dataset.title ?? '';
-    });
-  }
-
-  applyFilter();
-}
-
-function fuzzyMatchIndexes(text: string, query: string): number[] | null {
-  if (query.length === 0) return [];
-  const haystack = text.toLowerCase();
-  const indexes: number[] = [];
-  let queryIndex = 0;
-
-  for (let index = 0; index < haystack.length && queryIndex < query.length; index += 1) {
-    if (haystack[index] === query[queryIndex]) {
-      indexes.push(index);
-      queryIndex += 1;
-    }
-  }
-
-  return queryIndex === query.length ? indexes : null;
-}
-
 const HEADER_SCROLLED_AT_PX = 4;
 
 function initHeaderScroll(): void {
@@ -647,49 +289,6 @@ function initFileViewers(): void {
         for (const other of buttons) other.setAttribute('aria-pressed', String(other === button));
       });
     }
-  }
-}
-
-function initPackageTabs(): void {
-  for (const root of document.querySelectorAll<HTMLElement>('[data-packages]')) {
-    const tabs = Array.from(root.querySelectorAll<HTMLElement>('[data-packages-tab]'));
-    for (const tab of tabs) {
-      tab.addEventListener('click', () => {
-        root.dataset.tab = tab.dataset.packagesTab ?? 'installed';
-        for (const other of tabs) {
-          other.dataset.state = other === tab ? 'active' : 'inactive';
-          other.setAttribute('aria-selected', String(other === tab));
-        }
-      });
-    }
-  }
-}
-
-function initQuoteStills(): void {
-  for (const button of document.querySelectorAll<HTMLElement>('[data-quote-button]')) {
-    const scope = button.closest<HTMLElement>('[data-window-canvas]');
-    const list = scope?.querySelector<HTMLElement>('[data-quote-list]');
-    const template = scope?.querySelector<HTMLTemplateElement>('[data-quote-template]');
-    const count = scope?.querySelector<HTMLElement>('[data-quote-count]');
-    const selection = button.parentElement?.querySelector<HTMLElement>('mark');
-    if (!list || !template || !count || !selection) continue;
-
-    button.addEventListener('click', () => {
-      const card = template.content.cloneNode(true);
-      if (!(card instanceof DocumentFragment)) return;
-      const text = card.querySelector<HTMLElement>('[data-quote-text]');
-      if (text) text.textContent = selection.textContent?.trim() ?? '';
-      const item = card.firstElementChild;
-      list.append(card);
-      count.textContent = String(list.children.length);
-      selection.replaceWith(document.createTextNode(selection.textContent ?? ''));
-      // The button is removed, so move focus to the new card.
-      if (item instanceof HTMLElement) {
-        item.tabIndex = -1;
-        item.focus({ preventScroll: true });
-      }
-      button.remove();
-    });
   }
 }
 
@@ -813,13 +412,7 @@ initThemeToggle();
 initWindowFits();
 initDetailCrops();
 initTranscriptClips();
-initViewModes();
-initMinimalDetails();
-initMinimaps();
 initSessionTrees();
-initSessionSwitcher();
 initTerminalTabs();
 initFileViewers();
-initPackageTabs();
-initQuoteStills();
 initAppearanceStill();

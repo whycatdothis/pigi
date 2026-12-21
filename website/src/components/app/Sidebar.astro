@@ -56,14 +56,9 @@ const toggleLeftPx = (plan: LineageColumns) =>
 interface Props {
   activeTitle?: string;
   sessions?: SessionRow[];
-  packagesActive?: boolean;
 }
 
-const {
-  activeTitle,
-  sessions = sidebarRows(activeTitle ?? ''),
-  packagesActive = false,
-} = Astro.props;
+const { activeTitle, sessions = sidebarRows(activeTitle ?? '') } = Astro.props;
 
 // Whether the line at `column` runs on below this row: a later row hangs off the
 // same ancestor before the list climbs back above it.
@@ -104,7 +99,7 @@ const columnPlans = lineageColumnPlan(sessions);
         <Icon name="folder-plus" />
         <span>Open project</span>
       </li>
-      <li class={SIDEBAR_MENU_BUTTON.classes} data-active={packagesActive ? 'true' : undefined}>
+      <li class={SIDEBAR_MENU_BUTTON.classes}>
         <Icon name="cube" />
         <span>Packages</span>
       </li>

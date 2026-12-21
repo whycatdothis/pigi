@@ -3,146 +3,89 @@ import AppWindow from '../app/AppWindow.astro';
 import DetailCrop from './DetailCrop.astro';
 import Transcript from '../demos/Transcript.astro';
 import SessionTreeDialog from '../demos/SessionTreeDialog.astro';
-import ViewModes from '../demos/ViewModes.astro';
-import SessionSwitcher from '../demos/SessionSwitcher.astro';
 import TerminalPanel from '../demos/TerminalPanel.astro';
 import FilesSidebar from '../demos/FilesSidebar.astro';
 import FilesView from '../demos/FilesView.astro';
-import GitSidebar from '../demos/GitSidebar.astro';
-import GitView from '../demos/GitView.astro';
-import QuotePanel from '../demos/QuotePanel.astro';
-import PackagesPage from '../demos/PackagesPage.astro';
 import SettingsSidebar from '../demos/SettingsSidebar.astro';
 import AppearanceSettings from '../demos/AppearanceSettings.astro';
 import { FEATURE_SECTIONS } from '../../lib/features';
-import {
-  COPY_SESSION_TITLE,
-  builderTurns,
-  forkTurns,
-  historyTurns,
-  quotePanelQuotes,
-  quoteTurns,
-  sidebarRows,
-  subagentSessionRows,
-  subagentTurns,
-  terminalTurns,
-  treeTurns,
-} from '../../lib/sessions';
+import { COPY_SESSION_TITLE, builderTurns, terminalTurns, treeTurns } from '../../lib/sessions';
 ---
 
 <div data-feature-showcase>
   {
-    FEATURE_SECTIONS.map((section) => (
-      <section
-        data-feature-row={section.id}
-        aria-labelledby={`feature-${section.id}`}
-        class="mx-auto grid w-full max-w-7xl items-center gap-6 px-5 py-10 md:px-8 lg:grid-cols-2 lg:gap-8 lg:py-14"
-      >
-        <div class="min-w-0">
-          <h3 id={`feature-${section.id}`} class="feature-title text-site-ink">
-            {section.title}
-          </h3>
-          <p class="feature-body mt-4 lg:mt-5" set:html={section.body} />
-        </div>
+    FEATURE_SECTIONS.map((section, index) => {
+      const flipped = index % 2 === 1;
+      return (
+        <section
+          data-feature-row={section.id}
+          aria-labelledby={`feature-${section.id}`}
+          class={
+            flipped
+              ? 'mx-auto grid w-full max-w-7xl items-center gap-8 px-5 py-12 md:px-8 xl:grid-cols-[minmax(0,8fr)_minmax(0,5fr)] xl:gap-16 xl:py-20'
+              : 'mx-auto grid w-full max-w-7xl items-center gap-8 px-5 py-12 md:px-8 xl:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] xl:gap-16 xl:py-20'
+          }
+        >
+          <div
+            class={
+              flipped
+                ? 'feature-copy min-w-0 xl:col-start-2 xl:row-start-1'
+                : 'feature-copy min-w-0'
+            }
+          >
+            <h3 id={`feature-${section.id}`} class="feature-title text-site-ink">
+              {section.title}
+            </h3>
+            <p class="feature-body mt-4 xl:mt-6" set:html={section.body} />
+          </div>
 
-        {section.cards.map((card) => (
-          <article data-feature-panel={card.id} class="feature-card min-w-0">
-            <DetailCrop crop={card.crop} canvas={card.canvas} maxScale={card.maxScale}>
-              {card.id === 'pi' && (
-                <AppWindow title="Bump electron-builder" composerText="/" slashMenuOpen>
-                  <Transcript turns={builderTurns} />
-                </AppWindow>
-              )}
-
-              {card.id === 'appearance' && (
-                <AppWindow title="Appearance" page>
-                  <SettingsSidebar slot="sidebar" />
-                  <AppearanceSettings />
-                </AppWindow>
-              )}
-
-              {card.id === 'views' && (
-                <AppWindow title="The transcript flickers" viewMode="compact" viewMenuOpen>
-                  <ViewModes />
-                </AppWindow>
-              )}
-
-              {card.id === 'packages' && (
-                <AppWindow
-                  title="Packages"
-                  page
-                  packagesActive
-                  sessions={sidebarRows(COPY_SESSION_TITLE)}
-                >
-                  <PackagesPage />
-                </AppWindow>
-              )}
-
-              {card.id === 'files' && (
-                <AppWindow title={COPY_SESSION_TITLE} tab="files" running>
-                  <FilesSidebar slot="sidebar" />
-                  <FilesView />
-                </AppWindow>
-              )}
-
-              {card.id === 'git' && (
-                <AppWindow title={COPY_SESSION_TITLE} tab="git">
-                  <GitSidebar slot="sidebar" />
-                  <GitView />
-                </AppWindow>
-              )}
-
-              {card.id === 'quote' && (
-                <AppWindow title={COPY_SESSION_TITLE} rightSidebarOpen>
-                  <Transcript turns={quoteTurns} />
-                  <QuotePanel slot="right" quotes={quotePanelQuotes} />
-                </AppWindow>
-              )}
-
-              {card.id === 'fork' && (
-                <AppWindow title="Keep the session tree from blanking">
-                  <Transcript turns={forkTurns} />
-                </AppWindow>
-              )}
-
-              {card.id === 'tree' && (
-                <AppWindow title="Add the chat minimap" overlayOpen>
-                  <Transcript turns={treeTurns} />
-                  <SessionTreeDialog slot="overlay" />
-                </AppWindow>
-              )}
-
-              {card.id === 'subagents' && (
-                <AppWindow title={COPY_SESSION_TITLE} sessions={subagentSessionRows} running>
-                  <Transcript turns={subagentTurns} />
-                </AppWindow>
-              )}
-
-              {card.id === 'terminal' && (
-                <AppWindow title="Fix the tree header overlap" terminalOpen>
-                  <Transcript turns={terminalTurns} />
-                  <TerminalPanel slot="panel" />
-                </AppWindow>
-              )}
-
-              {card.id === 'switcher' && (
-                <AppWindow title="Add the chat minimap">
-                  <Transcript turns={treeTurns} />
-                  <SessionSwitcher slot="overlay" />
-                </AppWindow>
-              )}
-
-              {card.id === 'minimap' && (
-                <AppWindow title="Add the chat minimap">
-                  <Transcript turns={historyTurns} scroll minimap />
-                </AppWindow>
-              )}
-            </DetailCrop>
-            <h4 class="feature-card-title">{card.title}</h4>
-            <p class="feature-card-copy" set:html={card.copy} />
-          </article>
-        ))}
-      </section>
-    ))
+          <div
+            data-feature-panel={section.visual.id}
+            class={
+              flipped
+                ? 'feature-visual min-w-0 xl:col-start-1 xl:row-start-1'
+                : 'feature-visual min-w-0'
+            }
+          >
+            {section.visual.kind === 'crop' ? (
+              <DetailCrop crop={section.visual.crop} canvas={section.visual.canvas}>
+                {section.visual.id === 'pi' && (
+                  <AppWindow title="Bump electron-builder" composerText="/" slashMenuOpen>
+                    <Transcript turns={builderTurns} />
+                  </AppWindow>
+                )}
+                {section.visual.id === 'tree' && (
+                  <AppWindow title="Add the chat minimap" overlayOpen>
+                    <Transcript turns={treeTurns} />
+                    <SessionTreeDialog slot="overlay" />
+                  </AppWindow>
+                )}
+              </DetailCrop>
+            ) : (
+              <Fragment>
+                {section.visual.id === 'appearance' && (
+                  <AppWindow title="Appearance" page>
+                    <SettingsSidebar slot="sidebar" />
+                    <AppearanceSettings />
+                  </AppWindow>
+                )}
+                {section.visual.id === 'files' && (
+                  <AppWindow title={COPY_SESSION_TITLE} tab="files" running>
+                    <FilesSidebar slot="sidebar" />
+                    <FilesView />
+                  </AppWindow>
+                )}
+                {section.visual.id === 'terminal' && (
+                  <AppWindow title="Fix the tree header overlap" terminalOpen>
+                    <Transcript turns={terminalTurns} />
+                    <TerminalPanel slot="panel" />
+                  </AppWindow>
+                )}
+              </Fragment>
+            )}
+          </div>
+        </section>
+      );
+    })
   }
 </div>
