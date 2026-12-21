@@ -1,11 +1,9 @@
-/** Views the main window can show. Tabs are fixed; each has a shortcut. */
-export const WORKSPACE_TABS = {
-  chat: 'chat',
-  files: 'files',
-  git: 'git',
-} as const;
+import { PANEL_TAB_TYPES, type PanelTabType } from './panelTabs';
 
-export type WorkspaceTab = (typeof WORKSPACE_TABS)[keyof typeof WORKSPACE_TABS];
+/** Views the main window can show. Tabs are not fixed; each type has a shortcut. */
+export const WORKSPACE_TABS = PANEL_TAB_TYPES;
+
+export type WorkspaceTab = PanelTabType;
 
 export function isWorkspaceTab(value: string): value is WorkspaceTab {
   return Object.hasOwn(WORKSPACE_TABS, value);

@@ -1,8 +1,8 @@
 import React, { useState, useCallback } from 'react';
 import { IconCheck, IconDots, IconFilter2, IconTerminal2 } from '@tabler/icons-react';
 import type { ShortcutBinding } from '../../../../shared/ipcContract';
-import type { WorkspaceTab } from '../../lib/workspaceTabs';
-import WorkspaceTabs from '../app/WorkspaceTabs';
+import PanelTabBar from '../tabs/PanelTabBar';
+import { usePanelWorkspace } from '../tabs/PanelWorkspaceContext';
 import { useAppStore } from '../../state/appStore';
 import { useSettingsStore } from '../../state/settingsStore';
 import { isToolBlockViewMode, type ToolBlockViewMode } from '../../../../shared/pigiSettings';
@@ -97,8 +97,6 @@ interface SessionToolbarProps {
   onToggleTerminal: () => void;
   /** Formatted shortcut (e.g. "⌘ J") shown in the terminal button tooltip. */
   terminalShortcutLabel: string;
-  workspaceTab: WorkspaceTab;
-  onSelectWorkspaceTab: (tab: WorkspaceTab) => void;
   shortcutBindings: Map<string, ShortcutBinding> | null;
 }
 
@@ -110,10 +108,9 @@ export default React.memo(function SessionToolbar({
   terminalOpen,
   onToggleTerminal,
   terminalShortcutLabel,
-  workspaceTab,
-  onSelectWorkspaceTab,
   shortcutBindings,
 }: SessionToolbarProps): React.JSX.Element {
+  const workspace = usePanelWorkspace();
   const title = useAppStore(
     useCallback(
       (state) => {
@@ -145,6 +142,7 @@ export default React.memo(function SessionToolbar({
     (state) =>
       state.quotesBySession.has(sessionPath) || state.globalCommentBySession.has(sessionPath),
   );
+  const quoteCount = useAppStore((state) => state.quotesBySession.get(sessionPath)?.length ?? 0);
   const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen);
   const toggleRightSidebar = useAppStore((state) => state.toggleRightSidebar);
   const toolBlockViewMode = useSettingsStore((state) => state.chat.toolBlockViewMode);
@@ -168,14 +166,17 @@ export default React.memo(function SessionToolbar({
       )}
       style={{ paddingLeft: titleInset }}
     >
-      <WorkspaceTabs
-        value={workspaceTab}
-        onChange={onSelectWorkspaceTab}
-        shortcutBindings={shortcutBindings}
-        chatTitle={displayTitle}
-        chatRenameTitle={title}
-        chatActivity={chatActivity}
-        onRenameChat={handleRenameChat}
+      <PanelTabBar
+        side="left"
+        quoteCount={quoteCount}
+        chat={{
+          title: displayTitle,
+          renameTitle: title,
+          activity: chatActivity,
+          onRename: handleRenameChat,
+          shortcutBinding: shortcutBindings?.get('workspace.chat'),
+        }}
+        onNewTab={(type) => workspace.createTab('left', type)}
         className="min-w-0 shrink"
       />
 

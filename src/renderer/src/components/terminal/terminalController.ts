@@ -153,6 +153,8 @@ class TerminalController {
   private activeProjectKey: string | null = null;
   /** The React panel container the active tab is parented into. */
   private container: HTMLElement | null = null;
+  /** Standalone terminal panel tabs, keyed by their panel tab id. */
+  private readonly surfaces = new Map<string, TerminalTab>();
 
   private get activeGroup(): ProjectGroup | null {
     return this.activeProjectKey ? (this.groups.get(this.activeProjectKey) ?? null) : null;
@@ -164,7 +166,7 @@ class TerminalController {
     return group.tabs.find((tab) => tab.id === group.activeTabId) ?? null;
   }
 
-  private createTab(group: ProjectGroup): TerminalTab {
+  private createTab(id: string, groupKey: string, cwd: string): TerminalTab {
     const host = document.createElement('div');
     host.style.width = '100%';
     host.style.height = '100%';
@@ -192,11 +194,10 @@ class TerminalController {
       // WebGL unavailable — xterm falls back to the DOM renderer automatically.
     }
 
-    const id = nextTabId();
     const tab: TerminalTab = {
       id,
-      groupKey: group.key,
-      cwd: group.key,
+      groupKey,
+      cwd,
       terminal,
       fitAddon,
       host,
@@ -217,7 +218,9 @@ class TerminalController {
     });
     terminal.onTitleChange((title) => {
       tab.title = title;
-      if (tab.groupKey === this.activeProjectKey) this.syncActiveGroupToStore();
+      if (this.groups.has(tab.groupKey) && tab.groupKey === this.activeProjectKey) {
+        this.syncActiveGroupToStore();
+      }
     });
     const offData = window.piApi.terminal.onData(id, (data) => {
       terminal.write(data);
@@ -314,6 +317,9 @@ class TerminalController {
       const tab = group.tabs.find((candidate) => candidate.id === id);
       if (tab) return tab;
     }
+    for (const tab of this.surfaces.values()) {
+      if (tab.id === id) return tab;
+    }
     return null;
   }
 
@@ -402,7 +408,7 @@ class TerminalController {
     this.clearGroupTtl(group);
 
     if (group.tabs.length === 0) {
-      const tab = this.createTab(group);
+      const tab = this.createTab(nextTabId(), group.key, group.key);
       group.tabs.push(tab);
       group.activeTabId = tab.id;
     }
@@ -423,7 +429,7 @@ class TerminalController {
     if (previous && this.container && previous.host.parentElement === this.container) {
       this.container.removeChild(previous.host);
     }
-    const tab = this.createTab(group);
+    const tab = this.createTab(nextTabId(), group.key, group.key);
     group.tabs.push(tab);
     group.activeTabId = tab.id;
     this.attachActiveTab();
@@ -498,6 +504,48 @@ class TerminalController {
     requestAnimationFrame(() => this.focus());
   }
 
+  /** Mount (or reattach) a standalone panel tab's terminal into its container. */
+  mountSurface(surfaceKey: string, cwd: string, container: HTMLElement): void {
+    let tab = this.surfaces.get(surfaceKey);
+    if (!tab) {
+      tab = this.createTab(`term-surface-${surfaceKey}`, `surface:${surfaceKey}`, cwd);
+      this.surfaces.set(surfaceKey, tab);
+    }
+    if (tab.host.parentElement !== container) {
+      tab.host.parentElement?.removeChild(tab.host);
+      container.appendChild(tab.host);
+    }
+    this.fitSurface(surfaceKey);
+    if (!tab.started) {
+      tab.started = true;
+      void window.piApi.terminal.start(tab.id, tab.cwd, tab.terminal.cols, tab.terminal.rows);
+    }
+  }
+
+  detachSurface(surfaceKey: string): void {
+    const tab = this.surfaces.get(surfaceKey);
+    tab?.host.parentElement?.removeChild(tab.host);
+  }
+
+  disposeSurface(surfaceKey: string): void {
+    const tab = this.surfaces.get(surfaceKey);
+    if (!tab) return;
+    this.surfaces.delete(surfaceKey);
+    this.disposeTab(tab);
+  }
+
+  fitSurface(surfaceKey: string): void {
+    const tab = this.surfaces.get(surfaceKey);
+    if (!tab || !tab.host.parentElement) return;
+    if (tab.host.clientWidth === 0 || tab.host.clientHeight === 0) return;
+    tab.fitAddon.fit();
+    window.piApi.terminal.resize(tab.id, tab.terminal.cols, tab.terminal.rows);
+  }
+
+  focusSurface(surfaceKey: string): void {
+    this.surfaces.get(surfaceKey)?.terminal.focus();
+  }
+
   /**
    * Sync every cached terminal to the current appearance: palette, code font,
    * and code size.
@@ -523,6 +571,11 @@ class TerminalController {
         tab.terminal.options.fontSize = font.fontSize;
       }
     }
+    for (const tab of this.surfaces.values()) {
+      tab.terminal.options.theme = theme;
+      tab.terminal.options.fontFamily = font.fontFamily;
+      tab.terminal.options.fontSize = font.fontSize;
+    }
     if (fontChanged) {
       this.scheduleFit();
     }
@@ -536,6 +589,7 @@ class TerminalController {
     this.fitTimer = window.setTimeout(() => {
       this.fitTimer = null;
       this.fit();
+      for (const key of this.surfaces.keys()) this.fitSurface(key);
     }, FIT_DEBOUNCE_MS);
   }
 }

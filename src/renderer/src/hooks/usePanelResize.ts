@@ -21,6 +21,10 @@ interface PanelResizeOptions {
    *  threshold either way. A drag that ends collapsed keeps the committed size,
    *  so reopening restores the width from before it. */
   onCollapsedChange?: (collapsed: boolean) => void;
+  /** Snaps the clamped size, e.g. to an equal split. */
+  adjustSize?: (size: number) => number;
+  /** Reports the live size during the drag for guides or snapping feedback. */
+  onSizeChange?: (size: number) => void;
 }
 
 /** Live geometry belongs to CSS; React/store state receives only the final size. */
@@ -33,6 +37,8 @@ export function usePanelResize({
   onCommit,
   onDraggingChange,
   onCollapsedChange,
+  adjustSize,
+  onSizeChange,
 }: PanelResizeOptions): (event: ReactPointerEvent<HTMLElement>) => void {
   const cleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => () => cleanupRef.current?.(), []);
@@ -58,6 +64,7 @@ export function usePanelResize({
       const applySize = (): void => {
         frame = null;
         container.style.setProperty(property, `${pendingSize}px`);
+        onSizeChange?.(pendingSize);
       };
       // Collapsing or reopening mid-drag unmarks the container so the panel's
       // own show/hide transitions play; it tracks the pointer exactly again
@@ -84,7 +91,10 @@ export function usePanelResize({
             onCollapsedChange(collapsed);
           }
         }
-        pendingSize = Math.min(Math.max(draggedSize, minimum), maximum);
+        const clamped = Math.min(Math.max(draggedSize, minimum), maximum);
+        pendingSize = adjustSize
+          ? Math.min(Math.max(adjustSize(clamped), minimum), maximum)
+          : clamped;
         if (frame === null) frame = requestAnimationFrame(applySize);
       };
       const finish = (): void => {
@@ -132,6 +142,17 @@ export function usePanelResize({
       window.addEventListener('pointercancel', handlePointerEnd);
       window.addEventListener('blur', finish);
     },
-    [containerRef, edge, getBounds, onCommit, onDraggingChange, onCollapsedChange, property, size],
+    [
+      containerRef,
+      edge,
+      getBounds,
+      onCommit,
+      onDraggingChange,
+      onCollapsedChange,
+      adjustSize,
+      onSizeChange,
+      property,
+      size,
+    ],
   );
 }

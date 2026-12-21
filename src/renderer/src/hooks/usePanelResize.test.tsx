@@ -21,9 +21,16 @@ const START_X = 1000;
 interface HarnessProps {
   onCommit: (size: number) => void;
   onCollapsedChange?: (collapsed: boolean) => void;
+  adjustSize?: (size: number) => number;
+  onSizeChange?: (size: number) => void;
 }
 
-function Harness({ onCommit, onCollapsedChange }: HarnessProps): React.JSX.Element {
+function Harness({
+  onCommit,
+  onCollapsedChange,
+  adjustSize,
+  onSizeChange,
+}: HarnessProps): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null);
   const handleResizeStart = usePanelResize({
     containerRef,
@@ -33,6 +40,8 @@ function Harness({ onCommit, onCollapsedChange }: HarnessProps): React.JSX.Eleme
     getBounds: () => ({ minimum: MINIMUM, maximum: MAXIMUM }),
     onCommit,
     onCollapsedChange,
+    adjustSize,
+    onSizeChange,
   });
   return (
     <div ref={containerRef} data-testid="panel">
@@ -83,6 +92,22 @@ describe('usePanelResize', () => {
     drag([350, 120]);
     expect(onCommit).toHaveBeenCalledExactlyOnceWith(MINIMUM);
     expect(panel().style.getPropertyValue(PROPERTY)).toBe(`${MINIMUM}px`);
+  });
+
+  it('snaps the clamped size before showing and committing it', () => {
+    const onCommit = vi.fn();
+    const onSizeChange = vi.fn();
+    render(
+      <Harness
+        onCommit={onCommit}
+        adjustSize={(size) => (Math.abs(size - 350) < 10 ? 350 : size)}
+        onSizeChange={onSizeChange}
+      />,
+    );
+    drag([346]);
+    expect(panel().style.getPropertyValue(PROPERTY)).toBe('350px');
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith(350);
+    expect(onSizeChange).toHaveBeenLastCalledWith(350);
   });
 
   it('never collapses a panel without onCollapsedChange', () => {

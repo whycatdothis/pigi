@@ -61,18 +61,20 @@ Otherwise dragging would lag behind the pointer.
 The right sidebar mirrors this: its wrapper animates between
 `--right-sidebar-width` and `0`, and the content stays anchored to the wrapper's
 left edge at full width (`min-w-full` likewise), so it slides in from the
-window edge without a transform. Its resize handle uses `edge: 'left'`. It may always grow to
-`RIGHT_SIDEBAR_ALWAYS_ALLOWED_WIDTH` (520px), and on a wide window until the
-rest is `RIGHT_SIDEBAR_RESERVED_WIDTH` (the widest left sidebar plus a 480px
-transcript). The drag writes `--right-sidebar-preferred-width`, and
-`--right-sidebar-width` applies the same cap in CSS,
-`min(var(--right-sidebar-preferred-width), max(520px, 100vw - <reserved>))`, so
-making the window narrower shrinks a wide sidebar without a resize listener or
-a store write. Keep the two apart: if the drag wrote the capped property, a
-commit of an unchanged width would not re-render, and the plain pixel value it
-left behind would drop the cap. The Quotes
-tab keeps its cards in a 640px column, so a wide sidebar does not stretch quotes
-into long lines.
+window edge without a transform. Its resize handle uses `edge: 'left'`. It can
+grow until only the left sidebar remains (`window.innerWidth - sidebarWidth`),
+with no fixed 520px cap. The drag writes `--right-sidebar-preferred-width`, and
+`--right-sidebar-width` applies the same cap in CSS, so making the window
+narrower shrinks a wide sidebar without a resize listener or a store write.
+Keep the two apart: if the drag wrote the capped property, a commit of an
+unchanged width would not re-render, and the plain pixel value it left behind
+would drop the cap. The equal split is measured over the area beside the left sidebar, not the
+whole window: within `RIGHT_SIDEBAR_EQUAL_SNAP_PX` of that half the drag snaps
+there, and the full-height theme-coloured guide sits on the resulting boundary.
+It stays latched until the pointer leaves `RIGHT_SIDEBAR_EQUAL_RELEASE_PX`, so
+the split holds easily instead of flickering loose. The Quotes tab keeps its
+cards in a 640px column, so a wide sidebar does not stretch quotes into long
+lines.
 
 The message column is capped at `MESSAGE_LIST_MAX_WIDTH` (960px). Rows reflow
 when the sidebar is toggled only while the window is narrower than roughly
@@ -111,49 +113,33 @@ its `Animation` event.
 
 ## Workspace Tabs
 
-The main area has three fixed tabs: Chat, Files and Git. They never close;
-⌘1/⌘2/⌘3 switch them; Files and Git show their keycap on hover or
-focus. The Chat
-tab carries the session title (double-click to rename), so the toolbar has no
-separate title. While another tab is open, the Chat tab shows a spinner while
-the agent runs and a dot once it finishes unseen (`unreadSessionPaths`, which
-only clears when the session is shown in Chat). Welcome and new-chat screens hide the header but keep an
-invisible 36px drag strip; no-session Files/Git use `WorkspaceHeader`, which
-hosts the tabs without session actions. Files and Git mount on selection and
-unmount on leave. Chat stays mounted and laid out while another tab shows,
-with only its paint skipped (`invisible absolute inset-0`). Do not replace that
-with `display: none`: it collapses every virtual transcript row to zero height,
-so a reader following the bottom comes back off the bottom by about 146px. The
-invisible layer also keeps the composer and its draft state alive. Switching
-back resizes the box, which re-glues a following reader.
+Both the left (main) panel and the right sidebar carry free tabs, stored in
+`state/panelTabsStore.ts` (`lib/panelTabs.ts` holds the pure moves). The left
+starts with only Chat; the right starts with one Quotes tab and is open at
+launch. Each tab's type is `terminal`, `files`, `git`, `sideChat` or `quote`,
+created from the `+` menu on either side; drag a tab to the other side's strip
+to move it. Chat is pinned first on the left and never closes. Tab content stays
+mounted while its tab is open, with inactive layers `invisible absolute inset-0`
+(never `display: none`: that collapses every measured transcript row). Chat is
+still laid out while another left tab shows, so the virtualizer and composer
+keep their state. The Chat tab carries the session title (double-click to
+rename) and shows the agent spinner/unread dot while another left tab is open.
+`appStore.workspaceTab` mirrors the active left tab's type so unread marks and
+the transcript's search focus still know whether Chat is showing.
 
-The tabs fill the 36px header and are split by one 0.5px hairline on each tab's
-right edge (the last one's line is the divider before the header's actions). The
-active tab is marked by its label alone: the others take the muted text colour,
-the one under the pointer darkens to 80% of the foreground, and the selected one
-is at full strength. Not a fill or an edge mark — a fill reads as a button
-sitting in the band, and a mark on the edge draws the eye more than the title it
-points at. Chat's title is 15px; Files and Git are 14px.
-They draw no top or bottom edge of their own: the header's own bottom rule is
-the only horizontal line, so nothing doubles. Chat has no icon, so its title
-gets the room, at a fixed 320px so
-Files and Git sit in the same place whatever the title is. Every tab reserves
-room for its keycap; Chat's slot, at its right end, also holds the agent's
-spinner or unread dot while another tab is open, so the title does not shift
-when one appears, and the keycap replaces it on hover. The list is
-`max-w-full`, not only `w-fit`: with `w-fit` it keeps its max-content width and
-the Chat tab's `shrink` is dead code. The tabs query the header's content box,
-not the viewport: below 600px the Chat tab may shrink and the keycaps go, below 500px Files and
-Git drop their labels, below 320px Chat swaps its title for an icon (each tab
-32px wide), and below 220px padding tightens to 24px per tab (about 72px for
-all three). Every tab keeps its `aria-label`. The session
-toolbar keeps the tree, terminal, view-mode and right-sidebar actions inline
-while there is room; below 430px of header content they move into a `...` menu,
-because the session tree has no other entry point. The right-sidebar toggle
-also hides below 220px, but stays in that menu.
+Files and Git no longer replace the left sidebar: their tab renders its own
+sidebar (the project tree or Git file list) beside the viewer. Below 520px of
+tab width the sidebar collapses into a top action bar with the project picker,
+branch/view controls and file finder/picker. A `sideChat` tab forks the main
+session from the latest forkable message on the visible path and shows the
+forked session's transcript and composer inside the sidebar, leaving the main
+chat untouched. `terminal` tabs own standalone xterm surfaces in
+`terminalController` (`mountSurface`/`detachSurface`/`disposeSurface`), so they
+survive tab switches and panel moves.
 
-The right sidebar's Quotes tab is the same `divided` band in a 36px header, so
-the two headers read as one bar.
+Terminal, Files, Git and Quotes content is rendered by `PanelTabView` from the
+shared `PanelWorkspaceContext`; both headers use `PanelTabBar`, the same
+`divided` band with hairline separators and label-only active state.
 
 ### Files tabs
 
@@ -858,13 +844,13 @@ measure any of it (see `docs/testing.md`).
 ## Right Sidebar
 
 `components/rightSidebar/RightSidebar.tsx` is a tabbed panel toggled from the
-session toolbar. Tabs are listed in `lib/rightSidebarTabs.ts`; the active tab
-lives in the app store (`rightSidebarTab`). Whether it is open is one flag for
-every session (`rightSidebarOpen`), like the left sidebar and the terminal: it
-starts closed on launch, adding a quote opens it, and switching sessions keeps
-it as it is. Without a session (new chat, welcome screen) an open sidebar
-stays open but dimmed and `inert`, since its views belong to a session.
-A new view adds a tab id there, a trigger and a `TabsContent` in the sidebar.
+session/workspace header. Its tabs are the right side of `panelTabsStore`; each
+tab renders through `PanelTabView` and stays mounted while open. Whether it is
+open is one flag for every session (`rightSidebarOpen`): it starts open on
+launch (showing the default Quotes tab), adding a quote focuses or creates a
+Quotes tab and opens the sidebar, and switching sessions keeps it as it is. The
+Quotes tab shows an empty hint without a session; other tab types use the active
+project/working directory they were created with.
 
 ## Quotes
 

@@ -12,7 +12,6 @@ import type {
   GitFileList,
   GitSection,
   GitSelection,
-  GitView,
   GitWorkspace,
 } from '../../hooks/useGitWorkspace';
 import { GIT_DIFF_STATUS_BADGES } from '../../lib/gitDiffLabels';
@@ -25,9 +24,8 @@ import { SpinningIcon } from '../ui/spinningIcon';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
 import { ListFlatIcon, TreeViewIcon } from './fileListIcons';
 import { Sidebar as ShadcnSidebar, SidebarContent, SidebarHeader } from '../ui/sidebar';
-import GitBasePicker from './GitBasePicker';
 import GitBranchPicker from './GitBranchPicker';
-import GitDiffModeMenu from './GitDiffModeMenu';
+import { GitDiffControls, GitViewToggle } from './GitControls';
 
 const INDENT_STEP_PX = 12;
 const ROW_CLASS_NAME =
@@ -35,12 +33,6 @@ const ROW_CLASS_NAME =
 const ROW_IDLE_CLASS_NAME =
   'text-sidebar-foreground/80 hover:bg-primary/5 hover:text-accent-foreground';
 const ROW_SELECTED_CLASS_NAME = 'bg-accent-subtle text-[var(--system-accent)]';
-
-const VIEW_LABELS: { value: GitView; label: string }[] = [
-  { value: 'status', label: 'Git status' },
-  { value: 'diff', label: 'Diff' },
-  { value: 'commits', label: 'Commits' },
-];
 
 function fileName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1);
@@ -169,7 +161,7 @@ function DirectoryTree({
 }
 
 /** List items for `files`, as folders or as one flat list; the caller supplies the `<ul>`. */
-function FileList({
+export function FileList({
   files,
   fileList,
   selectedPath,
@@ -335,7 +327,7 @@ function Section({
   );
 }
 
-function StatusView({
+export function StatusView({
   summary,
   workspace,
 }: {
@@ -477,7 +469,7 @@ function CommitRow({
   );
 }
 
-function CommitsView({
+export function CommitsView({
   summary,
   workspace,
 }: {
@@ -530,6 +522,7 @@ const GitSidebar = memo(function GitSidebar({
   workspace,
   onGitBranchChanged,
   shortcutBindings,
+  embedded = false,
 }: {
   projectPath: string;
   projectName: string;
@@ -541,8 +534,10 @@ const GitSidebar = memo(function GitSidebar({
   /** The composer shows a branch too, and this tab may have changed it. */
   onGitBranchChanged: () => void;
   shortcutBindings: Map<string, ShortcutBinding> | null;
+  /** Inside a panel tab: no window drag strip or sidebar toggle. */
+  embedded?: boolean;
 }): React.JSX.Element {
-  const { summary, status, error, base, selection, mode } = workspace;
+  const { summary, status, error, selection } = workspace;
   const loading = status === 'loading';
   const view = workspace.view;
   const disabled = loading && !summary;
@@ -550,11 +545,18 @@ const GitSidebar = memo(function GitSidebar({
   return (
     <TooltipProvider delayDuration={400}>
       <ShadcnSidebar collapsible="none" data-testid="git-sidebar" className="w-full">
-        <SidebarHeader className="gap-0 border-b-[0.5px] border-foreground/15 pt-1 pb-0 [-webkit-app-region:drag]">
-          <div className="flex h-7 items-center justify-end">
-            <SidebarToggle shortcutBinding={shortcutBindings?.get('sidebar.toggle')} />
-          </div>
-          <div className="mt-2 flex min-w-0 items-center gap-1.5 px-2">
+        <SidebarHeader
+          className={cn(
+            'gap-0 border-b-[0.5px] border-foreground/15 pb-0',
+            embedded ? 'pt-2' : 'pt-1 [-webkit-app-region:drag]',
+          )}
+        >
+          {!embedded && (
+            <div className="flex h-7 items-center justify-end">
+              <SidebarToggle shortcutBinding={shortcutBindings?.get('sidebar.toggle')} />
+            </div>
+          )}
+          <div className="flex min-w-0 items-center gap-1.5 px-2">
             <ProjectPicker
               variant="sidebarTitle"
               projectName={projectName}
@@ -588,48 +590,14 @@ const GitSidebar = memo(function GitSidebar({
           </div>
 
           <div className="-mx-2 flex flex-col gap-2 border-t-[0.5px] border-foreground/15 p-2 [-webkit-app-region:no-drag]">
-            <div className="flex items-center gap-0.5 rounded-control bg-foreground/7 p-0.5">
-              {VIEW_LABELS.map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  aria-pressed={view === item.value}
-                  onClick={() => workspace.setView(item.value)}
-                  className={cn(
-                    'h-6 flex-1 rounded-control-sm px-1 text-ui leading-none whitespace-nowrap transition-colors',
-                    view === item.value
-                      ? 'bg-background text-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            <GitViewToggle view={view} onChange={workspace.setView} />
             {/* Git status and Commits each have a fixed comparison; only Diff offers modes. */}
-            {view === 'diff' && (
-              <GitDiffModeMenu
-                mode={mode}
-                defaultBase={summary?.defaultBase ?? null}
-                baseLabel={summary?.baseLabel ?? null}
-                disabled={disabled}
-                onSelect={workspace.selectMode}
-              />
-            )}
-            {mode === 'branch' && view !== 'commits' && (
-              <div className="flex items-center gap-2">
-                <span className="shrink-0 text-caption whitespace-nowrap text-muted-foreground">
-                  Compare vs
-                </span>
-                <GitBasePicker
-                  projectPath={projectPath}
-                  summary={summary}
-                  base={base}
-                  disabled={disabled}
-                  onSelect={workspace.selectBase}
-                />
-              </div>
-            )}
+            <GitDiffControls
+              projectPath={projectPath}
+              summary={summary}
+              workspace={workspace}
+              disabled={disabled}
+            />
           </div>
         </SidebarHeader>
 

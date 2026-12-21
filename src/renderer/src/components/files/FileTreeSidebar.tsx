@@ -59,6 +59,8 @@ interface FileTreeSidebarProps {
   onActiveFileChanged: () => void;
   onStepFileHistory: (step: -1 | 1) => void;
   shortcutBindings: Map<string, ShortcutBinding> | null;
+  /** Inside a panel tab: no window drag strip, sidebar toggle or settings footer. */
+  embedded?: boolean;
 }
 
 function parentDirectory(path: string): string {
@@ -110,6 +112,7 @@ export default memo(function FileTreeSidebar({
   onActiveFileChanged,
   onStepFileHistory,
   shortcutBindings,
+  embedded = false,
 }: FileTreeSidebarProps): React.JSX.Element {
   const [directories, setDirectories] = useState<Map<string, DirectoryContent>>(() => new Map());
   const [expandedDirectories, setExpandedDirectories] = useState<Set<string>>(() => new Set());
@@ -419,14 +422,16 @@ export default memo(function FileTreeSidebar({
 
   return (
     <ShadcnSidebar collapsible="none" data-testid="file-tree-sidebar" className="w-full">
-      <SidebarHeader className="pt-1 pb-0 [-webkit-app-region:drag]">
-        <div className="flex h-7 items-center justify-end">
+      <SidebarHeader className={cn('pb-0', embedded ? 'pt-2' : 'pt-1 [-webkit-app-region:drag]')}>
+        <div
+          className={cn('flex h-7 items-center', embedded ? 'justify-start px-1' : 'justify-end')}
+        >
           <FileHistoryButtons
             projectPath={projectPath}
             shortcutBindings={shortcutBindings}
             onStep={onStepFileHistory}
           />
-          <SidebarToggle shortcutBinding={shortcutBindings?.get('sidebar.toggle')} />
+          {!embedded && <SidebarToggle shortcutBinding={shortcutBindings?.get('sidebar.toggle')} />}
         </div>
         <div className="flex min-w-0 items-center gap-1.5 px-2 pb-1">
           <ProjectPicker
@@ -489,21 +494,23 @@ export default memo(function FileTreeSidebar({
         </div>
       </SidebarContent>
 
-      <SidebarFooter className="pt-0">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton onClick={onOpenSettings} className="group/menu-item">
-              <IconSettings data-icon="inline-start" />
-              <span>Settings</span>
-              {settingsBinding && (
-                <Kbd className={MENU_ROW_KBD_CLASS_NAME}>
-                  {formatShortcutLabel(settingsBinding)}
-                </Kbd>
-              )}
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
+      {!embedded && (
+        <SidebarFooter className="pt-0">
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton onClick={onOpenSettings} className="group/menu-item">
+                <IconSettings data-icon="inline-start" />
+                <span>Settings</span>
+                {settingsBinding && (
+                  <Kbd className={MENU_ROW_KBD_CLASS_NAME}>
+                    {formatShortcutLabel(settingsBinding)}
+                  </Kbd>
+                )}
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+      )}
     </ShadcnSidebar>
   );
 });

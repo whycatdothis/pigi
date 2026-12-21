@@ -102,15 +102,13 @@ import ChatInput, { type ChatInputHandle } from './components/chatInput';
 import RightSidebar from './components/rightSidebar/RightSidebar';
 import StreamingQueue from './components/transcript/StreamingQueue';
 import LoginDialog from './components/app/LoginDialog';
-import { WorkspaceHeader } from './components/app/WorkspaceTabs';
+import WorkspaceHeader from './components/app/WorkspaceHeader';
 import { WelcomeScreen } from './components/app/WelcomeScreen';
 import FileSearchPalette from './components/files/FileSearchPalette';
-import FilesTab from './components/files/FilesTab';
 import type { FileLineTarget } from './components/files/FileViewer';
-import FileTreeSidebar from './components/files/FileTreeSidebar';
-import GitSidebar from './components/git/GitSidebar';
-import GitTab from './components/git/GitTab';
 import SessionSwitcher from './components/session/SessionSwitcher';
+import PanelTabView from './components/tabs/PanelTabView';
+import { PanelWorkspaceContext } from './components/tabs/PanelWorkspaceContext';
 import PackagesPage from './components/packages/PackagesPage';
 import { reloadSessionResources } from './lib/sessionResourceReload';
 import { SidebarProvider } from './components/ui/sidebar';
@@ -119,6 +117,8 @@ import { cn } from './lib/utils';
 import { ESCAPE_ABORT_SCOPE_SELECTOR } from './lib/focusScopes';
 import { getProjectSessions } from './lib/projectSessions';
 import { WORKSPACE_TABS, type WorkspaceTab } from './lib/workspaceTabs';
+import { CHAT_TAB_ID } from './lib/panelTabs';
+import { focusedPanelIsFiles, usePanelTabsStore } from './state/panelTabsStore';
 import {
   STREAMING_QUEUE_BAR_STEP_PX,
   TERMINAL_HEIGHT_PROPERTY,
@@ -129,9 +129,8 @@ import {
   SIDEBAR_WIDTH_PROPERTY,
   RIGHT_SIDEBAR_DEFAULT_WIDTH,
   RIGHT_SIDEBAR_MIN_WIDTH,
-  RIGHT_SIDEBAR_ALWAYS_ALLOWED_WIDTH,
-  RIGHT_SIDEBAR_RESERVED_WIDTH,
-  RIGHT_SIDEBAR_MAIN_MIN_WIDTH,
+  RIGHT_SIDEBAR_EQUAL_SNAP_PX,
+  RIGHT_SIDEBAR_EQUAL_RELEASE_PX,
   RIGHT_SIDEBAR_PREFERRED_WIDTH_PROPERTY,
   RIGHT_SIDEBAR_WIDTH_PROPERTY,
   sidebarToggleLeft,
@@ -139,7 +138,8 @@ import {
   SIDEBAR_TRANSITION_CLASS_NAME,
 } from './lib/layoutConstants';
 import { usePanelResize } from './hooks/usePanelResize';
-import { useGitWorkspace } from './hooks/useGitWorkspace';
+import { usePanelTabActions } from './hooks/usePanelTabActions';
+import { usePanelWorkspaceValue } from './hooks/usePanelWorkspaceValue';
 import { useGitBranch } from './hooks/useGitBranch';
 import { useUpdateInstall } from './hooks/useUpdateInstall';
 
@@ -158,6 +158,8 @@ function App(): React.JSX.Element {
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
   const sidebarRef = useRef<HTMLDivElement>(null);
   const [rightSidebarWidth, setRightSidebarWidth] = useState(RIGHT_SIDEBAR_DEFAULT_WIDTH);
+  const [rightSidebarEqualGuide, setRightSidebarEqualGuide] = useState(false);
+  const rightSidebarSnapLatchedRef = useRef(false);
   const rightSidebarRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   // Used only for immediate sidebar feedback while a persisted session is resuming.
@@ -191,7 +193,6 @@ function App(): React.JSX.Element {
     openSettings,
     closeSettings,
     setSettingsSection,
-    workspaceTab,
     lastFileByProject,
     workspaceProjectBySession,
     tasks,
@@ -226,11 +227,17 @@ function App(): React.JSX.Element {
       openSettings: state.openSettings,
       closeSettings: state.closeSettings,
       setSettingsSection: state.setSettingsSection,
-      workspaceTab: state.workspaceTab,
       lastFileByProject: state.lastFileByProject,
       workspaceProjectBySession: state.workspaceProjectBySession,
     })),
   );
+
+  const leftTabs = usePanelTabsStore((state) => state.tabsBySide.left);
+  const leftActiveTabId = usePanelTabsStore((state) => state.activeTabBySide.left);
+  const leftActiveTab = leftTabs.find((tab) => tab.id === leftActiveTabId) ?? null;
+  useEffect(() => {
+    useAppStore.getState().setWorkspaceTab(leftActiveTab?.type ?? 'chat');
+  }, [leftActiveTab?.type]);
 
   const {
     pendingUpdateVersion,
@@ -262,14 +269,18 @@ function App(): React.JSX.Element {
 
   const activeSession = activeSessionPath ? (sessions.get(activeSessionPath) ?? null) : null;
   const activeProjectPath = activeProject?.path ?? null;
-  const workspaceProject = workspaceProjectForSession({
-    recentProjects,
-    activeProject,
-    activeSessionPath,
-    workspaceProjectBySession,
-    tasks,
-    sessions,
-  });
+  const workspaceProject = useMemo(
+    () =>
+      workspaceProjectForSession({
+        recentProjects,
+        activeProject,
+        activeSessionPath,
+        workspaceProjectBySession,
+        tasks,
+        sessions,
+      }),
+    [recentProjects, activeProject, activeSessionPath, workspaceProjectBySession, tasks, sessions],
+  );
   const workspaceProjectPath = workspaceProject?.path ?? null;
   // The task section the Files/Git project picker shows for a task session.
   const activeTaskCwd = activeSession?.cwd;
@@ -289,11 +300,8 @@ function App(): React.JSX.Element {
   // What the session works in. Quotes from another project need an absolute
   // reference, because the agent resolves relative paths against this one.
   const sessionProjectPath = activeSession?.cwd ?? activeProjectPath;
-  const gitWorkspace = useGitWorkspace({
-    cwd: workspaceProjectPath,
-    enabled: workspaceTab === WORKSPACE_TABS.git,
-  });
   const activeCwd = activeSession?.cwd ?? activeProjectPath ?? window.piApi.getCwd();
+  const { createTab: createPanelTab, focusOrCreateTab } = usePanelTabActions(activeCwd);
   const findSessionByPath = useCallback(
     (path: string): PiSessionInfo | undefined => {
       for (const cwd of Object.keys(projectSessions)) {
@@ -537,28 +545,42 @@ function App(): React.JSX.Element {
     onCollapsedChange: (collapsed) => useAppStore.getState().setSidebarExpanded(!collapsed),
   });
 
-  // Mirrors the CSS cap on the sidebar's width (rightSidebarLayoutStyle).
-  // The main-area floor keeps the transcript usable when the window cannot
-  // fit the always-allowed width next to the left sidebar.
+  // The right sidebar can grow until the left sidebar is all that remains.
   const rightSidebarMaxWidth = (): number =>
-    Math.min(
-      Math.max(
-        RIGHT_SIDEBAR_ALWAYS_ALLOWED_WIDTH,
-        window.innerWidth - RIGHT_SIDEBAR_RESERVED_WIDTH,
-      ),
-      Math.max(
-        RIGHT_SIDEBAR_MIN_WIDTH,
-        window.innerWidth - sidebarWidth - RIGHT_SIDEBAR_MAIN_MIN_WIDTH,
-      ),
-    );
+    Math.max(RIGHT_SIDEBAR_MIN_WIDTH, window.innerWidth - (sidebarExpanded ? sidebarWidth : 0));
+  // Equal split is measured from the workspace left edge, excluding the app sidebar.
+  const rightSidebarEqualTarget = (): number =>
+    (window.innerWidth - (sidebarExpanded ? sidebarWidth : 0)) / 2;
+  const snapRightSidebarWidth = (size: number): number => {
+    const target = rightSidebarEqualTarget();
+    const distance = Math.abs(size - target);
+    if (rightSidebarSnapLatchedRef.current) {
+      if (distance <= RIGHT_SIDEBAR_EQUAL_RELEASE_PX) return target;
+      rightSidebarSnapLatchedRef.current = false;
+    } else if (distance <= RIGHT_SIDEBAR_EQUAL_SNAP_PX) {
+      rightSidebarSnapLatchedRef.current = true;
+      return target;
+    }
+    return Math.round(size);
+  };
   const handleRightSidebarResizeStart = usePanelResize({
     containerRef: rightSidebarRef,
     property: RIGHT_SIDEBAR_PREFERRED_WIDTH_PROPERTY,
     edge: 'left',
     size: rightSidebarWidth,
     getBounds: () => ({ minimum: RIGHT_SIDEBAR_MIN_WIDTH, maximum: rightSidebarMaxWidth() }),
+    adjustSize: snapRightSidebarWidth,
+    onSizeChange: (size) =>
+      setRightSidebarEqualGuide(Math.abs(size - rightSidebarEqualTarget()) < 0.5),
     onCommit: setRightSidebarWidth,
-    onCollapsedChange: (collapsed) => useAppStore.getState().setRightSidebarOpen(!collapsed),
+    onCollapsedChange: (collapsed) => {
+      useAppStore.getState().setRightSidebarOpen(!collapsed);
+      if (collapsed) setRightSidebarEqualGuide(false);
+    },
+    onDraggingChange: (dragging) => {
+      rightSidebarSnapLatchedRef.current = false;
+      if (!dragging) setRightSidebarEqualGuide(false);
+    },
   });
 
   const refreshProjectSessions = useCallback(
@@ -895,8 +917,8 @@ function App(): React.JSX.Element {
   );
   const handleSendQuotes = useCallback((message: string): Promise<void> => {
     // A file or diff review ends in the chat, where the agent answers it.
-    const store = useAppStore.getState();
-    if (store.workspaceTab !== WORKSPACE_TABS.chat) store.setWorkspaceTab(WORKSPACE_TABS.chat);
+    const panel = usePanelTabsStore.getState();
+    if (panel.activeTabBySide.left !== CHAT_TAB_ID) panel.activateTab(CHAT_TAB_ID);
     return handleSendRef.current(message);
   }, []);
 
@@ -1386,16 +1408,25 @@ function App(): React.JSX.Element {
     ],
   );
 
-  const handleSelectWorkspaceTab = useCallback((tab: WorkspaceTab) => {
-    if (useAppStore.getState().workspaceTab !== tab) {
-      window.piApi.reportTelemetry({ type: 'feature_used', feature: `tab.${tab}` });
-    }
-    useAppStore.getState().setWorkspaceTab(tab);
-    // The Files tab's navigation lives in the sidebar; make sure it is visible.
-    if (tab === WORKSPACE_TABS.files) {
-      useAppStore.getState().setSidebarExpanded(true);
-    }
-  }, []);
+  const handleSelectWorkspaceTab = useCallback(
+    (tab: WorkspaceTab) => {
+      const panel = usePanelTabsStore.getState();
+      const activeLeft = panel.tabsBySide.left.find(
+        (candidate) => candidate.id === panel.activeTabBySide.left,
+      );
+      if (activeLeft?.type !== tab) {
+        window.piApi.reportTelemetry({ type: 'feature_used', feature: `tab.${tab}` });
+      }
+      if (tab === WORKSPACE_TABS.chat) {
+        panel.activateTab(CHAT_TAB_ID);
+        return;
+      }
+      if (tab === WORKSPACE_TABS.files || tab === WORKSPACE_TABS.git) {
+        focusOrCreateTab(tab);
+      }
+    },
+    [focusOrCreateTab],
+  );
 
   const openFileInProject = useCallback(
     async (
@@ -1414,8 +1445,7 @@ function App(): React.JSX.Element {
           store.activeSessionPath,
           project.path === store.activeProject?.path ? null : project.path,
         );
-        store.setWorkspaceTab(WORKSPACE_TABS.files);
-        store.setSidebarExpanded(true);
+        focusOrCreateTab('files');
         setRevealedDirectory({ projectPath: project.path, path: filePath });
         return;
       }
@@ -1431,10 +1461,9 @@ function App(): React.JSX.Element {
       setRevealedDirectory(null);
       setFileLineTarget(lines ? { projectPath: project.path, filePath, lines } : null);
       setFileRevision((revision) => revision + 1);
-      store.setWorkspaceTab(WORKSPACE_TABS.files);
-      store.setSidebarExpanded(true);
+      focusOrCreateTab('files');
     },
-    [],
+    [focusOrCreateTab],
   );
 
   /** A chat link or file mention: the file lives in the session's own project. */
@@ -1551,7 +1580,7 @@ function App(): React.JSX.Element {
       'navigation.prev': () => {
         closeSettings();
         // The Files tab has its own history; the session one stays put there.
-        if (useAppStore.getState().workspaceTab === WORKSPACE_TABS.files) {
+        if (focusedPanelIsFiles()) {
           handleStepFileHistory(-1);
           return;
         }
@@ -1565,7 +1594,7 @@ function App(): React.JSX.Element {
       },
       'navigation.next': () => {
         closeSettings();
-        if (useAppStore.getState().workspaceTab === WORKSPACE_TABS.files) {
+        if (focusedPanelIsFiles()) {
           handleStepFileHistory(1);
           return;
         }
@@ -1888,496 +1917,458 @@ function App(): React.JSX.Element {
     [RIGHT_SIDEBAR_PREFERRED_WIDTH_PROPERTY]: string;
     [RIGHT_SIDEBAR_WIDTH_PROPERTY]: string;
   } = {
-    // The drag writes only the preferred width. The shown width caps it by the
-    // window in CSS, so a window made narrower after a wide drag keeps the
-    // transcript visible without a resize listener. The main-area floor uses
-    // the committed left width: while the left sidebar is being dragged the
-    // cap lags by up to the drag delta and corrects on commit.
+    // The drag writes only the preferred width; CSS caps it so a window made
+    // narrower after a wide drag leaves the left sidebar its room.
     [RIGHT_SIDEBAR_PREFERRED_WIDTH_PROPERTY]: `${rightSidebarWidth}px`,
-    [RIGHT_SIDEBAR_WIDTH_PROPERTY]: `min(var(${RIGHT_SIDEBAR_PREFERRED_WIDTH_PROPERTY}), max(${RIGHT_SIDEBAR_ALWAYS_ALLOWED_WIDTH}px, 100vw - ${RIGHT_SIDEBAR_RESERVED_WIDTH}px), max(${RIGHT_SIDEBAR_MIN_WIDTH}px, 100vw - ${sidebarWidth}px - ${RIGHT_SIDEBAR_MAIN_MIN_WIDTH}px))`,
+    [RIGHT_SIDEBAR_WIDTH_PROPERTY]: `min(var(${RIGHT_SIDEBAR_PREFERRED_WIDTH_PROPERTY}), max(${RIGHT_SIDEBAR_MIN_WIDTH}px, 100vw - ${sidebarExpanded ? sidebarWidth : 0}px))`,
   };
   const selectedFilePath = workspaceProjectPath
     ? (lastFileByProject.get(workspaceProjectPath) ?? null)
     : null;
-  const workspaceTitle = isDraftChat ? 'New chat' : (activeProject?.name ?? 'Chat');
+  const workspaceTitle = isDraftChat ? 'New chat' : 'Chat';
   const workspaceHeaderInset = sidebarExpanded
     ? undefined
     : sidebarToggleLeft(platform) + SIDEBAR_TOGGLE_CLEARANCE_PX;
+
+  const panelWorkspace = usePanelWorkspaceValue({
+    sessionPath: activeSessionPath,
+    activeCwd,
+    sessionProjectPath,
+    workspaceProject,
+    projects: recentProjects,
+    taskProject,
+    selectedFilePath,
+    fileRevision,
+    fileLineTarget,
+    revealedDirectory,
+    shortcutBindings,
+    onOpenProject: handleOpenProject,
+    onSelectProject: handleSelectWorkspaceProject,
+    onOpenFile: handleOpenWorkspaceFile,
+    onStepFileHistory: handleStepFileHistory,
+    onActiveFileChanged: handleActiveFileChanged,
+    onFindFile: handleOpenFileSearch,
+    onOpenSettings: openSettings,
+    onGitBranchChanged: refreshGitBranch,
+    onSendQuotes: handleSendQuotes,
+    createTab: createPanelTab,
+  });
 
   return (
     <SessionTreeHelpContext.Provider value={tree.help}>
       <MessageActionsContext.Provider value={messageActions}>
         <SidebarProvider className="h-screen min-h-0" data-testid="app-shell">
-          {/* Collapsed to zero width rather than unmounted, so scroll position and
+          <PanelWorkspaceContext.Provider value={panelWorkspace}>
+            {/* Collapsed to zero width rather than unmounted, so scroll position and
               expanded projects survive. The width animates (reserving real space for
               the chat); the content, anchored to its right edge at its full width,
               slides with it without reflowing. min-w-full covers a wrapper still
               easing wider than the content. */}
-          <div
-            ref={sidebarRef}
-            inert={!sidebarExpanded}
-            className={cn(
-              'relative flex h-full shrink-0 justify-end overflow-hidden transition-[width] data-[panel-resizing]:transition-none',
-              SIDEBAR_TRANSITION_CLASS_NAME,
-              sidebarExpanded ? 'w-(--sidebar-width)' : 'w-0',
-            )}
-            style={sidebarLayoutStyle}
-          >
-            <div className="flex h-full w-(--sidebar-width) min-w-full shrink-0">
-              {settingsOpen ? (
-                <SettingsSidebar
-                  activeSection={settingsSection}
-                  onSelectSection={setSettingsSection}
-                  onClose={closeSettings}
-                />
-              ) : workspaceTab === WORKSPACE_TABS.files && workspaceProject ? (
-                <FileTreeSidebar
-                  key={workspaceProject.path}
-                  projectPath={workspaceProject.path}
-                  projectName={workspaceProject.name}
-                  projects={recentProjects}
-                  taskProject={taskProject}
-                  selectedFilePath={selectedFilePath}
-                  revealedDirectory={
-                    revealedDirectory?.projectPath === workspaceProjectPath
-                      ? revealedDirectory
-                      : null
-                  }
-                  onSelectProject={handleSelectWorkspaceProject}
-                  onOpenFile={handleOpenWorkspaceFile}
-                  onOpenSettings={openSettings}
-                  onActiveFileChanged={handleActiveFileChanged}
-                  onStepFileHistory={handleStepFileHistory}
-                  shortcutBindings={shortcutBindings}
-                />
-              ) : workspaceTab === WORKSPACE_TABS.git && workspaceProject ? (
-                <GitSidebar
-                  key={workspaceProject.path}
-                  projectPath={workspaceProject.path}
-                  projectName={workspaceProject.name}
-                  projects={recentProjects}
-                  taskProject={taskProject}
-                  onSelectProject={handleSelectWorkspaceProject}
-                  workspace={gitWorkspace}
-                  onGitBranchChanged={refreshGitBranch}
-                  shortcutBindings={shortcutBindings}
-                />
-              ) : (
-                // Sidebar is memoized and App re-renders on every streaming update:
-                // pass only stable props (store values, useCallback), no inline functions or objects.
-                <Sidebar
-                  sessions={sessions}
-                  // The packages page is the selection while it shows.
-                  selectedSessionPath={packagesOpen ? null : selectedSessionPath}
-                  recentProjects={recentProjects}
-                  tasks={tasks}
-                  projectSessions={projectSessions}
-                  shortcutBindings={shortcutBindings}
-                  onNewSession={handleNewSession}
-                  onNewOneOffChat={handleNewOneOffChat}
-                  onNewSessionForProject={handleNewSessionForProject}
-                  onCreateTask={handleCreateTask}
-                  onUpdateTask={handleUpdateTask}
-                  onResumeSession={handleResumeSession}
-                  onOpenProject={handleOpenProject}
-                  onRemoveProject={handleRemoveProject}
-                  onReorderProjects={handleReorderProjects}
-                  onRenameSession={handleRenameSession}
-                  onLogin={handleLogin}
-                  pendingUpdateVersion={pendingUpdateVersion}
-                  onCheckForUpdates={handleCheckForUpdates}
-                  onInstallUpdate={handleInstallUpdate}
-                  onOpenSettings={openSettings}
-                />
+            <div
+              ref={sidebarRef}
+              inert={!sidebarExpanded}
+              className={cn(
+                'relative flex h-full shrink-0 justify-end overflow-hidden transition-[width] data-[panel-resizing]:transition-none',
+                SIDEBAR_TRANSITION_CLASS_NAME,
+                sidebarExpanded ? 'w-(--sidebar-width)' : 'w-0',
               )}
+              style={sidebarLayoutStyle}
+            >
+              <div className="flex h-full w-(--sidebar-width) min-w-full shrink-0">
+                {settingsOpen ? (
+                  <SettingsSidebar
+                    activeSection={settingsSection}
+                    onSelectSection={setSettingsSection}
+                    onClose={closeSettings}
+                  />
+                ) : (
+                  // Sidebar is memoized and App re-renders on every streaming update:
+                  // pass only stable props (store values, useCallback), no inline functions or objects.
+                  <Sidebar
+                    sessions={sessions}
+                    // The packages page is the selection while it shows.
+                    selectedSessionPath={packagesOpen ? null : selectedSessionPath}
+                    recentProjects={recentProjects}
+                    tasks={tasks}
+                    projectSessions={projectSessions}
+                    shortcutBindings={shortcutBindings}
+                    onNewSession={handleNewSession}
+                    onNewOneOffChat={handleNewOneOffChat}
+                    onNewSessionForProject={handleNewSessionForProject}
+                    onCreateTask={handleCreateTask}
+                    onUpdateTask={handleUpdateTask}
+                    onResumeSession={handleResumeSession}
+                    onOpenProject={handleOpenProject}
+                    onRemoveProject={handleRemoveProject}
+                    onReorderProjects={handleReorderProjects}
+                    onRenameSession={handleRenameSession}
+                    onLogin={handleLogin}
+                    pendingUpdateVersion={pendingUpdateVersion}
+                    onCheckForUpdates={handleCheckForUpdates}
+                    onInstallUpdate={handleInstallUpdate}
+                    onOpenSettings={openSettings}
+                  />
+                )}
+              </div>
             </div>
-          </div>
 
-          {/* Outside <main>: its overflow-hidden clipped the half over the
+            {/* Outside <main>: its overflow-hidden clipped the half over the
               sidebar, and the diff viewer's sticky gutters painted over the rest. */}
-          {sidebarExpanded && (
-            <div className="relative z-20 w-0 shrink-0">
-              <div
-                aria-label="Resize sidebar"
-                role="separator"
-                aria-orientation="vertical"
-                className="absolute inset-y-0 -left-1 w-2 cursor-col-resize"
-                onPointerDown={handleSidebarResizeStart}
-              />
-            </div>
-          )}
-          {/* `clip`, not `hidden`: the closed terminal waits translated below
+            {sidebarExpanded && (
+              <div className="relative z-20 w-0 shrink-0">
+                <div
+                  aria-label="Resize sidebar"
+                  role="separator"
+                  aria-orientation="vertical"
+                  className="absolute inset-y-0 -left-1 w-2 cursor-col-resize"
+                  onPointerDown={handleSidebarResizeStart}
+                />
+              </div>
+            )}
+            {/* `clip`, not `hidden`: the closed terminal waits translated below
               this box, and a `hidden` box still scrolls by script, so any
               `scrollIntoView` inside slid the header up and the terminal in. */}
-          <main
-            ref={mainRef}
-            className="group/terminal-layout relative flex min-w-0 flex-1 flex-col overflow-clip border-l-[0.5px] border-foreground/27 bg-background"
-            style={terminalLayoutStyle}
-          >
-            {settingsOpen ? (
-              <SettingsPage section={settingsSection} cwd={activeCwd} models={catalogModels} />
-            ) : packagesOpen ? (
-              <PackagesPage
-                key={activeProjectPath ?? ''}
-                projectPath={activeProjectPath}
-                onPackagesChanged={handlePackagesChanged}
-              />
-            ) : (
-              <>
-                {/* The header queries this wrapper's width for its own padding;
+            <main
+              ref={mainRef}
+              data-panel-side="left"
+              className="group/terminal-layout relative flex min-w-0 flex-1 flex-col overflow-clip border-l-[0.5px] border-foreground/27 bg-background"
+              style={terminalLayoutStyle}
+            >
+              {settingsOpen ? (
+                <SettingsPage section={settingsSection} cwd={activeCwd} models={catalogModels} />
+              ) : packagesOpen ? (
+                <PackagesPage
+                  key={activeProjectPath ?? ''}
+                  projectPath={activeProjectPath}
+                  onPackagesChanged={handlePackagesChanged}
+                />
+              ) : (
+                <>
+                  {/* The header queries this wrapper's width for its own padding;
                     its tabs query the header's content width. A container cannot
                     query itself, so the extra wrapper keeps the narrow padding
                     from being dead CSS. */}
-                <div className="@container shrink-0">
-                  {activeSession ? (
-                    <SessionToolbar
-                      key={activeSessionPath}
-                      sessionPath={activeSessionPath ?? ''}
-                      onRenameSession={handleRenameSession}
-                      onOpenTree={() => openTreeDialog(true)}
-                      treeDisabledReason={tree.disabledReason}
-                      terminalOpen={terminalOpen}
-                      onToggleTerminal={toggleTerminal}
-                      terminalShortcutLabel={terminalShortcutLabel}
-                      workspaceTab={workspaceTab}
-                      onSelectWorkspaceTab={handleSelectWorkspaceTab}
-                      shortcutBindings={shortcutBindings}
-                    />
-                  ) : workspaceTab === WORKSPACE_TABS.chat ? (
-                    // New chat and the welcome/empty states are single centered
-                    // compositions; the strip keeps the window draggable where
-                    // the toolbar was. Files/Git keep the header for their tabs.
-                    <div className="h-9 shrink-0 [-webkit-app-region:drag]" />
-                  ) : (
-                    <WorkspaceHeader
-                      title={workspaceTitle}
-                      workspaceTab={workspaceTab}
-                      onSelectWorkspaceTab={handleSelectWorkspaceTab}
-                      shortcutBindings={shortcutBindings}
-                      titleInset={workspaceHeaderInset}
-                    />
-                  )}
-                </div>
-                {workspaceTab !== WORKSPACE_TABS.chat && (
-                  // Same terminal reservation as the chat below, so the drawer
-                  // pushes the viewer up instead of covering its bottom.
-                  <div className="relative min-h-0 flex-1 overflow-clip">
-                    <div className={workspaceLayoutClassName} style={workspaceLayoutStyle}>
-                      {workspaceTab === WORKSPACE_TABS.files && (
-                        <FilesTab
-                          projectPath={workspaceProject?.path ?? null}
-                          sessionProjectPath={sessionProjectPath}
-                          filePath={selectedFilePath}
-                          fileRevision={fileRevision}
-                          lineTarget={
-                            fileLineTarget?.projectPath === workspaceProject?.path &&
-                            fileLineTarget?.filePath === selectedFilePath
-                              ? fileLineTarget
-                              : null
-                          }
-                          sessionPath={activeSessionPath}
-                          findFileShortcut={shortcutBindings?.get('files.search')}
-                          onFindFile={handleOpenFileSearch}
-                          onOpenFile={handleOpenWorkspaceFile}
-                          onStepFileHistory={handleStepFileHistory}
-                          onOpenProject={handleOpenProject}
-                        />
-                      )}
-                      {workspaceTab === WORKSPACE_TABS.git && (
-                        <GitTab
-                          projectPath={workspaceProjectPath}
-                          sessionProjectPath={sessionProjectPath}
-                          sessionPath={activeSessionPath}
-                          workspace={gitWorkspace}
-                          onOpenProject={handleOpenProject}
-                        />
-                      )}
-                    </div>
+                  <div className="@container shrink-0">
+                    {activeSession ? (
+                      <SessionToolbar
+                        key={activeSessionPath}
+                        sessionPath={activeSessionPath ?? ''}
+                        onRenameSession={handleRenameSession}
+                        onOpenTree={() => openTreeDialog(true)}
+                        treeDisabledReason={tree.disabledReason}
+                        terminalOpen={terminalOpen}
+                        onToggleTerminal={toggleTerminal}
+                        terminalShortcutLabel={terminalShortcutLabel}
+                        shortcutBindings={shortcutBindings}
+                      />
+                    ) : (
+                      <WorkspaceHeader title={workspaceTitle} titleInset={workspaceHeaderInset} />
+                    )}
                   </div>
-                )}
-                {/* Kept mounted and laid out while another tab shows, with only
-                    its paint skipped: `display: none` collapses every measured
-                    row, so a transcript that grew meanwhile came back off the
-                    bottom. Laid out, the virtualizer measures real rows, the
-                    composer keeps its state, and switching back resizes the
-                    box, which re-glues a reader who was following. The sidebar
-                    collapses to zero width for the same reason. */}
-                <div
-                  className={cn(
-                    'flex min-h-0 flex-col',
-                    workspaceTab === WORKSPACE_TABS.chat ? 'flex-1' : 'invisible absolute inset-0',
-                  )}
-                >
-                  {activeSession ? (
-                    <div className="relative min-h-0 flex-1 overflow-clip">
-                      <div className={workspaceLayoutClassName} style={workspaceLayoutStyle}>
-                        <ChatFilesContext.Provider value={chatFiles}>
-                          <MessageList
-                            key={activeSessionPath ?? 'draft'}
-                            ref={messageListRef}
-                            nodes={transcript.nodes}
-                            sessionPath={activeSessionPath ?? ''}
-                          />
-                        </ChatFilesContext.Provider>
-                        <div className="relative z-10 shrink-0">
-                          {/* Flow anchor for the absolutely positioned queue. Its height is
+                  <div className="relative min-h-0 flex-1">
+                    {leftTabs
+                      .filter((tab) => tab.type !== 'chat')
+                      .map((tab) => (
+                        <div
+                          key={tab.id}
+                          className={cn(
+                            'absolute inset-0 flex min-h-0 flex-col',
+                            leftActiveTabId === tab.id
+                              ? 'visible'
+                              : 'pointer-events-none invisible',
+                          )}
+                        >
+                          <div className="relative min-h-0 flex-1 overflow-clip">
+                            <div className={workspaceLayoutClassName} style={workspaceLayoutStyle}>
+                              <PanelTabView tab={tab} />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    {/* Kept mounted and laid out while another tab shows, with only
+                      its paint skipped: `display: none` collapses every measured
+                      row, so a transcript that grew meanwhile came back off the
+                      bottom. Laid out, the virtualizer measures real rows, the
+                      composer keeps its state, and switching back resizes the
+                      box, which re-glues a reader who was following. */}
+                    <div
+                      className={cn(
+                        'absolute inset-0 flex min-h-0 flex-col',
+                        leftActiveTab?.type === 'chat'
+                          ? 'visible'
+                          : 'pointer-events-none invisible',
+                      )}
+                    >
+                      {activeSession ? (
+                        <div className="relative min-h-0 flex-1 overflow-clip">
+                          <div className={workspaceLayoutClassName} style={workspaceLayoutStyle}>
+                            <ChatFilesContext.Provider value={chatFiles}>
+                              <MessageList
+                                key={activeSessionPath ?? 'draft'}
+                                ref={messageListRef}
+                                nodes={transcript.nodes}
+                                sessionPath={activeSessionPath ?? ''}
+                              />
+                            </ChatFilesContext.Provider>
+                            <div className="relative z-10 shrink-0">
+                              {/* Flow anchor for the absolutely positioned queue. Its height is
                       the bars' visible rise (computed, not measured), so the list
                       viewport shrinks smoothly above them instead of being covered.
                       The queue's -mb-14 lets ChatInput (DOM-later, z-10) overlap
                       its bottom padding — the "grow out from behind" effect. */}
-                          <div
-                            className="relative z-10 shrink-0 transition-[height] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] reduce-motion:transition-none"
-                            style={{ height: queueBarCount * STREAMING_QUEUE_BAR_STEP_PX }}
-                          >
-                            <div className="absolute inset-x-0 bottom-0">
-                              <StreamingQueue
-                                isStreaming={isSessionBusy}
-                                queuedSteering={transcript.queuedSteering}
-                                queuedFollowUp={transcript.queuedFollowUp}
-                                onEditQueuedMessage={handleEditQueuedMessage}
-                                busyLabel={branchSummaryBusy ? 'Summarizing branch...' : undefined}
-                              />
-                            </div>
-                          </div>
-                          <ChatInput
-                            ref={chatInputRef}
-                            onSend={handleSendStable}
-                            onFollowUp={handleFollowUp}
-                            onAbort={handleAbort}
-                            onSlashCommand={handleSlashCommand}
-                            isStreaming={isSessionBusy}
-                            gitBranch={gitBranch}
-                            gitCwd={activeCwd}
-                            restoreInputs={restoreInputs}
-                            onRestoredInputs={handleRestoredInputs}
-                            onRefreshGitBranch={refreshGitBranch}
-                            session={activeSession}
-                            modelOptions={activeSessionPath ? modelOptions : []}
-                            thinkingLevelOptions={activeSessionPath ? thinkingLevelOptions : []}
-                            skillOptions={activeSessionPath ? skillOptions : []}
-                            onSelectModel={handleSelectModel}
-                            onSelectThinkingLevel={handleSelectThinkingLevel}
-                            onRequestModelRefresh={handleRequestModelRefresh}
-                            userHistory={userHistory}
-                            recentProjects={recentProjects}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ) : isDraftChat ? (
-                    <div className="relative min-h-0 flex-1 overflow-clip">
-                      <div className={workspaceLayoutClassName} style={workspaceLayoutStyle}>
-                        {isDraftEmpty ? (
-                          <div className="relative z-10 flex flex-1 flex-col">
-                            <ChatInput
-                              ref={chatInputRef}
-                              onSend={handleSendStable}
-                              onFollowUp={handleFollowUp}
-                              onAbort={handleAbort}
-                              onSlashCommand={handleSlashCommand}
-                              isStreaming={isDraftSpawning}
-                              gitBranch={gitBranch}
-                              gitCwd={activeCwd}
-                              restoreInputs={restoreInputs}
-                              onRestoredInputs={handleRestoredInputs}
-                              onRefreshGitBranch={refreshGitBranch}
-                              session={draftSession}
-                              modelOptions={modelOptions}
-                              thinkingLevelOptions={thinkingLevelOptions}
-                              skillOptions={skillOptions}
-                              onSelectModel={handleSelectModel}
-                              onSelectThinkingLevel={handleSelectThinkingLevel}
-                              onRequestModelRefresh={handleRequestModelRefresh}
-                              userHistory={draftUserHistory}
-                              isNewSession
-                              recentProjects={recentProjects}
-                              pickerTasks={pickerTasks}
-                              activeProject={composerProject}
-                              onSelectProject={handleSelectProject}
-                            />
-                          </div>
-                        ) : (
-                          <>
-                            <ChatFilesContext.Provider value={chatFiles}>
-                              <MessageList nodes={draftState.nodes} sessionPath="" />
-                            </ChatFilesContext.Provider>
-                            <div className="relative z-10 shrink-0">
+                              <div
+                                className="relative z-10 shrink-0 transition-[height] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] reduce-motion:transition-none"
+                                style={{ height: queueBarCount * STREAMING_QUEUE_BAR_STEP_PX }}
+                              >
+                                <div className="absolute inset-x-0 bottom-0">
+                                  <StreamingQueue
+                                    isStreaming={isSessionBusy}
+                                    queuedSteering={transcript.queuedSteering}
+                                    queuedFollowUp={transcript.queuedFollowUp}
+                                    onEditQueuedMessage={handleEditQueuedMessage}
+                                    busyLabel={
+                                      branchSummaryBusy ? 'Summarizing branch...' : undefined
+                                    }
+                                  />
+                                </div>
+                              </div>
                               <ChatInput
                                 ref={chatInputRef}
                                 onSend={handleSendStable}
                                 onFollowUp={handleFollowUp}
                                 onAbort={handleAbort}
                                 onSlashCommand={handleSlashCommand}
-                                isStreaming={isDraftSpawning}
+                                isStreaming={isSessionBusy}
                                 gitBranch={gitBranch}
                                 gitCwd={activeCwd}
                                 restoreInputs={restoreInputs}
                                 onRestoredInputs={handleRestoredInputs}
                                 onRefreshGitBranch={refreshGitBranch}
-                                session={draftSession}
-                                modelOptions={modelOptions}
-                                thinkingLevelOptions={thinkingLevelOptions}
-                                skillOptions={skillOptions}
+                                session={activeSession}
+                                modelOptions={activeSessionPath ? modelOptions : []}
+                                thinkingLevelOptions={activeSessionPath ? thinkingLevelOptions : []}
+                                skillOptions={activeSessionPath ? skillOptions : []}
                                 onSelectModel={handleSelectModel}
                                 onSelectThinkingLevel={handleSelectThinkingLevel}
                                 onRequestModelRefresh={handleRequestModelRefresh}
-                                userHistory={draftUserHistory}
+                                userHistory={userHistory}
                                 recentProjects={recentProjects}
                               />
                             </div>
-                          </>
-                        )}
-                      </div>
+                          </div>
+                        </div>
+                      ) : isDraftChat ? (
+                        <div className="relative min-h-0 flex-1 overflow-clip">
+                          <div className={workspaceLayoutClassName} style={workspaceLayoutStyle}>
+                            {isDraftEmpty ? (
+                              <div className="relative z-10 flex flex-1 flex-col">
+                                <ChatInput
+                                  ref={chatInputRef}
+                                  onSend={handleSendStable}
+                                  onFollowUp={handleFollowUp}
+                                  onAbort={handleAbort}
+                                  onSlashCommand={handleSlashCommand}
+                                  isStreaming={isDraftSpawning}
+                                  gitBranch={gitBranch}
+                                  gitCwd={activeCwd}
+                                  restoreInputs={restoreInputs}
+                                  onRestoredInputs={handleRestoredInputs}
+                                  onRefreshGitBranch={refreshGitBranch}
+                                  session={draftSession}
+                                  modelOptions={modelOptions}
+                                  thinkingLevelOptions={thinkingLevelOptions}
+                                  skillOptions={skillOptions}
+                                  onSelectModel={handleSelectModel}
+                                  onSelectThinkingLevel={handleSelectThinkingLevel}
+                                  onRequestModelRefresh={handleRequestModelRefresh}
+                                  userHistory={draftUserHistory}
+                                  isNewSession
+                                  recentProjects={recentProjects}
+                                  pickerTasks={pickerTasks}
+                                  activeProject={composerProject}
+                                  onSelectProject={handleSelectProject}
+                                />
+                              </div>
+                            ) : (
+                              <>
+                                <ChatFilesContext.Provider value={chatFiles}>
+                                  <MessageList nodes={draftState.nodes} sessionPath="" />
+                                </ChatFilesContext.Provider>
+                                <div className="relative z-10 shrink-0">
+                                  <ChatInput
+                                    ref={chatInputRef}
+                                    onSend={handleSendStable}
+                                    onFollowUp={handleFollowUp}
+                                    onAbort={handleAbort}
+                                    onSlashCommand={handleSlashCommand}
+                                    isStreaming={isDraftSpawning}
+                                    gitBranch={gitBranch}
+                                    gitCwd={activeCwd}
+                                    restoreInputs={restoreInputs}
+                                    onRestoredInputs={handleRestoredInputs}
+                                    onRefreshGitBranch={refreshGitBranch}
+                                    session={draftSession}
+                                    modelOptions={modelOptions}
+                                    thinkingLevelOptions={thinkingLevelOptions}
+                                    skillOptions={skillOptions}
+                                    onSelectModel={handleSelectModel}
+                                    onSelectThinkingLevel={handleSelectThinkingLevel}
+                                    onRequestModelRefresh={handleRequestModelRefresh}
+                                    userHistory={draftUserHistory}
+                                    recentProjects={recentProjects}
+                                  />
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <WelcomeScreen
+                          hasProjects={recentProjects.length > 0}
+                          shortcutBindings={shortcutBindings}
+                          onOpenProject={handleOpenProject}
+                          onNewSession={handleNewSession}
+                        />
+                      )}
                     </div>
-                  ) : (
-                    <WelcomeScreen
-                      hasProjects={recentProjects.length > 0}
-                      shortcutBindings={shortcutBindings}
-                      onOpenProject={handleOpenProject}
-                      onNewSession={handleNewSession}
-                    />
-                  )}
-                </div>
-              </>
-            )}
-            {terminalMounted && (
-              <TerminalPanel
-                resizeContainerRef={mainRef}
-                projectCwd={terminalProjectCwd}
-                visible={terminalOpen && !settingsOpen && !packagesOpen}
-                onClose={toggleTerminal}
-              />
-            )}
-          </main>
+                  </div>
+                </>
+              )}
+              {terminalMounted && (
+                <TerminalPanel
+                  resizeContainerRef={mainRef}
+                  projectCwd={terminalProjectCwd}
+                  visible={terminalOpen && !settingsOpen && !packagesOpen}
+                  onClose={toggleTerminal}
+                />
+              )}
+            </main>
 
-          {/* Mirrors the left sidebar: the wrapper's width animates (reserving real
+            {/* Mirrors the left sidebar: the wrapper's width animates (reserving real
               space), and the content, anchored to the wrapper's left edge at its
               full width, slides in from the right without reflowing. */}
-          <div
-            ref={rightSidebarRef}
-            inert={!rightSidebarOpen}
-            className={cn(
-              'relative flex h-full shrink-0 overflow-hidden transition-[width] data-[panel-resizing]:transition-none',
-              SIDEBAR_TRANSITION_CLASS_NAME,
-              rightSidebarOpen ? 'w-(--right-sidebar-width)' : 'w-0',
-            )}
-            style={rightSidebarLayoutStyle}
-          >
-            {/* Stays open over a new chat so it does not jump in and out, but its
-                views belong to a session, so without one it only shows. The
-                content fades over an opaque background: fading the whole panel
-                let the window show through. */}
             <div
-              inert={!activeSessionPath}
+              ref={rightSidebarRef}
+              data-panel-side="right"
+              inert={!rightSidebarOpen}
               className={cn(
-                'flex h-full w-(--right-sidebar-width) min-w-full shrink-0 border-l-[0.5px] border-foreground/27 bg-background',
-                !activeSessionPath && '*:opacity-50',
+                'relative flex h-full shrink-0 overflow-hidden transition-[width] data-[panel-resizing]:transition-none',
+                SIDEBAR_TRANSITION_CLASS_NAME,
+                rightSidebarOpen ? 'w-(--right-sidebar-width)' : 'w-0',
               )}
+              style={rightSidebarLayoutStyle}
             >
-              <RightSidebar
-                sessionPath={activeSessionPath ?? ''}
-                onSendQuotes={handleSendQuotes}
-                sendQuotesShortcut={shortcutBindings?.get('quotes.send')}
-              />
+              <div className="flex h-full w-(--right-sidebar-width) min-w-full shrink-0 border-l-[0.5px] border-foreground/27 bg-background">
+                <RightSidebar />
+              </div>
+              {rightSidebarOpen && (
+                <div
+                  aria-label="Resize right sidebar"
+                  role="separator"
+                  aria-orientation="vertical"
+                  className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize [-webkit-app-region:no-drag]"
+                  onPointerDown={handleRightSidebarResizeStart}
+                />
+              )}
             </div>
-            {rightSidebarOpen && (
+            {rightSidebarEqualGuide && (
               <div
-                aria-label="Resize right sidebar"
-                role="separator"
-                aria-orientation="vertical"
-                className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize [-webkit-app-region:no-drag]"
-                onPointerDown={handleRightSidebarResizeStart}
+                aria-hidden
+                className="pointer-events-none fixed inset-y-0 z-50 w-0.5 -translate-x-1/2 bg-[var(--system-accent)]"
+                style={{
+                  left: (window.innerWidth + (sidebarExpanded ? sidebarWidth : 0)) / 2,
+                }}
               />
             )}
-          </div>
 
-          {!sidebarExpanded && (
-            // Beside the traffic lights while the sidebar (and its own toggle) is hidden.
-            // Must follow <main> in DOM order: Electron applies app-region rects in
-            // order, so the toolbar's drag rect would otherwise swallow the click.
-            <SidebarToggle
-              shortcutBinding={shortcutBindings?.get('sidebar.toggle')}
-              className="fixed top-1 z-30 animate-in fade-in-0 duration-300"
-              style={{ left: sidebarToggleLeft(platform) }}
+            {!sidebarExpanded && (
+              // Beside the traffic lights while the sidebar (and its own toggle) is hidden.
+              // Must follow <main> in DOM order: Electron applies app-region rects in
+              // order, so the toolbar's drag rect would otherwise swallow the click.
+              <SidebarToggle
+                shortcutBinding={shortcutBindings?.get('sidebar.toggle')}
+                className="fixed top-1 z-30 animate-in fade-in-0 duration-300"
+                style={{ left: sidebarToggleLeft(platform) }}
+              />
+            )}
+
+            <SessionSwitcher
+              projectSessions={projectSessions}
+              navigationBackStack={navigationBackStack}
+              navigationForwardStack={navigationForwardStack}
+              activeSessionPath={activeSessionPath}
+              onSwitch={(sessionPath) => {
+                const session = findSessionByPath(sessionPath);
+                if (session) {
+                  void handleResumeSession(session);
+                }
+              }}
+              tasks={tasks}
+              onSelectTask={handleSelectTaskFromSwitcher}
+              open={switcherOpen}
+              onOpenChange={setSwitcherOpen}
+              container={switcherContainer}
+              autoSelectPrevious={switcherAutoPreselect}
             />
-          )}
 
-          <SessionSwitcher
-            projectSessions={projectSessions}
-            navigationBackStack={navigationBackStack}
-            navigationForwardStack={navigationForwardStack}
-            activeSessionPath={activeSessionPath}
-            onSwitch={(sessionPath) => {
-              const session = findSessionByPath(sessionPath);
-              if (session) {
-                void handleResumeSession(session);
-              }
-            }}
-            tasks={tasks}
-            onSelectTask={handleSelectTaskFromSwitcher}
-            open={switcherOpen}
-            onOpenChange={setSwitcherOpen}
-            container={switcherContainer}
-            autoSelectPrevious={switcherAutoPreselect}
-          />
+            <FileSearchPalette
+              // A project switch remounts the palette, so results from the
+              // project just left can never be opened under the new one.
+              key={workspaceProjectPath ?? ''}
+              open={fileSearchOpen}
+              onOpenChange={setFileSearchOpen}
+              projectPath={workspaceProjectPath}
+              container={fileSearchContainer}
+              onSelect={handleOpenWorkspaceFile}
+            />
 
-          <FileSearchPalette
-            // A project switch remounts the palette, so results from the
-            // project just left can never be opened under the new one.
-            key={workspaceProjectPath ?? ''}
-            open={fileSearchOpen}
-            onOpenChange={setFileSearchOpen}
-            projectPath={workspaceProjectPath}
-            container={fileSearchContainer}
-            onSelect={handleOpenWorkspaceFile}
-          />
+            <SessionTreeHelpDialog open={tree.helpOpen} onOpenChange={tree.onHelpOpenChange} />
+            <SessionTreeDialog
+              open={tree.dialogOpen}
+              onOpenChange={tree.onDialogOpenChange}
+              sessionPath={activeSessionPath ?? ''}
+              revision={sessionTreeRevision}
+              onSelect={(entryId) => {
+                void tree.onSelect(entryId);
+              }}
+            />
 
-          <SessionTreeHelpDialog open={tree.helpOpen} onOpenChange={tree.onHelpOpenChange} />
-          <SessionTreeDialog
-            open={tree.dialogOpen}
-            onOpenChange={tree.onDialogOpenChange}
-            sessionPath={activeSessionPath ?? ''}
-            revision={sessionTreeRevision}
-            onSelect={(entryId) => {
-              void tree.onSelect(entryId);
-            }}
-          />
+            <BranchSummaryPrompt
+              open={tree.summaryPrompt !== null}
+              abandonedCount={tree.summaryPrompt?.abandonedCount ?? 0}
+              onCancel={tree.onSummaryCancel}
+              onConfirm={tree.onSummaryConfirm}
+            />
 
-          <BranchSummaryPrompt
-            open={tree.summaryPrompt !== null}
-            abandonedCount={tree.summaryPrompt?.abandonedCount ?? 0}
-            onCancel={tree.onSummaryCancel}
-            onConfirm={tree.onSummaryConfirm}
-          />
-
-          <LoginDialog
-            open={loginDialogOpen}
-            onOpenChange={setLoginDialogOpen}
-            providers={authProviders}
-            onLoginOAuth={async (providerId) => {
-              if (!activeSessionPath) return;
-              const result = await loginOAuth(activeSessionPath, providerId);
-              if (!result.success) throw new Error(result.error || 'Login failed');
-              await refreshSessionOptions(activeSessionPath);
-              const updated = await getAuthProviders(activeSessionPath);
-              if (updated.success) setAuthProviders(updated.providers);
-            }}
-            onLoginApiKey={async (providerId, apiKey) => {
-              if (!activeSessionPath) return;
-              const result = await loginApiKey(activeSessionPath, providerId, apiKey);
-              if (!result.success) throw new Error(result.error || 'Failed to save API key');
-              await refreshSessionOptions(activeSessionPath);
-              const updated = await getAuthProviders(activeSessionPath);
-              if (updated.success) setAuthProviders(updated.providers);
-            }}
-            onLogout={async (providerId) => {
-              if (!activeSessionPath) return;
-              await logout(activeSessionPath, providerId);
-              await refreshSessionOptions(activeSessionPath);
-              const result = await getAuthProviders(activeSessionPath);
-              if (result.success) setAuthProviders(result.providers);
-            }}
-          />
+            <LoginDialog
+              open={loginDialogOpen}
+              onOpenChange={setLoginDialogOpen}
+              providers={authProviders}
+              onLoginOAuth={async (providerId) => {
+                if (!activeSessionPath) return;
+                const result = await loginOAuth(activeSessionPath, providerId);
+                if (!result.success) throw new Error(result.error || 'Login failed');
+                await refreshSessionOptions(activeSessionPath);
+                const updated = await getAuthProviders(activeSessionPath);
+                if (updated.success) setAuthProviders(updated.providers);
+              }}
+              onLoginApiKey={async (providerId, apiKey) => {
+                if (!activeSessionPath) return;
+                const result = await loginApiKey(activeSessionPath, providerId, apiKey);
+                if (!result.success) throw new Error(result.error || 'Failed to save API key');
+                await refreshSessionOptions(activeSessionPath);
+                const updated = await getAuthProviders(activeSessionPath);
+                if (updated.success) setAuthProviders(updated.providers);
+              }}
+              onLogout={async (providerId) => {
+                if (!activeSessionPath) return;
+                await logout(activeSessionPath, providerId);
+                await refreshSessionOptions(activeSessionPath);
+                const result = await getAuthProviders(activeSessionPath);
+                if (result.success) setAuthProviders(result.providers);
+              }}
+            />
+          </PanelWorkspaceContext.Provider>
         </SidebarProvider>
       </MessageActionsContext.Provider>
     </SessionTreeHelpContext.Provider>

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- Both side panels now hold freely arranged tabs — terminal, files, git, side chat and quotes — with new tabs on either side, dragging between sides, and per-tab closing. The right panel opens with Quotes by default; Files and Git keep their directory sidebar inside the tab on the right and collapse it into a top action bar when narrow.
+- Side chat tabs fork the latest forkable message into a separate session shown alongside the main chat.
+- The right panel can be resized to any width. Dragging its edge to an equal split of the workspace (excluding the left sidebar) snaps to a theme-colour guide and holds until dragged 50px away.
+
 ### Changed
 
 - pigi is now licensed under MITNC-1.0 (MIT + NO CLAUDE): MIT-style terms for everyone except Anthropic, PBC. The website's licence label, footer link and licence notice follow the swap, and robots.txt turns away the Anthropic crawlers.

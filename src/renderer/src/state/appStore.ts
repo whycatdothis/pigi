@@ -16,8 +16,8 @@ import type { Platform } from '../../../shared/platform';
 import { createPersistedSessionMap } from '../lib/persistedSessionMap';
 import { baseName } from '../lib/utils';
 import { parseStoredQuotes, type MessageQuote, type QuoteContent } from '../lib/messageQuotes';
-import { RIGHT_SIDEBAR_TABS, type RightSidebarTab } from '../lib/rightSidebarTabs';
 import { WORKSPACE_TABS, type WorkspaceTab } from '../lib/workspaceTabs';
+import { focusQuoteTab } from './panelTabsStore';
 import {
   addFileVisit,
   EMPTY_FILE_HISTORY,
@@ -192,10 +192,8 @@ interface AppState {
   setSessionChildrenCollapsed: (parentPaths: string[], collapsed: boolean) => void;
 
   rightSidebarOpen: boolean;
-  rightSidebarTab: RightSidebarTab;
   setRightSidebarOpen: (open: boolean) => void;
   toggleRightSidebar: () => void;
-  setRightSidebarTab: (tab: RightSidebarTab) => void;
 
   // Tool block view mode and diagram theme live in the settings store
   // (persisted preferences).
@@ -716,10 +714,10 @@ const createAppState: StateCreator<AppState> = (set) => ({
     set((state) => {
       const quote: MessageQuote = { id: crypto.randomUUID(), ...content, comment };
       const quotes = [...(state.quotesBySession.get(sessionPath) ?? []), quote];
+      focusQuoteTab();
       return {
         quotesBySession: withSessionQuotes(state.quotesBySession, sessionPath, quotes),
         rightSidebarOpen: true,
-        rightSidebarTab: RIGHT_SIDEBAR_TABS.quotes,
       };
     }),
   updateQuoteComment: (sessionPath, quoteId, comment) =>
@@ -783,11 +781,9 @@ const createAppState: StateCreator<AppState> = (set) => ({
       return collapsedSessionParents ? { collapsedSessionParents } : {};
     }),
 
-  rightSidebarOpen: false,
-  rightSidebarTab: RIGHT_SIDEBAR_TABS.quotes,
+  rightSidebarOpen: true,
   setRightSidebarOpen: (open) => set({ rightSidebarOpen: open }),
   toggleRightSidebar: () => set((state) => ({ rightSidebarOpen: !state.rightSidebarOpen })),
-  setRightSidebarTab: (tab) => set({ rightSidebarTab: tab }),
 
   platform: 'unknown',
   setPlatform: (platform) => set({ platform }),
