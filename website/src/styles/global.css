@@ -527,12 +527,11 @@
   color: var(--site-ink);
 }
 
-/* A feature visual never outgrows a window the app would be: 760 is the widest
-   a stacked column gets, and the two-column grid's wider column is narrower. The
-   width is explicit — an auto margin alone would shrink the window to its content. */
+/* The visual takes the column; the copy keeps a narrow one beside it, so a whole
+   window gets as much of the page as the page has. The width is explicit — an
+   auto margin alone would shrink the window to its content. */
 .feature-visual {
   width: 100%;
-  max-width: 760px;
   margin-inline: auto;
 }
 

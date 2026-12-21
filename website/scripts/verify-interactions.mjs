@@ -223,7 +223,7 @@ async function showVisual(id) {
             window_.unscaled &&
             window_.height === 800 &&
             window_.width >= 680 &&
-            window_.width <= 760,
+            window_.width <= 1200,
         ),
     JSON.stringify(visuals.filter((visual) => visual.kind === 'window')),
   );

@@ -35,16 +35,18 @@ slash menu open, and the session tree dialog, scaled up out of the still's windo
 
 `src/lib/features.ts` holds the copy and the visual, and `src/components/site/FeatureShowcase.astro`
 draws the sections from it. A section is its copy (`h3.feature-title`, one `.feature-body` paragraph)
-beside its visual; from `xl` (1280px) the two sit side by side in a `5fr / 8fr` grid — the visual
-always takes the wider column, and the column template flips with the order so a mirrored section does
-not put the window in the narrow column. Below `xl` the copy stacks over the visual. A whole window is
-never wider than 760px, the app's own size range, so nothing is ever upscaled.
+beside its visual; from `xl` (1280px) the two sit side by side — the copy in a 20rem column, the visual
+taking the rest of the 1360px row (about 930px of window at 1440px) — and the column template flips
+with the order so a mirrored section does not put the window in the narrow column. Below `xl` the copy
+stacks over the visual and the visual takes the full width. A whole window is fluid in the app's own
+680–1200px range, unscaled whenever its column can hold 680, so nothing is ever upscaled.
 
 A crop (`src/components/site/DetailCrop.astro`) holds the still's window at a fixed canvas width and one
 `FeatureCrop` — `x, y, width, height` in that window's own pixels — and `initDetailCrops` in
-`src/scripts/interactions.ts` scales the crop's width to the column and sets the frame's height,
-re-measuring on resize. The canvas is the app's minimum window (680px, `createMainWindow.ts`); the crop
-is measured in the window's own pixels, so a change to a still's layout is a change to its crop entry in
+`src/scripts/interactions.ts` scales the crop's width to its plate and sets the frame's height,
+re-measuring on resize. The plate is at most 620px wide and centred in the column: a detail, not a
+window, and zooming past that turns app text into a mockup. The canvas is the app's minimum window
+(680px, `createMainWindow.ts`), so a change to a still's layout is a change to its crop entry in
 `features.ts`.
 
 The five sections, in order, are the question a pi user arrives with and then the four ways pigi
