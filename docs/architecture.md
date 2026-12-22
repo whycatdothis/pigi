@@ -162,7 +162,7 @@ names the session `<parent title>-sidechat<N>`, which also suppresses
 auto-title so the suffix survives the first message. The renderer reserves
 indexes across in-flight creations and scans live and listed sessions; the
 marker reader caches found markers and remembers how far it scanned for misses,
-so listing only reads newly appended bytes.
+so after the first scan listing only reads newly appended bytes.
 
 A session list row with that marker opens a `sideChat` tab in the right sidebar
 (activating an existing tab instead of switching the main chat); an existing

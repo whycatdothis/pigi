@@ -1,4 +1,4 @@
-import { memo, useMemo, type RefObject } from 'react';
+import { memo, type RefObject } from 'react';
 import { IconMessageCirclePlus } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { useAppStore } from '../../state/appStore';
@@ -27,20 +27,17 @@ export default memo(function RightSidebar({
     workspace.sessionPath ? (state.quotesBySession.get(workspace.sessionPath)?.length ?? 0) : 0,
   );
   const parentSessionPath = workspace.sessionPath;
-  const openSideChatPaths = useMemo(
-    () =>
-      new Set(
-        [...leftTabs, ...tabs].flatMap((tab) =>
-          tab.type === 'sideChat' && tab.sessionPath ? [tab.sessionPath] : [],
-        ),
+  const hasUnopenedSideChats = useAppStore((state) => {
+    if (!parentSessionPath) return false;
+    const liveOpenPaths = new Set(
+      [...leftTabs, ...tabs].flatMap((tab) =>
+        tab.type === 'sideChat' && tab.sessionPath && state.sessions.has(tab.sessionPath)
+          ? [tab.sessionPath]
+          : [],
       ),
-    [leftTabs, tabs],
-  );
-  const hasUnopenedSideChats = useAppStore((state) =>
-    parentSessionPath
-      ? hasUnopenedSideChatsForParent(state, parentSessionPath, openSideChatPaths)
-      : false,
-  );
+    );
+    return hasUnopenedSideChatsForParent(state, parentSessionPath, liveOpenPaths);
+  });
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-background">

@@ -107,6 +107,24 @@ describe('readSideChatInfo', () => {
     );
   });
 
+  it('resumes a partially written marker line from the cached remainder', async () => {
+    const line = JSON.stringify(marker('side-9', 9));
+    const path = join(directory, 'partial-marker.jsonl');
+    writeFileSync(
+      path,
+      [header('side-9'), message('copied')].map((e) => JSON.stringify(e)).join('\n') +
+        '\n' +
+        line.slice(0, line.length / 2),
+    );
+    expect(
+      await readSideChatInfo({ path, id: 'side-9', parentSessionPath: PARENT }),
+    ).toBeUndefined();
+    appendFileSync(path, line.slice(line.length / 2) + '\n');
+    expect(await readSideChatInfo({ path, id: 'side-9', parentSessionPath: PARENT })).toMatchObject(
+      { index: 9 },
+    );
+  });
+
   it('decodes a marker line whose UTF-8 path is split across a chunk boundary', async () => {
     const unicodeParent = '/sessions/\u4e2d\u6587-parent.jsonl';
     const markerLine = JSON.stringify({

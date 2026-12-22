@@ -55,11 +55,16 @@ export function ensureTranscriptSession(sessionPath: string): TranscriptControll
   return controller;
 }
 
-export function disposeTranscriptSession(sessionPath: string): void {
+export function detachTranscriptSession(sessionPath: string): void {
   subscriptionsBySession.get(sessionPath)?.();
-  controllersBySession.delete(sessionPath);
+  subscriptionsBySession.delete(sessionPath);
   hydrationStartedSessions.delete(sessionPath);
   projectSessionsRefreshed.delete(sessionPath);
+}
+
+export function disposeTranscriptSession(sessionPath: string): void {
+  detachTranscriptSession(sessionPath);
+  controllersBySession.delete(sessionPath);
 }
 
 /**

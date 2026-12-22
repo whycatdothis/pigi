@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconMessageCircle } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import type { ModelInfo, SessionOptions, ThinkingLevel } from '../../../../shared/ipcContract';
-import { useAppStore } from '../../state/appStore';
+import { isAgentBusy, useAppStore } from '../../state/appStore';
 import { useSessionChat } from '../../hooks/useSessionChat';
 import { useModelCatalog } from '../../hooks/useModelCatalog';
 import { useEscapeAbortScope } from '../../hooks/useEscapeAbortScope';
@@ -90,11 +90,17 @@ export default function SideChatPanel({
 
   const cwd = session?.cwd ?? workspace.activeCwd;
   const isStreaming = transcript.status !== 'idle';
+  const anySessionBusy = useAppStore((state) => {
+    for (const entry of state.sessions.values()) {
+      if (isAgentBusy(entry.status)) return true;
+    }
+    return false;
+  });
   const { gitBranch, refreshGitBranch } = useGitBranch({
     cwd,
     sessionPath: sessionPath || null,
     isIdle: !isStreaming,
-    anySessionBusy: isStreaming,
+    anySessionBusy,
   });
   const chatFiles = useMemo(
     () => ({ cwd, onOpenFile: workspace.onOpenFile }),
@@ -119,9 +125,7 @@ export default function SideChatPanel({
       sendWithToast(message, attachments, 'followUp'),
     [sendWithToast],
   );
-  const handleAbort = useCallback(() => {
-    void abortSession();
-  }, [abortSession]);
+  const handleAbort = useCallback(() => abortSession(), [abortSession]);
   const handleEditQueuedMessage = useCallback(
     (type: 'steer' | 'followUp', index: number) => {
       void editQueuedMessage(type, index);

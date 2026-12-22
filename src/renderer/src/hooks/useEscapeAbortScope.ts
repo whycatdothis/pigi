@@ -25,9 +25,19 @@ export function useEscapeAbortScope({
       if (escapeAbortScopeOf(document.activeElement) !== sessionPath) return;
       if (abortingRef.current) return;
       abortingRef.current = true;
-      Promise.resolve(onAbort()).finally(() => {
+      let result: void | Promise<void>;
+      try {
+        result = onAbort();
+      } catch (error) {
+        console.error('Escape abort failed:', error);
         abortingRef.current = false;
-      });
+        return;
+      }
+      void Promise.resolve(result)
+        .catch((error) => console.error('Escape abort failed:', error))
+        .finally(() => {
+          abortingRef.current = false;
+        });
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);

@@ -251,7 +251,7 @@ describe('openSideChatSession', () => {
         },
         { role: 'user', content: 'own', timestamp: new Date(3000).getTime() },
       ],
-      compactionCount: 1,
+      compactionCount: 0,
       thinkingLevel: 'off',
       model: null,
       cacheWarmEntries: [],
@@ -274,8 +274,38 @@ describe('openSideChatSession', () => {
     );
     expect(nodes.some((node) => 'text' in node && node.text.includes('copied custom'))).toBe(false);
     expect(nodes.some((node) => node.role === 'system' && node.kind === 'compactionCount')).toBe(
-      true,
+      false,
     );
     disposeTranscriptSession('/sessions/synthetic.jsonl');
+  });
+
+  it('revives an existing side chat tab whose process was pruned', async () => {
+    const startedAt = new Date(2000).toISOString();
+    const session: PiSessionInfo = {
+      path: '/sessions/pruned.jsonl',
+      id: 'pruned',
+      cwd: '/repo',
+      name: 'Main chat-sidechat2',
+      parentSessionPath,
+      sideChat: { parentSessionPath, index: 2, startedAt },
+      created: startedAt,
+      modified: startedAt,
+      messageCount: 0,
+      firstMessage: 'hi',
+    };
+    await openSideChatSession(session);
+    expect(resumeSession).toHaveBeenCalledTimes(1);
+    useAppStore.getState().removeSession(session.path);
+
+    await openSideChatSession(session);
+    expect(resumeSession).toHaveBeenCalledTimes(2);
+    expect(useAppStore.getState().sessions.has(session.path)).toBe(true);
+    const tabs = usePanelTabsStore
+      .getState()
+      .tabsBySide.right.filter(
+        (tab) => tab.type === 'sideChat' && tab.sessionPath === session.path,
+      );
+    expect(tabs).toHaveLength(1);
+    disposeTranscriptSession(session.path);
   });
 });

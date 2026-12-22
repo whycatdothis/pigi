@@ -13,7 +13,9 @@
 
 ### Fixed
 
-- A side chat's composer now shows the git branch of its parent session's directory and lets you switch or refresh it instead of showing `Not git repo`.
+- A side chat's composer now shows the git branch of its parent session's directory and lets you switch or refresh it instead of showing `Not git repo`, and refreshes it while any chat is running.
+- Side chat tabs left open after their idle process is cleaned up reconnect when reopened from the sidebar or `open previous sidechats` instead of sitting empty.
+- A failed session rename no longer changes the displayed title.
 - Side chats now share the main chat's surface: streaming shows the Working and queued bars (with Edit restoring queued messages), the `$` directory picker lists workspace projects, Escape aborts only the focused side chat, and main-session message actions no longer leak into them.
 - Creating a side chat no longer pre-fills its composer with the forked message, and side chats are named `<parent>-sidechat1`, `-sidechat2`, … without auto-title overwriting the suffix.
 

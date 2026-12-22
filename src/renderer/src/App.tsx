@@ -14,6 +14,7 @@ import { useSessionTreeNavigation } from './hooks/useSessionTreeNavigation';
 import { formatShortcutLabel } from './shortcuts/formatShortcutLabel';
 import { detectPlatform } from './lib/platform';
 import {
+  detachTranscriptSession,
   disposeTranscriptSession,
   ensureTranscriptSession,
   getTranscriptController,
@@ -670,7 +671,12 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     return window.piApi.onProcessExit(({ sessionPath }) => {
-      disposeTranscriptSession(sessionPath);
+      const panel = usePanelTabsStore.getState();
+      const openSideChat = [...panel.tabsBySide.left, ...panel.tabsBySide.right].some(
+        (tab) => tab.type === 'sideChat' && tab.sessionPath === sessionPath,
+      );
+      if (openSideChat) detachTranscriptSession(sessionPath);
+      else disposeTranscriptSession(sessionPath);
       removeFromNavigationHistory(sessionPath);
       removeSession(sessionPath);
     });
@@ -973,8 +979,6 @@ function App(): React.JSX.Element {
       },
     ): Promise<void> => {
       if (session.sideChat) {
-        ++selectionRequestRef.current;
-        setPendingSelectedPath(null);
         try {
           await openSideChatSession(session);
         } catch (error) {
@@ -1577,21 +1581,22 @@ function App(): React.JSX.Element {
       // Mark as manually renamed to suppress sidebar typewriter animation
       useAppStore.getState().markSessionRenamed(sessionPath);
       const entry = Array.from(sessions.values()).find((s) => s.sessionPath === sessionPath);
+      let renamed = false;
       if (entry) {
         // Session is running, rename via SDK
         try {
           await renameSession(entry.sessionPath, name);
+          renamed = true;
         } catch (err) {
           console.error('Failed to rename session:', err);
         }
       } else {
         // Session is not running; rename directly via persisted session file
         const result = await window.piApi.renamePersistedSession(sessionPath, name);
-        if (!result.success) {
-          console.error('Failed to rename persisted session:', result.error);
-        }
+        if (result.success) renamed = true;
+        else console.error('Failed to rename persisted session:', result.error);
       }
-      if (entry) {
+      if (entry && renamed) {
         useAppStore.getState().updateSession(sessionPath, { title: name });
       }
       const sessionCwd = entry?.cwd ?? findSessionByPath(sessionPath)?.cwd;

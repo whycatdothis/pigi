@@ -6,6 +6,7 @@ import {
   getTranscriptController,
   markSessionHydrated,
   ensureTranscriptSession,
+  peekTranscriptController,
 } from '../hooks/useTranscript';
 import { latestForkableEntry } from '../lib/latestForkableEntry';
 import {
@@ -31,6 +32,10 @@ export interface SideChatCreation {
 const reservedIndexesByParent = new Map<string, Set<number>>();
 const openingSideChats = new Map<string, Promise<void>>();
 
+function pathKey(path: string): string {
+  return /^[a-zA-Z]:[\\/]|^\\\\/.test(path) ? path.toLowerCase() : path;
+}
+
 function parentTitle(parentSessionPath: string, fallback: string): string {
   const state = useAppStore.getState();
   if (state.renamedSessionPaths.has(parentSessionPath)) {
@@ -40,7 +45,7 @@ function parentTitle(parentSessionPath: string, fallback: string): string {
     if (renamed) return renamed;
   }
   for (const listed of Object.values(state.projectSessions)) {
-    const info = listed.find((session) => session.path === parentSessionPath);
+    const info = listed.find((session) => pathKey(session.path) === pathKey(parentSessionPath));
     if (info) {
       const name = (info.name ?? info.firstMessage).replace(/\s+/g, ' ').trim();
       if (name) return name;
@@ -54,31 +59,32 @@ function parentTitle(parentSessionPath: string, fallback: string): string {
 
 function nextSideChatIndex(parentSessionPath: string): number {
   const state = useAppStore.getState();
+  const parentKey = pathKey(parentSessionPath);
   let max = 0;
   for (const session of state.sessions.values()) {
-    if (session.sideChat?.parentSessionPath === parentSessionPath) {
+    if (session.sideChat && pathKey(session.sideChat.parentSessionPath) === parentKey) {
       max = Math.max(max, session.sideChat.index);
     }
   }
   for (const listed of Object.values(state.projectSessions)) {
     for (const info of listed) {
-      if (info.sideChat?.parentSessionPath === parentSessionPath) {
+      if (info.sideChat && pathKey(info.sideChat.parentSessionPath) === parentKey) {
         max = Math.max(max, info.sideChat.index);
       }
     }
   }
-  for (const index of reservedIndexesByParent.get(parentSessionPath) ?? []) {
+  for (const index of reservedIndexesByParent.get(parentKey) ?? []) {
     max = Math.max(max, index);
   }
   const next = max + 1;
-  const reserved = reservedIndexesByParent.get(parentSessionPath) ?? new Set<number>();
+  const reserved = reservedIndexesByParent.get(parentKey) ?? new Set<number>();
   reserved.add(next);
-  reservedIndexesByParent.set(parentSessionPath, reserved);
+  reservedIndexesByParent.set(parentKey, reserved);
   return next;
 }
 
 function releaseSideChatIndex(parentSessionPath: string, index: number): void {
-  const reserved = reservedIndexesByParent.get(parentSessionPath);
+  const reserved = reservedIndexesByParent.get(pathKey(parentSessionPath));
   if (!reserved) return;
   reserved.delete(index);
   if (reserved.size === 0) reservedIndexesByParent.delete(parentSessionPath);
@@ -188,16 +194,75 @@ export async function createSideChatSession(parentSessionPath: string): Promise<
 }
 
 function focusSideChatTab(sessionPath: string): boolean {
-  const panel = usePanelTabsStore.getState();
-  const existing = [...panel.tabsBySide.left, ...panel.tabsBySide.right].find(
+  let panel = usePanelTabsStore.getState();
+  const right = panel.tabsBySide.right.find(
     (tab) => tab.type === 'sideChat' && tab.sessionPath === sessionPath,
   );
-  if (!existing) return false;
-  panel.activateTab(existing.id);
-  if (panel.tabsBySide.right.some((tab) => tab.id === existing.id)) {
+  if (right) {
+    panel.activateTab(right.id);
     useAppStore.getState().setRightSidebarOpen(true);
+    return true;
   }
+  const left = panel.tabsBySide.left.find(
+    (tab) => tab.type === 'sideChat' && tab.sessionPath === sessionPath,
+  );
+  if (!left) return false;
+  panel.moveTab(left.id, 'right', panel.tabsBySide.right.length);
+  panel = usePanelTabsStore.getState();
+  panel.activateTab(left.id);
+  useAppStore.getState().setRightSidebarOpen(true);
   return true;
+}
+
+async function ensureSideChatSessionLoaded(
+  session: PiSessionInfo,
+  sideChat: NonNullable<PiSessionInfo['sideChat']>,
+): Promise<void> {
+  if (useAppStore.getState().sessions.has(session.path)) return;
+  const hasController = peekTranscriptController(session.path) !== undefined;
+  useAppStore.getState().addSessionEntry({
+    sessionPath: session.path,
+    persistedSessionId: session.id,
+    parentSessionPath: session.parentSessionPath,
+    sideChat,
+    status: 'idle',
+    title: session.name ?? session.firstMessage ?? 'Side chat',
+    cwd: session.cwd,
+    createdAt: session.created,
+    model: null,
+    thinkingLevel: null,
+    contextUsage: null,
+    autoCompactionEnabled: false,
+    messageCount: session.messageCount,
+    error: null,
+  });
+  markSessionHydrated(session.path);
+  if (!hasController) {
+    try {
+      const { messages, compactionCount, cacheWarmEntries } = await readSessionMessages(
+        session.path,
+      );
+      const visibleMessages = messages.filter((message) =>
+        isAfterStart(message, sideChat.startedAt),
+      );
+      const visibleCache = cacheWarmEntries.filter((entry) =>
+        isAfterStart({ pigiPersistedAt: entry.timestamp }, sideChat.startedAt),
+      );
+      getTranscriptController(session.path).hydrate(visibleMessages, compactionCount, visibleCache);
+    } catch (error) {
+      console.error('Failed to hydrate side chat:', error);
+    }
+  }
+  try {
+    await resumeSession(session.path);
+  } catch (error) {
+    disposeTranscriptSession(session.path);
+    useAppStore.getState().removeSession(session.path);
+    throw error;
+  }
+  ensureTranscriptSession(session.path);
+  void touchSession(session.path);
+  refreshSideChatState(session.path);
 }
 
 /** Open an existing marked side chat from the sidebar in the right panel. */
@@ -220,71 +285,21 @@ export function openSideChatSession(
 }
 
 async function openSideChatSessionNow(session: PiSessionInfo, activate: boolean): Promise<void> {
+  const sideChat = session.sideChat;
+  if (!sideChat) throw new Error('Session is not a side chat');
   const panel = usePanelTabsStore.getState();
   const existing = [...panel.tabsBySide.left, ...panel.tabsBySide.right].find(
     (tab) => tab.type === 'sideChat' && tab.sessionPath === session.path,
   );
   if (existing) {
+    await ensureSideChatSessionLoaded(session, sideChat);
     if (activate) focusSideChatTab(session.path);
     return;
   }
 
-  const sideChat = session.sideChat;
-  if (!sideChat) throw new Error('Session is not a side chat');
-  const store = useAppStore.getState();
-  if (!store.sessions.has(session.path)) {
-    useAppStore.getState().addSessionEntry({
-      sessionPath: session.path,
-      persistedSessionId: session.id,
-      parentSessionPath: session.parentSessionPath,
-      sideChat,
-      status: 'idle',
-      title: session.name ?? session.firstMessage ?? 'Side chat',
-      cwd: session.cwd,
-      createdAt: session.created,
-      model: null,
-      thinkingLevel: null,
-      contextUsage: null,
-      autoCompactionEnabled: false,
-      messageCount: session.messageCount,
-      error: null,
-    });
-    markSessionHydrated(session.path);
-    try {
-      const { messages, compactionCount, cacheWarmEntries } = await readSessionMessages(
-        session.path,
-      );
-      const visibleMessages = messages.filter((message) =>
-        isAfterStart(message, sideChat.startedAt),
-      );
-      const visibleCache = cacheWarmEntries.filter((entry) =>
-        isAfterStart({ pigiPersistedAt: entry.timestamp }, sideChat.startedAt),
-      );
-      getTranscriptController(session.path).hydrate(visibleMessages, compactionCount, visibleCache);
-    } catch (error) {
-      console.error('Failed to hydrate side chat:', error);
-    }
-    try {
-      await resumeSession(session.path);
-    } catch (error) {
-      disposeTranscriptSession(session.path);
-      useAppStore.getState().removeSession(session.path);
-      throw error;
-    }
-    ensureTranscriptSession(session.path);
-    void touchSession(session.path);
-    refreshSideChatState(session.path);
-  }
-
+  await ensureSideChatSessionLoaded(session, sideChat);
   const latest = usePanelTabsStore.getState();
-  const opened = [...latest.tabsBySide.left, ...latest.tabsBySide.right].find(
-    (tab) => tab.type === 'sideChat' && tab.sessionPath === session.path,
-  );
-  if (opened) {
-    if (activate) focusSideChatTab(session.path);
-  } else {
-    latest.addTab('sideChat', 'right', { sessionPath: session.path, activate });
-  }
+  latest.addTab('sideChat', 'right', { sessionPath: session.path, activate });
   if (activate) useAppStore.getState().setRightSidebarOpen(true);
   void listProjectSessions([session.cwd]);
 }
@@ -294,8 +309,9 @@ type SideChatState = Pick<ReturnType<typeof useAppStore.getState>, 'sessions' | 
 function attachedSideChats(state: SideChatState, parentSessionPath: string): PiSessionInfo[] {
   const seen = new Set<string>();
   const chats: PiSessionInfo[] = [];
+  const parentKey = pathKey(parentSessionPath);
   const add = (chat: PiSessionInfo): void => {
-    if (!chat.sideChat || chat.sideChat.parentSessionPath !== parentSessionPath) return;
+    if (!chat.sideChat || pathKey(chat.sideChat.parentSessionPath) !== parentKey) return;
     if (seen.has(chat.path)) return;
     seen.add(chat.path);
     chats.push(chat);
@@ -329,8 +345,11 @@ export function hasUnopenedSideChatsForParent(
   openPaths: ReadonlySet<string>,
 ): boolean {
   const seen = new Set<string>();
+  const parentKey = pathKey(parentSessionPath);
   const check = (path: string, sideChatParent: string | undefined): boolean => {
-    if (sideChatParent !== parentSessionPath || seen.has(path)) return false;
+    if (!sideChatParent || pathKey(sideChatParent) !== parentKey || seen.has(path)) {
+      return false;
+    }
     seen.add(path);
     return !openPaths.has(path);
   };
@@ -353,27 +372,18 @@ export async function openPreviousSideChats(parentSessionPath: string): Promise<
   let openedRight = false;
   let firstError: unknown;
   for (const chat of chats) {
-    const panel = usePanelTabsStore.getState();
-    const existingRight = panel.tabsBySide.right.find(
-      (tab) => tab.type === 'sideChat' && tab.sessionPath === chat.path,
-    );
-    if (existingRight) {
-      openedRight = true;
-      if (focusPending) {
-        focusSideChatTab(chat.path);
-        focusPending = false;
-      }
-      continue;
-    }
-    const existingLeft = panel.tabsBySide.left.find(
-      (tab) => tab.type === 'sideChat' && tab.sessionPath === chat.path,
-    );
-    if (existingLeft) continue;
     try {
       await openSideChatSession(chat, { activate: false });
-      openedRight = true;
-      if (focusPending) {
-        focusSideChatTab(chat.path);
+      const panel = usePanelTabsStore.getState();
+      const inRight = panel.tabsBySide.right.some(
+        (tab) => tab.type === 'sideChat' && tab.sessionPath === chat.path,
+      );
+      const inLeft = panel.tabsBySide.left.some(
+        (tab) => tab.type === 'sideChat' && tab.sessionPath === chat.path,
+      );
+      if (inRight) openedRight = true;
+      if (focusPending && (inRight || inLeft)) {
+        if (focusSideChatTab(chat.path)) openedRight = true;
         focusPending = false;
       }
     } catch (error) {
