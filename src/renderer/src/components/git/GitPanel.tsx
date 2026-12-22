@@ -1,11 +1,15 @@
+import { useRef } from 'react';
 import { useGitWorkspace } from '../../hooks/useGitWorkspace';
 import { usePanelWorkspace } from '../tabs/PanelWorkspaceContext';
 import GitSidebar from './GitSidebar';
 import GitTab from './GitTab';
 import GitNarrowBar from './GitNarrowBar';
+import ResizablePanelSidebar from '../tabs/ResizablePanelSidebar';
+import { TAB_SIDEBAR_GIT_DEFAULT_WIDTH } from '../../lib/layoutConstants';
 
 /** A Git tab: its own file-list sidebar on the right when wide, a top action bar when narrow. */
 export default function GitPanel({ active = true }: { active?: boolean }): React.JSX.Element {
+  const panelRef = useRef<HTMLDivElement>(null);
   const workspace = usePanelWorkspace();
   const project = workspace.workspaceProject;
   const projectPath = project?.path ?? null;
@@ -31,7 +35,7 @@ export default function GitPanel({ active = true }: { active?: boolean }): React
   };
 
   return (
-    <div className="@container flex h-full min-h-0 flex-1 flex-col">
+    <div ref={panelRef} className="@container flex h-full min-h-0 flex-1 flex-col">
       <div className="hidden shrink-0 @max-[520px]:block">
         <GitNarrowBar
           projectPath={projectPath}
@@ -53,7 +57,11 @@ export default function GitPanel({ active = true }: { active?: boolean }): React
             onOpenProject={workspace.onOpenProject}
           />
         </div>
-        <div className="flex w-72 shrink-0 flex-col border-l-[0.5px] border-foreground/27 @max-[520px]:hidden">
+        <ResizablePanelSidebar
+          panelRef={panelRef}
+          defaultWidth={TAB_SIDEBAR_GIT_DEFAULT_WIDTH}
+          ariaLabel="Resize Git sidebar"
+        >
           <GitSidebar
             embedded
             projectPath={projectPath}
@@ -65,7 +73,7 @@ export default function GitPanel({ active = true }: { active?: boolean }): React
             onGitBranchChanged={handleGitBranchChanged}
             shortcutBindings={workspace.shortcutBindings}
           />
-        </div>
+        </ResizablePanelSidebar>
       </div>
     </div>
   );

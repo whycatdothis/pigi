@@ -2,7 +2,6 @@ import type { PromptInput } from '../../../shared/ipcContract';
 import { useAppStore } from '../state/appStore';
 import {
   disposeTranscriptSession,
-  getTranscriptController,
   markSessionHydrated,
   ensureTranscriptSession,
 } from '../hooks/useTranscript';
@@ -14,7 +13,6 @@ import {
   getSessionTree,
   getState,
   listProjectSessions,
-  readSessionMessages,
   resumeSession,
   setModel,
   setThinkingLevel,
@@ -69,8 +67,8 @@ export async function createSideChatSession(parentSessionPath: string): Promise<
         await setThinkingLevel(newPath, parent.thinkingLevel).catch(() => {});
       }
     } else {
-      const { messages, compactionCount, cacheWarmEntries } = await readSessionMessages(newPath);
-      getTranscriptController(newPath).hydrate(messages, compactionCount, cacheWarmEntries);
+      // The fork keeps its copied history as model context, but the side chat
+      // opens as an empty conversation, so the transcript starts without it.
       await resumeSession(newPath);
       markSessionHydrated(newPath);
     }

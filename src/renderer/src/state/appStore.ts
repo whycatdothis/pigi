@@ -17,7 +17,7 @@ import { createPersistedSessionMap } from '../lib/persistedSessionMap';
 import { baseName } from '../lib/utils';
 import { parseStoredQuotes, type MessageQuote, type QuoteContent } from '../lib/messageQuotes';
 import { WORKSPACE_TABS, type WorkspaceTab } from '../lib/workspaceTabs';
-import { focusQuoteTab } from './panelTabsStore';
+import { ensureQuoteTab } from './panelTabsStore';
 import {
   addFileVisit,
   EMPTY_FILE_HISTORY,
@@ -718,7 +718,7 @@ const createAppState: StateCreator<AppState> = (set) => ({
         quote,
       ]),
     }));
-    if (focusQuoteTab() === 'right') set({ rightSidebarOpen: true });
+    ensureQuoteTab();
   },
   updateQuoteComment: (sessionPath, quoteId, comment) =>
     set((state) => {

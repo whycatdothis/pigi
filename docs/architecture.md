@@ -115,8 +115,8 @@ its `Animation` event.
 
 Both the left (main) panel and the right sidebar carry free tabs, stored in
 `state/panelTabsStore.ts` (`lib/panelTabs.ts` holds the pure moves). The left
-starts with only Chat; the right starts with one Quotes tab and is open at
-launch. Each tab's type is `terminal`, `files`, `git`, `sideChat` or `quote`,
+starts with only Chat; the right starts empty (open at launch with the empty
+hint). Each tab's type is `terminal`, `files`, `git`, `sideChat` or `quote`,
 created from the `+` menu on either side; drag a tab to the other side's strip
 to move it. Chat is pinned first on the left and never closes. Tab content stays
 mounted while its tab is open, with inactive layers `invisible absolute inset-0`
@@ -128,12 +128,14 @@ rename) and shows the agent spinner/unread dot while another left tab is open.
 the transcript's search focus still know whether Chat is showing.
 
 Files and Git no longer replace the left sidebar: their tab renders its own
-sidebar (the project tree or Git file list) beside the viewer. Below 520px of
-tab width the sidebar collapses into a top action bar with the project picker,
-branch/view controls and file finder/picker. A `sideChat` tab forks the main
-session from the latest forkable message on the visible path and shows the
-forked session's transcript and composer inside the sidebar, leaving the main
-chat untouched. `terminal` tabs own standalone xterm surfaces in
+sidebar (the project tree or Git file list) beside the viewer. That sidebar is
+resizable from its left edge through `usePanelResize` (`ResizablePanelSidebar`),
+leaving at least 220px for the viewer. Below 520px of tab width the sidebar
+collapses into a top action bar with the project picker, branch/view controls
+and file finder/picker. A `sideChat` tab forks the main session from the latest
+forkable message on the visible path; the fork keeps its copied history as
+model context, but the tab opens as an empty conversation with only new
+messages shown, beside the composer, leaving the main chat untouched. `terminal` tabs own standalone xterm surfaces in
 `terminalController` (`mountSurface`/`detachSurface`/`disposeSurface`), so they
 survive tab switches and panel moves.
 
@@ -847,10 +849,11 @@ measure any of it (see `docs/testing.md`).
 session/workspace header. Its tabs are the right side of `panelTabsStore`; each
 tab renders through `PanelTabView` and stays mounted while open. Whether it is
 open is one flag for every session (`rightSidebarOpen`): it starts open on
-launch (showing the default Quotes tab), adding a quote focuses or creates a
-Quotes tab and opens the sidebar, and switching sessions keeps it as it is. The
-Quotes tab shows an empty hint without a session; other tab types use the active
-project/working directory they were created with.
+launch with an empty tab strip, adding a quote creates a Quotes tab in the
+background if none exists without changing the active tab or opening a closed
+sidebar, and switching sessions keeps it as it is. The Quotes tab shows an
+empty hint without a session; other tab types use the active project/working
+directory they were created with.
 
 ## Quotes
 
@@ -869,7 +872,7 @@ turns them, with the global comment last, into one plain-text message (`formatQu
 input, so it prompts, steers or buffers just like a typed message. A comment
 editor only discards its text on Escape: a pointer press outside it, including
 on Send, saves a changed comment first. Adding a quote, however it is saved,
-opens the Quotes tab.
+keeps the current tab active and only ensures a Quotes tab exists.
 
 The popover is positioned against the scroll container and only measures the
 selection after the gesture ends (pointerup, pointercancel, keyup) or when the

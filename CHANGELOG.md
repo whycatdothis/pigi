@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Side chat tabs now open on an empty transcript while still forking the session (the copied history remains model context), and their transcript scrolls through new messages again.
+- Quoting a message no longer switches to the Quotes tab: the current tab stays active, the right sidebar starts empty with no default Quotes tab, and quoting only ensures a Quotes tab exists without opening a closed sidebar.
+
+### Changed
+
+- Files and Git tab sidebars can be resized from their left edge, keeping at least 220px for the viewer and the narrow top action bar below 520px.
+- The Chat tab drops its keyboard shortcut label and allows a wider title.
+
 ## [0.6.32] - 2026-12-21
 
 ### Fixed

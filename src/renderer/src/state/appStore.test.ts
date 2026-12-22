@@ -9,6 +9,8 @@ import {
   workspaceProjectForSession,
   type SessionEntry,
 } from './appStore';
+import { defaultPanelTabsState } from '../lib/panelTabs';
+import { usePanelTabsStore } from './panelTabsStore';
 
 const backgroundPath = '/sessions/background.jsonl';
 const activePath = '/sessions/active.jsonl';
@@ -99,14 +101,20 @@ describe('quotes', () => {
 
   beforeEach(() => {
     useAppStore.setState({ quotesBySession: new Map(), rightSidebarOpen: false });
+    usePanelTabsStore.setState(defaultPanelTabsState());
   });
 
-  it('adds quotes per session and opens the right sidebar', () => {
+  it('adds quotes per session without switching tabs or opening the right sidebar', () => {
     const store = useAppStore.getState();
+    const files = usePanelTabsStore.getState().addTab('files', 'right');
     store.addQuote(activePath, { text: 'first' }, 'a');
     store.addQuote(activePath, { text: 'second' }, '');
     expect(quotesOf(activePath)).toEqual(['first|a', 'second|']);
-    expect(useAppStore.getState().rightSidebarOpen).toBe(true);
+    expect(useAppStore.getState().rightSidebarOpen).toBe(false);
+    expect(usePanelTabsStore.getState().activeTabBySide.right).toBe(files);
+    expect(
+      usePanelTabsStore.getState().tabsBySide.right.filter((tab) => tab.type === 'quote'),
+    ).toHaveLength(1);
     store.addQuote(backgroundPath, { text: 'other' }, 'b');
     expect(quotesOf(backgroundPath)).toEqual(['other|b']);
   });

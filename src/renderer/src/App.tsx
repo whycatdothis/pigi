@@ -2071,7 +2071,6 @@ function App(): React.JSX.Element {
                         terminalOpen={terminalOpen}
                         onToggleTerminal={toggleTerminal}
                         terminalShortcutLabel={terminalShortcutLabel}
-                        shortcutBindings={shortcutBindings}
                       />
                     ) : (
                       <WorkspaceHeader title={workspaceTitle} titleInset={workspaceHeaderInset} />

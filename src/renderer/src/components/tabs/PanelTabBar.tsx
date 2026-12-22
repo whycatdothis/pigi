@@ -8,7 +8,6 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { FolderOpen, GitBranch } from 'lucide-react';
-import type { ShortcutBinding } from '../../../../shared/ipcContract';
 import {
   normalizeInsertIndex,
   PANEL_TAB_DRAG_MIME,
@@ -17,9 +16,7 @@ import {
   type PanelTab,
 } from '../../lib/panelTabs';
 import { usePanelTabsStore } from '../../state/panelTabsStore';
-import { formatShortcutLabel } from '../../shortcuts/formatShortcutLabel';
 import { cn } from '../../lib/utils';
-import { COMPACT_KBD_CLASS_NAME, Kbd } from '../ui/kbd';
 import { SpinningIcon } from '../ui/spinningIcon';
 import {
   DropdownMenu,
@@ -89,7 +86,6 @@ export interface PanelTabChatOptions {
   renameTitle?: string;
   activity?: 'running' | 'unread' | null;
   onRename?: (name: string) => void;
-  shortcutBinding?: ShortcutBinding;
 }
 
 /** The tab strip for either side panel: drag between sides, close, and new. */
@@ -297,7 +293,7 @@ export default function PanelTabBar({
                 aria-selected={isActive}
                 data-state={isActive ? 'active' : 'inactive'}
                 tabIndex={0}
-                className={cn(TAB_CLASS_NAME, 'max-w-64 min-w-32')}
+                className={cn(TAB_CLASS_NAME, 'max-w-80 min-w-32')}
               >
                 <input
                   type="text"
@@ -318,11 +314,7 @@ export default function PanelTabBar({
               ref={isChat ? chatTabRef : undefined}
               role="tab"
               aria-selected={isActive}
-              aria-label={
-                isChat && chat?.shortcutBinding
-                  ? `${label} tab (${formatShortcutLabel(chat.shortcutBinding)})`
-                  : `${label} tab`
-              }
+              aria-label={`${label} tab`}
               data-state={isActive ? 'active' : 'inactive'}
               data-tab-id={tab.id}
               tabIndex={isActive ? 0 : -1}
@@ -340,7 +332,7 @@ export default function PanelTabBar({
               onDoubleClick={isChat && chat?.onRename && chatName ? handleStartRename : undefined}
               className={cn(
                 TAB_CLASS_NAME,
-                isChat ? 'max-w-64 min-w-32' : 'max-w-48',
+                isChat ? 'max-w-80 min-w-32' : 'max-w-48',
                 dropIndex === index && 'border-l-2 border-l-[var(--system-accent)]',
               )}
             >
@@ -348,30 +340,8 @@ export default function PanelTabBar({
                 <>
                   <IconMessageCircle size={16} className="hidden shrink-0 @max-[320px]:inline" />
                   <span className="min-w-0 truncate">{label}</span>
-                  {(chat?.shortcutBinding || chatStatus) && (
-                    <span className="grid shrink-0 place-items-center">
-                      {chat?.shortcutBinding && (
-                        <Kbd
-                          className={cn(
-                            COMPACT_KBD_CLASS_NAME,
-                            '[grid-area:1/1] opacity-0 transition-opacity group-hover/tab:opacity-100 group-focus-visible/tab:opacity-100 @max-[600px]:hidden',
-                          )}
-                        >
-                          {formatShortcutLabel(chat.shortcutBinding)}
-                        </Kbd>
-                      )}
-                      {chatStatus && (
-                        <span
-                          className={cn(
-                            'flex [grid-area:1/1] transition-opacity',
-                            chat?.shortcutBinding &&
-                              'group-hover/tab:opacity-0 group-focus-visible/tab:opacity-0 @max-[600px]:group-hover/tab:opacity-100 @max-[600px]:group-focus-visible/tab:opacity-100',
-                          )}
-                        >
-                          {chatStatus}
-                        </span>
-                      )}
-                    </span>
+                  {chatStatus && (
+                    <span className="grid shrink-0 place-items-center">{chatStatus}</span>
                   )}
                 </>
               ) : (

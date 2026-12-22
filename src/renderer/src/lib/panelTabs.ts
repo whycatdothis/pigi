@@ -31,15 +31,14 @@ export interface PanelTabsState {
 
 export const PANEL_TAB_DRAG_MIME = 'application/x-pigi-panel-tab';
 export const CHAT_TAB_ID = 'chat';
-export const DEFAULT_QUOTE_TAB_ID = 'quote-default';
 
 export function defaultPanelTabsState(): PanelTabsState {
   return {
     tabsBySide: {
       left: [{ id: CHAT_TAB_ID, type: 'chat' }],
-      right: [{ id: DEFAULT_QUOTE_TAB_ID, type: 'quote' }],
+      right: [],
     },
-    activeTabBySide: { left: CHAT_TAB_ID, right: DEFAULT_QUOTE_TAB_ID },
+    activeTabBySide: { left: CHAT_TAB_ID, right: null },
   };
 }
 

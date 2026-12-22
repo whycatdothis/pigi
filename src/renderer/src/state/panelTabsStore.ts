@@ -16,6 +16,7 @@ import {
 } from '../lib/panelTabs';
 
 interface PanelTabOptions {
+  activate?: boolean;
   cwd?: string;
   sessionPath?: string;
   pendingInput?: PromptInput;
@@ -37,15 +38,18 @@ export const usePanelTabsStore = create<PanelTabsStore>()((set) => ({
   ...defaultPanelTabsState(),
 
   addTab: (type, side, options = {}) => {
+    const { activate = true, ...tabOptions } = options;
     const id = nextTabId(type);
-    const tab: PanelTab = { id, type, ...options };
+    const tab: PanelTab = { id, type, ...tabOptions };
     set((state) => {
       const tabs = state.tabsBySide[side].slice();
       const insertAt = normalizeInsertIndex(side, tabs.length, tabs.length);
       tabs.splice(insertAt, 0, tab);
       return {
         tabsBySide: { ...state.tabsBySide, [side]: tabs },
-        activeTabBySide: { ...state.activeTabBySide, [side]: id },
+        activeTabBySide: activate
+          ? { ...state.activeTabBySide, [side]: id }
+          : state.activeTabBySide,
       };
     });
     return id;
@@ -101,21 +105,14 @@ export const usePanelTabsStore = create<PanelTabsStore>()((set) => ({
   },
 }));
 
-/** Adding a quote focuses an existing Quotes tab on either side, else creates one on the right. */
-export function focusQuoteTab(): PanelSide {
+/** Ensures a Quotes tab exists on the right without stealing the current tab. */
+export function ensureQuoteTab(): void {
   const store = usePanelTabsStore.getState();
-  const existing = store.tabsBySide.right.find((tab) => tab.type === 'quote');
-  if (existing) {
-    store.activateTab(existing.id);
-    return 'right';
-  }
-  const leftQuote = store.tabsBySide.left.find((tab) => tab.type === 'quote');
-  if (leftQuote) {
-    store.activateTab(leftQuote.id);
-    return 'left';
-  }
-  store.addTab('quote', 'right');
-  return 'right';
+  const hasQuote = [...store.tabsBySide.left, ...store.tabsBySide.right].some(
+    (tab) => tab.type === 'quote',
+  );
+  if (hasQuote) return;
+  store.addTab('quote', 'right', { activate: store.tabsBySide.right.length === 0 });
 }
 
 /** Which side's Files tab should own the file search palette, if any. */

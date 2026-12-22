@@ -1,6 +1,5 @@
 import React, { useState, useCallback } from 'react';
 import { IconCheck, IconDots, IconFilter2, IconTerminal2 } from '@tabler/icons-react';
-import type { ShortcutBinding } from '../../../../shared/ipcContract';
 import PanelTabBar from '../tabs/PanelTabBar';
 import { usePanelWorkspace } from '../tabs/PanelWorkspaceContext';
 import { useAppStore } from '../../state/appStore';
@@ -97,7 +96,6 @@ interface SessionToolbarProps {
   onToggleTerminal: () => void;
   /** Formatted shortcut (e.g. "⌘ J") shown in the terminal button tooltip. */
   terminalShortcutLabel: string;
-  shortcutBindings: Map<string, ShortcutBinding> | null;
 }
 
 export default React.memo(function SessionToolbar({
@@ -108,7 +106,6 @@ export default React.memo(function SessionToolbar({
   terminalOpen,
   onToggleTerminal,
   terminalShortcutLabel,
-  shortcutBindings,
 }: SessionToolbarProps): React.JSX.Element {
   const workspace = usePanelWorkspace();
   const title = useAppStore(
@@ -174,7 +171,6 @@ export default React.memo(function SessionToolbar({
           renameTitle: title,
           activity: chatActivity,
           onRename: handleRenameChat,
-          shortcutBinding: shortcutBindings?.get('workspace.chat'),
         }}
         onNewTab={(type) => workspace.createTab('left', type)}
         className="min-w-0 shrink"

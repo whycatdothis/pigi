@@ -39,6 +39,13 @@ describe('PanelTabBar', () => {
     expect(screen.getByRole('status', { name: 'Finished' })).toBeInTheDocument();
   });
 
+  it('keeps the chat tab wide without showing a keyboard shortcut', () => {
+    renderBar('left', { title: 'Chat' });
+    const chat = screen.getByRole('tab', { name: 'Chat tab' });
+    expect(chat).toHaveClass('max-w-80');
+    expect(chat.querySelector('kbd')).toBeNull();
+  });
+
   it('renames the chat from a double-click on the Chat tab', () => {
     const onRename = vi.fn();
     renderBar('left', { title: 'Old title', renameTitle: 'Old title', onRename });
@@ -103,6 +110,7 @@ describe('PanelTabBar', () => {
   });
 
   it('moves tab activation with arrow keys and keeps close buttons out of the tab order', () => {
+    usePanelTabsStore.getState().addTab('quote', 'right');
     usePanelTabsStore.getState().addTab('files', 'right');
     usePanelTabsStore.getState().addTab('git', 'right');
     render(<PanelTabBar side="right" onNewTab={vi.fn()} />);

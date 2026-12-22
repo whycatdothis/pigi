@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   CHAT_TAB_ID,
-  DEFAULT_QUOTE_TAB_ID,
   defaultPanelTabsState,
   movePanelTab,
   normalizeInsertIndex,
@@ -16,14 +15,11 @@ function stateWith(
 }
 
 describe('panelTabs defaults', () => {
-  it('starts with only Chat on the left and one Quotes tab on the right', () => {
+  it('starts with only Chat on the left and an empty right panel', () => {
     const state = defaultPanelTabsState();
     expect(state.tabsBySide.left).toEqual([{ id: CHAT_TAB_ID, type: 'chat' }]);
-    expect(state.tabsBySide.right).toEqual([{ id: DEFAULT_QUOTE_TAB_ID, type: 'quote' }]);
-    expect(state.activeTabBySide).toEqual({
-      left: CHAT_TAB_ID,
-      right: DEFAULT_QUOTE_TAB_ID,
-    });
+    expect(state.tabsBySide.right).toEqual([]);
+    expect(state.activeTabBySide).toEqual({ left: CHAT_TAB_ID, right: null });
   });
 });
 

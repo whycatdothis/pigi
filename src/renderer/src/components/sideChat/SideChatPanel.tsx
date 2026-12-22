@@ -236,7 +236,7 @@ export default function SideChatPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="side-chat-panel">
-      <div className="relative min-h-0 flex-1 overflow-clip">
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-clip">
         <ChatFilesContext.Provider value={chatFiles}>
           <MessageList
             key={sessionPath}

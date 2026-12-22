@@ -83,6 +83,13 @@ export const SIDEBAR_MIN_WIDTH = 220;
 export const SIDEBAR_MAX_WIDTH = 480;
 export const SIDEBAR_WIDTH_PROPERTY = '--sidebar-width';
 
+/** Files and Git tab sidebars: resizable from their left edge. */
+export const TAB_SIDEBAR_FILES_DEFAULT_WIDTH = 256;
+export const TAB_SIDEBAR_GIT_DEFAULT_WIDTH = 288;
+export const TAB_SIDEBAR_MIN_WIDTH = 180;
+export const TAB_SIDEBAR_MIN_CONTENT_WIDTH = 220;
+export const TAB_SIDEBAR_WIDTH_PROPERTY = '--tab-sidebar-width';
+
 /** Tabbed right sidebar (see components/rightSidebar). */
 export const RIGHT_SIDEBAR_DEFAULT_WIDTH = 320;
 export const RIGHT_SIDEBAR_MIN_WIDTH = 260;

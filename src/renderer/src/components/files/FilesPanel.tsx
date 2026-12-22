@@ -1,13 +1,17 @@
+import { useRef } from 'react';
 import { IconSearch } from '@tabler/icons-react';
 import { ProjectPicker } from '../projectPicker';
 import { Button } from '../ui/button';
 import { usePanelWorkspace } from '../tabs/PanelWorkspaceContext';
 import FileTreeSidebar from './FileTreeSidebar';
+import ResizablePanelSidebar from '../tabs/ResizablePanelSidebar';
+import { TAB_SIDEBAR_FILES_DEFAULT_WIDTH } from '../../lib/layoutConstants';
 import FilesTab from './FilesTab';
 import { FileHistoryButtons } from './fileHistoryButtons';
 
 /** A Files tab: its own tree sidebar on the right when wide, a top action bar when narrow. */
 export default function FilesPanel(): React.JSX.Element {
+  const panelRef = useRef<HTMLDivElement>(null);
   const workspace = usePanelWorkspace();
   const project = workspace.workspaceProject;
   const projectPath = project?.path ?? null;
@@ -40,7 +44,7 @@ export default function FilesPanel(): React.JSX.Element {
     workspace.revealedDirectory?.projectPath === projectPath ? workspace.revealedDirectory : null;
 
   return (
-    <div className="@container flex h-full min-h-0 flex-1 flex-col">
+    <div ref={panelRef} className="@container flex h-full min-h-0 flex-1 flex-col">
       <div className="hidden h-10 shrink-0 items-center gap-1 overflow-x-auto border-b-[0.5px] border-foreground/27 px-2 no-scrollbar @max-[520px]:flex">
         <div className="flex min-w-28 flex-1 items-center">
           <ProjectPicker
@@ -84,7 +88,11 @@ export default function FilesPanel(): React.JSX.Element {
             onOpenProject={workspace.onOpenProject}
           />
         </div>
-        <div className="flex w-64 shrink-0 flex-col border-l-[0.5px] border-foreground/27 @max-[520px]:hidden">
+        <ResizablePanelSidebar
+          panelRef={panelRef}
+          defaultWidth={TAB_SIDEBAR_FILES_DEFAULT_WIDTH}
+          ariaLabel="Resize Files sidebar"
+        >
           <FileTreeSidebar
             embedded
             key={projectPath}
@@ -101,7 +109,7 @@ export default function FilesPanel(): React.JSX.Element {
             onStepFileHistory={workspace.onStepFileHistory}
             shortcutBindings={workspace.shortcutBindings}
           />
-        </div>
+        </ResizablePanelSidebar>
       </div>
     </div>
   );

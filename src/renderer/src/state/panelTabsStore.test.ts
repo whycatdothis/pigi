@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { defaultPanelTabsState, type PanelTab } from '../lib/panelTabs';
-import { focusQuoteTab, usePanelTabsStore } from './panelTabsStore';
+import { ensureQuoteTab, usePanelTabsStore } from './panelTabsStore';
 
 function tabIds(side: 'left' | 'right'): string[] {
   return usePanelTabsStore.getState().tabsBySide[side].map((tab: PanelTab) => tab.id);
@@ -18,7 +18,7 @@ describe('panelTabsStore', () => {
     const git = store.addTab('git', 'right');
     const terminal = store.addTab('terminal', 'left', { cwd: '/repo' });
     const state = usePanelTabsStore.getState();
-    expect(tabIds('right')).toEqual(['quote-default', files, git]);
+    expect(tabIds('right')).toEqual([files, git]);
     expect(tabIds('left')).toEqual(['chat', terminal]);
     expect(state.activeTabBySide.right).toBe(git);
     expect(state.activeTabBySide.left).toBe(terminal);
@@ -45,29 +45,37 @@ describe('panelTabsStore', () => {
     const state = usePanelTabsStore.getState();
     expect(tabIds('left')).toEqual(['chat', files]);
     expect(state.activeTabBySide.left).toBe(files);
-    expect(tabIds('right')).toEqual(['quote-default']);
-    expect(state.activeTabBySide.right).toBe('quote-default');
+    expect(tabIds('right')).toEqual([]);
+    expect(state.activeTabBySide.right).toBeNull();
   });
 
-  it('reuses the existing right Quotes tab when focusing quotes', () => {
-    usePanelTabsStore.getState().closeTab('quote-default');
-    focusQuoteTab();
-    const first = tabIds('right');
-    expect(first).toHaveLength(1);
-    usePanelTabsStore.getState().addTab('files', 'right');
-    focusQuoteTab();
-    expect(tabIds('right')[0]).toBe(first[0]);
-    expect(usePanelTabsStore.getState().activeTabBySide.right).toBe(first[0]);
-  });
-
-  it('focuses an existing left Quotes tab instead of creating a second one', () => {
-    const store = usePanelTabsStore.getState();
-    store.moveTab('quote-default', 'left', 1);
-    const side = focusQuoteTab();
+  it('creates a Quotes tab on an empty right side without changing the left tab', () => {
+    ensureQuoteTab();
     const state = usePanelTabsStore.getState();
-    expect(side).toBe('left');
-    expect(state.activeTabBySide.left).toBe('quote-default');
-    expect(state.tabsBySide.right).toEqual([]);
+    expect(tabIds('right')).toEqual([expect.stringMatching(/^quote-/)]);
+    expect(state.activeTabBySide.right).toBe(tabIds('right')[0]);
+    expect(state.activeTabBySide.left).toBe('chat');
+  });
+
+  it('creates a Quotes tab without activating it when the right side has another tab', () => {
+    const store = usePanelTabsStore.getState();
+    const files = store.addTab('files', 'right');
+    ensureQuoteTab();
+    const state = usePanelTabsStore.getState();
+    expect(tabIds('right')).toEqual([files, expect.stringMatching(/^quote-/)]);
+    expect(state.activeTabBySide.right).toBe(files);
+  });
+
+  it('reuses an existing Quotes tab on either side without changing the active tab', () => {
+    const store = usePanelTabsStore.getState();
+    const quote = store.addTab('quote', 'left');
+    store.activateTab('chat');
+    const files = store.addTab('files', 'right');
+    ensureQuoteTab();
+    const state = usePanelTabsStore.getState();
+    expect(tabIds('left')).toEqual(['chat', quote]);
+    expect(tabIds('right')).toEqual([files]);
+    expect(state.activeTabBySide).toEqual({ left: 'chat', right: files });
   });
 
   it('clears a consumed pending input without touching other tabs', () => {

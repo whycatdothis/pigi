@@ -34,7 +34,6 @@ export default memo(function WorkspaceHeader({
         quoteCount={quoteCount}
         chat={{
           title,
-          shortcutBinding: workspace.shortcutBindings?.get('workspace.chat'),
         }}
         onNewTab={(type) => workspace.createTab('left', type)}
         className="min-w-0 max-w-full shrink"
