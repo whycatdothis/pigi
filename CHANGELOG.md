@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- The website's copied app classes follow the new tab bar and sidebar row truncation, and the bundled DOMPurify is updated past a sanitizer bypass advisory.
+
 ## [0.6.31] - 2026-12-21
 
 ### Added

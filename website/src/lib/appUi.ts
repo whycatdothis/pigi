@@ -147,7 +147,7 @@ export const CHAT_CARD = {
 
 export const SIDEBAR_MENU_BUTTON = {
   classes:
-    'flex w-full items-center gap-1.5 overflow-hidden rounded-control p-2 text-left text-body outline-hidden hover:bg-primary/5 hover:text-sidebar-accent-foreground data-active:bg-primary/10 data-active:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate h-8',
+    'flex w-full items-center gap-1.5 overflow-hidden rounded-control p-2 text-left text-body outline-hidden hover:bg-primary/5 hover:text-sidebar-accent-foreground data-active:bg-primary/10 data-active:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span]:min-w-0 [&>span]:truncate h-8',
   source: `${UI}/sidebar.tsx`,
 } satisfies CopiedClasses;
 
@@ -179,10 +179,10 @@ export const HEADER_TABS = {
   classes:
     'group/tabs-list inline-flex w-fit items-stretch justify-center gap-0 rounded-none bg-transparent p-0 text-muted-foreground h-full max-w-full min-w-0 shrink',
   source: `${UI}/tabs.tsx`,
-  alsoFrom: [`${RENDERER}/app/WorkspaceTabs.tsx`],
+  alsoFrom: [`${RENDERER}/tabs/PanelTabBar.tsx`, `${RENDERER}/app/WorkspaceHeader.tsx`],
 } satisfies CopiedClasses;
 
-// The app's trigger with WorkspaceTabs' `HEADER_TAB_CLASS_NAME` folded in, the
+// The app's trigger with PanelTabBar's `HEADER_TAB_CLASS_NAME` folded in, the
 // way its `cn()` resolves the two. Left out: `justify-center` and `text-body`,
 // which Chat overrides — writing both would leave two sizes to stylesheet
 // order, and this page has no tailwind-merge to settle them — and the focus and
@@ -193,7 +193,7 @@ export const HEADER_TABS = {
 export const HEADER_TAB = {
   classes: `relative inline-flex h-full items-center gap-1.5 border border-transparent px-3 py-0.5 font-normal whitespace-nowrap text-muted-foreground transition-all hover:text-foreground/80 dark:hover:text-foreground/80 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 group-data-[variant=divided]/tabs-list:rounded-none group-data-[variant=divided]/tabs-list:border-0 group-data-[variant=divided]/tabs-list:border-r-[0.5px] group-data-[variant=divided]/tabs-list:border-r-foreground/27 group-data-[variant=divided]/tabs-list:bg-transparent group-data-[variant=divided]/tabs-list:after:hidden group-data-[variant=divided]/tabs-list:data-[state=active]:bg-transparent group-data-[variant=divided]/tabs-list:data-[state=active]:text-foreground group-data-[variant=divided]/tabs-list:data-[state=active]:shadow-none dark:group-data-[variant=divided]/tabs-list:data-[state=active]:border-r-foreground/27 dark:group-data-[variant=divided]/tabs-list:data-[state=active]:bg-transparent data-[state=active]:text-foreground`,
   source: `${UI}/tabs.tsx`,
-  alsoFrom: [`${RENDERER}/app/WorkspaceTabs.tsx`],
+  alsoFrom: [`${RENDERER}/tabs/PanelTabBar.tsx`],
 } satisfies CopiedClasses;
 
 export const PACKAGES_TAB = {

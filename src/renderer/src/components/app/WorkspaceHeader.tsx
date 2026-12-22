@@ -37,7 +37,7 @@ export default memo(function WorkspaceHeader({
           shortcutBinding: workspace.shortcutBindings?.get('workspace.chat'),
         }}
         onNewTab={(type) => workspace.createTab('left', type)}
-        className="min-w-0 shrink"
+        className="min-w-0 max-w-full shrink"
       />
       <div className="flex-1" />
       <button
