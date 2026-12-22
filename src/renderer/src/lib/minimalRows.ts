@@ -16,7 +16,7 @@ export type CollapsedRow =
     }
   | { kind: 'tool'; key: string; index: number; node: ToolNode };
 
-/** The newest text-bearing message — the live message slot. */
+/** The newest text-bearing or error-only message — the temporary live slot. */
 export function latestAssistantMessage(turn: MinimalTurn): AssistantNode | null {
   let last: AssistantNode | null = null;
   for (const node of turn.entries) {
@@ -55,7 +55,12 @@ export function buildCollapsedRows(
     });
   };
 
-  if (currentMsg) addText(currentMsg, 'current');
+  const currentIsPermanent =
+    currentMsg !== null &&
+    (analysis.isActive ||
+      currentMsg.errorMessage !== undefined ||
+      analysis.texts.includes(currentMsg));
+  if (currentMsg && currentIsPermanent) addText(currentMsg, 'current');
   for (const node of analysis.texts) addText(node, 'text');
 
   // An abort leaves an error-only node in the live slot, and a model that pads

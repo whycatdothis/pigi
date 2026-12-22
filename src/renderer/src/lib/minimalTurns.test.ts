@@ -153,7 +153,7 @@ test('short narration before a tool is dropped; substantive text is kept', () =>
   const call = tool('t1', 2_000);
   const analysis2 = assistant({
     id: 'a3',
-    text: 'The root cause is a stale closure in the useMemo hook: it captures the header JSX from the first render. Removing it fixes the collapse button.',
+    text: 'The root cause is a stale closure in the useMemo hook: it captures the header JSX from the first render. Removing it fixes the collapse button. The re-render path then reads the updated JSX on every pass and the click works.',
     stopReason: 'toolUse',
   });
   const call2 = tool('t2', 3_000);

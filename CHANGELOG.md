@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Minimal view no longer leaves short transition sentences as permanent transcript rows: single-block narration before a tool call stays only in the temporary live slot until replaced, while multi-line text, code blocks, lists, headings and tables are always kept.
+- Minimal view no longer blanks the running command line when an older activity row is hidden; running tools appear immediately while a visible row still holds for its minimum display interval.
+
 ## [0.6.33] - 2026-12-22
 
 ### Fixed

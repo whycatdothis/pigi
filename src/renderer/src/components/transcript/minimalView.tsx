@@ -255,8 +255,26 @@ const TurnSection = React.memo(function TurnSection({
     turn.entries.every((node) => node.role === 'system');
 
   // The current assistant message: newest text-bearing message. Each new
-  // message replaces the previous; the summary lands here.
+  // message replaces the previous; a short narration lives here only until
+  // the next message replaces it.
   const currentMsg = useMemo(() => latestAssistantMessage(turn), [turn]);
+
+  const nodeById = useMemo(
+    () => new Map(turn.entries.map((node) => [node.id, node])),
+    [turn.entries],
+  );
+  const nodeIndexById = useMemo(
+    () => new Map(turn.entries.map((node, index) => [node.id, index])),
+    [turn.entries],
+  );
+  const currentMessageIndex = currentMsg ? nodeIndexById.get(currentMsg.id) : undefined;
+  const collapsedRows = useMemo(
+    () => buildCollapsedRows(turn, analysis, currentMsg),
+    [turn, analysis, currentMsg],
+  );
+  // Expanded details reuse the compact_read grouping: read-only tool runs
+  // collapse into read groups instead of listing every entry like Show All.
+  const detailItems = useMemo(() => buildRenderItems(turn.entries, true), [turn.entries]);
 
   // Activity feed: at most one row, paced so each stays visible at least
   // MIN_ACTIVITY_VISIBLE_MS. The last activity remains until its replacement
@@ -278,78 +296,24 @@ const TurnSection = React.memo(function TurnSection({
     [turn.entries],
   );
 
-  const [feed, setFeed] = useState<{ key: string; shownAt: number } | null>(null);
+  const [feedKey, setFeedKey] = useState<string | null>(null);
   const seenKeysRef = useRef<Set<string>>(new Set());
   const pendingKeyRef = useRef<string | null>(null);
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
+  const activeKeysRef = useRef<ReadonlySet<string>>(activeKeys);
   useEffect(() => {
-    if (!analysis.isActive) return;
-    // New activities: show immediately if the slot is free, otherwise defer.
-    const newKeys = [...activeKeys].filter((key) => !seenKeysRef.current.has(key));
-    if (newKeys.length === 0) return;
-    for (const key of newKeys) seenKeysRef.current.add(key);
-
-    const now = Date.now();
-    if (feed === null) {
-      setFeed({ key: newKeys[newKeys.length - 1], shownAt: now });
-      return;
-    }
-
-    const waitMs = MIN_ACTIVITY_VISIBLE_MS - (now - feed.shownAt);
-    const latestKey = newKeys[newKeys.length - 1];
-    if (waitMs <= 0) {
-      setFeed({ key: latestKey, shownAt: now });
-    } else {
-      // Current row is still young: park the latest arrival and flush later.
-      pendingKeyRef.current = latestKey;
-      if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
-      flushTimerRef.current = setTimeout(() => {
-        flushTimerRef.current = null;
-        const pending = pendingKeyRef.current;
-        pendingKeyRef.current = null;
-        if (pending !== null) {
-          setFeed({ key: pending, shownAt: Date.now() });
-        }
-      }, waitMs);
-    }
-    return undefined;
-  }, [activeKeys, analysis.isActive, feed]);
-
-  // Cancel pending flush when the turn ends.
-  useEffect(() => {
-    if (analysis.isActive) return;
+    activeKeysRef.current = activeKeys;
+  }, [activeKeys]);
+  const cancelPending = useCallback((): void => {
     pendingKeyRef.current = null;
     if (flushTimerRef.current) {
       clearTimeout(flushTimerRef.current);
       flushTimerRef.current = null;
     }
-  }, [analysis.isActive]);
-
-  useEffect(() => {
-    return () => {
-      if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
-    };
   }, []);
 
-  const nodeById = useMemo(
-    () => new Map(turn.entries.map((node) => [node.id, node])),
-    [turn.entries],
-  );
-  const nodeIndexById = useMemo(
-    () => new Map(turn.entries.map((node, index) => [node.id, index])),
-    [turn.entries],
-  );
-  const currentMessageIndex = currentMsg ? nodeIndexById.get(currentMsg.id) : undefined;
-  const collapsedRows = useMemo(
-    () => buildCollapsedRows(turn, analysis, currentMsg),
-    [turn, analysis, currentMsg],
-  );
-  // Expanded details reuse the compact_read grouping: read-only tool runs
-  // collapse into read groups instead of listing every entry like Show All.
-  const detailItems = useMemo(() => buildRenderItems(turn.entries, true), [turn.entries]);
-  const feedNodeIndex = feed ? nodeIndexById.get(feed.key) : undefined;
-  const feedNode = feed ? nodeById.get(feed.key) : undefined;
+  const feedNodeIndex = feedKey ? nodeIndexById.get(feedKey) : undefined;
+  const feedNode = feedKey ? nodeById.get(feedKey) : undefined;
   // Assistant output hides an older activity row (especially when the summary
   // starts), but a later tool/thinking event may replace it and show again.
   // A single SDK assistant message can transition from thinking into text;
@@ -365,6 +329,76 @@ const TurnSection = React.memo(function TurnSection({
     isFeedActivity &&
     feedNodeIndex !== undefined &&
     (currentMessageIndex === undefined || feedNodeIndex > currentMessageIndex);
+  const feedVisible = showFeed && !detailsOpen;
+  const feedVisibleSinceRef = useRef(0);
+  const feedVisibleKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!feedVisible || feedKey === null) {
+      feedVisibleKeyRef.current = null;
+      return;
+    }
+    if (feedVisibleKeyRef.current !== feedKey) {
+      feedVisibleKeyRef.current = feedKey;
+      feedVisibleSinceRef.current = Date.now();
+    }
+  }, [feedKey, feedVisible]);
+
+  useEffect(() => {
+    if (!analysis.isActive) return;
+    const newKeys = [...activeKeys].filter((key) => !seenKeysRef.current.has(key));
+    if (newKeys.length > 0) {
+      for (const key of newKeys) seenKeysRef.current.add(key);
+      const latestKey = newKeys[newKeys.length - 1];
+      const now = Date.now();
+      // A hidden row is not worth pacing for: show the arrival now.
+      if (feedKey === null || !feedVisible) {
+        cancelPending();
+        setFeedKey(latestKey);
+        return undefined;
+      }
+
+      const waitMs = MIN_ACTIVITY_VISIBLE_MS - (now - feedVisibleSinceRef.current);
+      if (waitMs <= 0) {
+        cancelPending();
+        setFeedKey(latestKey);
+      } else {
+        // Current row is still young: park the latest arrival and flush later.
+        cancelPending();
+        pendingKeyRef.current = latestKey;
+        flushTimerRef.current = setTimeout(() => {
+          flushTimerRef.current = null;
+          const pending = pendingKeyRef.current;
+          pendingKeyRef.current = null;
+          if (pending !== null && activeKeysRef.current.has(pending)) {
+            setFeedKey(pending);
+          }
+        }, waitMs);
+      }
+      return undefined;
+    }
+    // A parked arrival must not wait behind a row that is no longer on screen.
+    if (!feedVisible && pendingKeyRef.current !== null) {
+      const pending = pendingKeyRef.current;
+      cancelPending();
+      if (activeKeysRef.current.has(pending)) {
+        setFeedKey(pending);
+      }
+    }
+    return undefined;
+  }, [activeKeys, analysis.isActive, cancelPending, feedKey, feedVisible]);
+
+  // Cancel pending flush when the turn ends.
+  useEffect(() => {
+    if (analysis.isActive) return;
+    cancelPending();
+  }, [analysis.isActive, cancelPending]);
+
+  useEffect(() => {
+    return () => {
+      if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+    };
+  }, []);
+
   let feedRow: React.ReactNode = null;
   if (showFeed && feedNode?.role === 'tool') {
     feedRow = <ToolLine key={feedNode.id} node={feedNode} />;

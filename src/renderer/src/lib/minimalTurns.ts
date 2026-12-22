@@ -34,10 +34,10 @@ export interface MinimalSystemItem {
 
 export interface MinimalTurnAnalysis {
   /** Every text-bearing assistant message worth keeping, in transcript order.
-   *  A short text that immediately precedes a tool call is narration — it
-   *  exists to introduce the tool, and the feed shows that tool instead.
-   *  Anything longer is the model's own record: analysis, a plan, a debug
-   *  finding. */
+   *  A short single-block text that immediately precedes a tool call is
+   *  narration — it exists to introduce the tool, and the feed shows that
+   *  tool instead. Anything longer, or structured (code, multiple lines),
+   *  stays as the model's own record. */
   texts: AssistantNode[];
   /** The last entry of `texts` once the turn has ended; it carries the
    *  MessageToolbar. Null while the turn runs. */
@@ -155,9 +155,21 @@ function buildTurnsInto(nodes: TranscriptNode[]): MinimalTurn[] {
   return turns;
 }
 
-/** A text this short that ends in a tool call is the tool's introduction,
+/** A single-block text this short that introduces a tool call is narration,
  *  not a thought the user needs to see again. */
-const NARRATION_MAX_LENGTH = 100;
+const NARRATION_MAX_LENGTH = 150;
+
+/** Code blocks and multi-line / list / heading / table structure carry
+ *  content the user needs to see, never narration. */
+function hasStructuredText(text: string): boolean {
+  return (
+    text.includes('```') ||
+    /\n/.test(text) ||
+    /^\s*(?:[-*+]|\d+[.)])\s/m.test(text) ||
+    /^\s*#{1,6}\s/m.test(text) ||
+    /^\s*\|.*\|\s*$/m.test(text)
+  );
+}
 
 function getAssistantStart(node: AssistantNode): number | undefined {
   return node.messageStartedAt ?? node.thinkingStartedAt ?? node.messageEndedAt;
@@ -202,7 +214,9 @@ export function analyzeTurn(
     if (node.role === 'assistant') {
       if (hasAssistantText(node)) {
         const next = turn.entries[index + 1];
-        if (next?.role !== 'tool' || node.text.trim().length > NARRATION_MAX_LENGTH) {
+        const introducesTool = next?.role === 'tool' || node.hasToolCalls === true;
+        const text = node.text.trim();
+        if (!introducesTool || text.length > NARRATION_MAX_LENGTH || hasStructuredText(text)) {
           texts.push(node);
         }
       }
