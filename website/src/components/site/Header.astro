@@ -1,5 +1,6 @@
 ---
 import Icon from '../Icon.astro';
+import DownloadButton from './DownloadButton.astro';
 import { REPO_URL, UMAMI_EVENT_REPO } from '../../lib/site';
 
 const navLinks = [
@@ -11,42 +12,44 @@ const navLinks = [
 
 <header
   data-site-header
-  class="sticky top-0 z-50 transition-colors data-[scrolled]:bg-[var(--page-background)]/85 data-[scrolled]:backdrop-blur-md"
+  class="sticky top-0 z-50 border-b border-transparent transition-[background-color,border-color,backdrop-filter] duration-200 data-[scrolled]:border-site-border data-[scrolled]:bg-[var(--site-glass)] data-[scrolled]:backdrop-blur-xl"
 >
-  <div class="mx-auto flex h-14 max-w-[1248px] items-center gap-6 px-6">
-    <a href="/" class="flex shrink-0 items-center gap-2" aria-label="pigi home">
-      <img src="/icon-256.png" alt="" width="24" height="24" class="rounded-[6px]" />
-      <span class="text-sm font-semibold text-foreground">pigi</span>
+  <div class="relative mx-auto flex h-[68px] max-w-7xl items-center justify-between px-5 md:px-8">
+    <a href="/" class="flex shrink-0 items-center gap-2.5" aria-label="pigi home">
+      <img src="/icon-256.png" alt="" width="28" height="28" class="rounded-[8px]" />
+      <span class="text-[17px] font-semibold tracking-[-0.01em] text-site-ink">pigi</span>
     </a>
 
-    <nav class="ml-auto hidden items-center gap-6 text-[13px] md:flex">
+    <nav class="absolute left-1/2 hidden -translate-x-1/2 items-center gap-8 md:flex">
       {
         navLinks.map((link) => (
-          <a href={link.href} class="text-muted-foreground transition-colors hover:text-foreground">
+          <a
+            href={link.href}
+            class="text-[15px] text-site-body transition-colors hover:text-site-ink"
+          >
             {link.label}
           </a>
         ))
       }
     </nav>
 
-    <a
-      href={REPO_URL}
-      data-umami-event={UMAMI_EVENT_REPO}
-      aria-label="GitHub"
-      class="ml-auto flex items-center gap-1.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground md:ml-0"
-    >
-      <Icon name="brand-github" size={15} />
-      <span class="hidden md:inline">GitHub</span>
-    </a>
+    <div class="flex items-center gap-2">
+      <button type="button" data-theme-toggle aria-label="Switch theme" class="site-icon-button">
+        <Icon name="moon" size={16} class="dark:hidden" />
+        <Icon name="sun" size={16} class="hidden dark:block" />
+      </button>
 
-    <button
-      type="button"
-      data-theme-toggle
-      aria-label="Switch theme"
-      class="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-    >
-      <Icon name="moon" size={16} class="dark:hidden" />
-      <Icon name="sun" size={16} class="hidden dark:block" />
-    </button>
+      <a
+        href={REPO_URL}
+        data-umami-event={UMAMI_EVENT_REPO}
+        aria-label="GitHub"
+        class="site-pill site-pill-outline site-pill-sm"
+      >
+        <Icon name="brand-github" size={15} />
+        <span class="hidden sm:inline">GitHub</span>
+      </a>
+
+      <DownloadButton variant="header" />
+    </div>
   </div>
 </header>

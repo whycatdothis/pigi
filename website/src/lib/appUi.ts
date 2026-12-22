@@ -33,48 +33,11 @@ export const KBD = {
   source: `${UI}/kbd.tsx`,
 } satisfies CopiedClasses;
 
-export const BUTTON_BASE = {
-  classes:
-    "group/button inline-flex shrink-0 items-center justify-center rounded-control border bg-clip-padding font-normal whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-  source: `${UI}/button.tsx`,
-} satisfies CopiedClasses;
-
-export const BUTTON_FILLED = {
-  classes: 'border-transparent bg-primary text-primary-foreground hover:bg-primary-hover',
-  source: `${UI}/button.tsx`,
-} satisfies CopiedClasses;
-
-export const BUTTON_OUTLINE = {
-  classes:
-    'border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50',
-  source: `${UI}/button.tsx`,
-} satisfies CopiedClasses;
-
-export const BUTTON_BRAND_FILLED = {
-  classes:
-    'border-transparent bg-[var(--brand)] text-[var(--brand-ink)] [a]:hover:bg-[var(--brand)]/85',
-  source: `${UI}/button.tsx`,
-  siteClasses: ['bg-[var(--brand)]', 'text-[var(--brand-ink)]', '[a]:hover:bg-[var(--brand)]/85'],
-} satisfies CopiedClasses;
-
-export const BUTTON_HERO_SIZE = {
-  classes: 'h-12 gap-2.5 px-5 text-body',
-  source: `${UI}/button.tsx`,
-  siteClasses: ['h-12', 'gap-2.5', 'px-5'],
-} satisfies CopiedClasses;
-
 // The app's Radix portal and delay are replaced by .app-tooltip.
 export const TOOLTIP_CONTENT = {
   classes:
     'z-50 inline-flex w-fit max-w-xs items-center gap-1.5 text-caption has-data-[slot=kbd]:pr-1.5 rounded-control-sm bg-popover px-2.5 py-1.5 text-popover-foreground shadow-md ring-[0.5px] ring-foreground/25',
   source: `${UI}/tooltip.tsx`,
-} satisfies CopiedClasses;
-
-export const MENU_CONTENT = {
-  classes:
-    'z-50 overflow-x-hidden overflow-y-auto text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 rounded-surface w-fit min-w-0 bg-popover/50 backdrop-blur-md',
-  source: `${UI}/dropdown-menu.tsx`,
-  alsoFrom: [`${RENDERER}/session/SessionToolbar.tsx`],
 } satisfies CopiedClasses;
 
 export const MENU_ITEM = {
@@ -124,13 +87,6 @@ export const TERMINAL_TAB_CLOSE = {
   source: `${RENDERER}/terminal/TerminalPanel.tsx`,
 } satisfies CopiedClasses;
 
-// backdrop-blur-md comes from UserMessageMiniMap.tsx, not the OVERLAY_BG constant.
-export const OVERLAY_BG = {
-  classes: 'bg-popover/40 backdrop-blur-md',
-  source: 'src/renderer/src/lib/layoutConstants.ts',
-  siteClasses: ['backdrop-blur-md'],
-} satisfies CopiedClasses;
-
 export const ACTION_BUTTON = {
   classes:
     'flex items-center justify-center rounded-inline p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40',
@@ -143,6 +99,76 @@ export const CHAT_CARD = {
     'relative h-auto flex-col border bg-background dark:bg-background shadow-composer [--input-group-radius:var(--radius-surface-xl)] rounded-[var(--input-group-radius,var(--radius-control))]',
   source: `${RENDERER}/chatInput/index.tsx`,
   alsoFrom: [`${UI}/input-group.tsx`],
+} satisfies CopiedClasses;
+
+// `rounded-control` is left out: every button inside the composer overrides it.
+export const BUTTON_BASE = {
+  classes:
+    "group/button inline-flex shrink-0 items-center justify-center border border-transparent bg-clip-padding text-body font-normal whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  source: `${UI}/button.tsx`,
+} satisfies CopiedClasses;
+
+export const BUTTON_GHOST = {
+  classes:
+    'hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50',
+  source: `${UI}/button.tsx`,
+} satisfies CopiedClasses;
+
+export const INPUT_GROUP = {
+  classes:
+    'group/input-group relative flex w-full min-w-0 items-center border border-input transition-colors outline-none',
+  source: `${UI}/input-group.tsx`,
+} satisfies CopiedClasses;
+
+export const INPUT_GROUP_ADDON = {
+  classes:
+    "flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-body font-normal text-muted-foreground select-none [&>svg:not([class*='size-'])]:size-4",
+  source: `${UI}/input-group.tsx`,
+} satisfies CopiedClasses;
+
+export const INPUT_GROUP_ADDON_END = {
+  classes: 'order-last w-full justify-start px-2.5 pb-2',
+  source: `${UI}/input-group.tsx`,
+} satisfies CopiedClasses;
+
+export const INPUT_GROUP_BUTTON = {
+  classes: 'flex items-center gap-2 text-body shadow-none',
+  source: `${UI}/input-group.tsx`,
+} satisfies CopiedClasses;
+
+export const INPUT_GROUP_BUTTON_ICON = {
+  classes: 'size-8 p-0 has-[>svg]:p-0',
+  source: `${UI}/input-group.tsx`,
+} satisfies CopiedClasses;
+
+// The trigger's `rounded-control-sm` comes from InputGroupButton's `xs` size.
+export const COMPOSER_TRIGGER = {
+  classes:
+    'h-8 shrink-0 gap-px rounded-control-sm px-1 font-mono text-caption text-muted-foreground aria-expanded:text-foreground',
+  source: `${RENDERER}/chatInput/composerPickerButtons.tsx`,
+  alsoFrom: [`${UI}/input-group.tsx`],
+} satisfies CopiedClasses;
+
+export const COMPOSER_TRIGGER_LABEL = {
+  classes: '@max-[320px]:hidden',
+  source: `${RENDERER}/chatInput/composerPickerButtons.tsx`,
+} satisfies CopiedClasses;
+
+export const COMPOSER_MODEL_BUTTON = {
+  classes:
+    'h-7 max-w-60 min-w-0 gap-1.5 rounded-control px-1.5 text-body font-normal hover:bg-muted/70',
+  source: `${RENDERER}/chatInput/modelSettingsPicker.tsx`,
+} satisfies CopiedClasses;
+
+export const GIT_BRANCH_TRIGGER = {
+  classes:
+    '-mx-1 flex min-w-0 max-w-full items-center gap-1 rounded-chip px-1 py-0.5 text-body text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground',
+  source: `${RENDERER}/git/GitBranchPicker.tsx`,
+} satisfies CopiedClasses;
+
+export const CONTEXT_CAPSULE = {
+  classes: 'relative flex h-5 w-24 items-center justify-between overflow-hidden rounded-full px-2',
+  source: `${RENDERER}/chatInput/contextUsageTooltip.tsx`,
 } satisfies CopiedClasses;
 
 export const SIDEBAR_MENU_BUTTON = {
@@ -162,12 +188,6 @@ export const SESSION_COLLAPSE_TOGGLE = {
   classes:
     'absolute top-1/2 z-10 flex size-5 -translate-y-1/2 items-center justify-center rounded-control text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
   source: `${RENDERER}/sidebar/sessionList.tsx`,
-} satisfies CopiedClasses;
-
-export const CHIP_TABS = {
-  classes:
-    'group/tabs-list inline-flex w-fit items-center justify-center rounded-control text-muted-foreground gap-1 bg-transparent p-0',
-  source: `${UI}/tabs.tsx`,
 } satisfies CopiedClasses;
 
 // A header band's tabs: full height, one hairline on each tab's right, so the
@@ -194,13 +214,6 @@ export const HEADER_TAB = {
   classes: `relative inline-flex h-full items-center gap-1.5 border border-transparent px-3 py-0.5 font-normal whitespace-nowrap text-muted-foreground transition-all hover:text-foreground/80 dark:hover:text-foreground/80 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 group-data-[variant=divided]/tabs-list:rounded-none group-data-[variant=divided]/tabs-list:border-0 group-data-[variant=divided]/tabs-list:border-r-[0.5px] group-data-[variant=divided]/tabs-list:border-r-foreground/27 group-data-[variant=divided]/tabs-list:bg-transparent group-data-[variant=divided]/tabs-list:after:hidden group-data-[variant=divided]/tabs-list:data-[state=active]:bg-transparent group-data-[variant=divided]/tabs-list:data-[state=active]:text-foreground group-data-[variant=divided]/tabs-list:data-[state=active]:shadow-none dark:group-data-[variant=divided]/tabs-list:data-[state=active]:border-r-foreground/27 dark:group-data-[variant=divided]/tabs-list:data-[state=active]:bg-transparent data-[state=active]:text-foreground`,
   source: `${UI}/tabs.tsx`,
   alsoFrom: [`${RENDERER}/tabs/PanelTabBar.tsx`],
-} satisfies CopiedClasses;
-
-export const PACKAGES_TAB = {
-  classes:
-    'relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-control-sm border border-transparent px-3 py-0.5 text-body font-medium whitespace-nowrap text-foreground/60 transition-all hover:text-foreground dark:text-muted-foreground dark:hover:text-foreground group-data-[variant=chip]/tabs-list:data-[state=active]:bg-muted dark:group-data-[variant=chip]/tabs-list:data-[state=active]:border-transparent dark:group-data-[variant=chip]/tabs-list:data-[state=active]:bg-muted data-[state=active]:text-foreground dark:data-[state=active]:text-foreground',
-  source: `${UI}/tabs.tsx`,
-  alsoFrom: [`${RENDERER}/packages/PackagesPage.tsx`],
 } satisfies CopiedClasses;
 
 export const TREE_ROW = {
@@ -231,38 +244,15 @@ export const SEGMENTED_ITEM = {
   source: `${RENDERER}/files/FileViewer.tsx`,
 } satisfies CopiedClasses;
 
-export const SEGMENTED_ITEM_ON = {
-  classes: 'bg-background text-foreground shadow-xs',
-  source: `${RENDERER}/files/FileViewer.tsx`,
-} satisfies CopiedClasses;
-
 export const SEGMENTED_ITEM_OFF = {
   classes: 'text-muted-foreground hover:text-foreground',
   source: `${RENDERER}/files/FileViewer.tsx`,
-} satisfies CopiedClasses;
-
-export const QUOTE_CARD = {
-  classes:
-    'group relative flex flex-col gap-2 rounded-surface-sm bg-muted/50 p-2.5 ring-[0.5px] ring-foreground/10',
-  source: `${RENDERER}/quotes/QuotePanel.tsx`,
 } satisfies CopiedClasses;
 
 export const QUOTE_SELECTION_BUTTON = {
   classes:
     'absolute z-20 flex h-7 items-center gap-1.5 rounded-control bg-popover/88 px-2.5 text-caption font-medium text-popover-foreground shadow-md ring-[0.5px] ring-foreground/25 backdrop-blur-sm transition-colors hover:bg-muted/88',
   source: `${RENDERER}/quotes/QuoteSelectionPopover.tsx`,
-} satisfies CopiedClasses;
-
-export const PACKAGE_CARD = {
-  classes:
-    'relative flex min-w-0 gap-3.5 rounded-surface-lg border border-border bg-card p-4 transition-colors hover:bg-muted/40',
-  source: `${RENDERER}/packages/packageCards.tsx`,
-} satisfies CopiedClasses;
-
-export const PACKAGE_KIND_BADGE = {
-  classes:
-    'rounded-inline border border-border px-1.5 py-0.5 text-3xs leading-none font-medium tracking-wider text-foreground uppercase',
-  source: `${RENDERER}/packages/packageCards.tsx`,
 } satisfies CopiedClasses;
 
 export const SETTINGS_CARD = {
@@ -277,44 +267,43 @@ export const SETTINGS_ROW = {
 } satisfies CopiedClasses;
 
 export const APP_UI_GROUPS: Record<string, CopiedClasses> = {
-  BUTTON_BASE,
-  BUTTON_BRAND_FILLED,
-  BUTTON_FILLED,
-  BUTTON_OUTLINE,
-  BUTTON_HERO_SIZE,
   TOOLBAR_BUTTON,
   TOOLBAR_BUTTON_ON,
   ACTION_BUTTON,
   KBD,
   TOOLTIP_CONTENT,
-  MENU_CONTENT,
   MENU_ITEM,
   SLASH_MENU_SURFACE,
   SLASH_MENU_ITEM,
   DIALOG_SURFACE,
-  OVERLAY_BG,
   TERMINAL_TABS,
   TERMINAL_TAB,
   TERMINAL_TAB_CLOSE,
   CHAT_CARD,
+  BUTTON_BASE,
+  BUTTON_GHOST,
+  INPUT_GROUP,
+  INPUT_GROUP_ADDON,
+  INPUT_GROUP_ADDON_END,
+  INPUT_GROUP_BUTTON,
+  INPUT_GROUP_BUTTON_ICON,
+  COMPOSER_TRIGGER,
+  COMPOSER_TRIGGER_LABEL,
+  COMPOSER_MODEL_BUTTON,
+  GIT_BRANCH_TRIGGER,
+  CONTEXT_CAPSULE,
   SIDEBAR_MENU_BUTTON,
   SESSION_ROW,
   SESSION_COLLAPSE_TOGGLE,
   HEADER_TABS,
   HEADER_TAB,
-  CHIP_TABS,
-  PACKAGES_TAB,
   TREE_ROW,
   TREE_ROW_IDLE,
   TREE_ROW_SELECTED,
   SEGMENTED,
   SEGMENTED_ITEM,
-  SEGMENTED_ITEM_ON,
   SEGMENTED_ITEM_OFF,
-  QUOTE_CARD,
   QUOTE_SELECTION_BUTTON,
-  PACKAGE_CARD,
-  PACKAGE_KIND_BADGE,
   SETTINGS_CARD,
   SETTINGS_ROW,
 };

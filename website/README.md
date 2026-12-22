@@ -7,7 +7,7 @@ The marketing site for pigi. Static HTML, deployed to Cloudflare Pages.
 - **Astro 7** — static output, no server, no framework runtime in the browser.
 - **Tailwind 4** — via `@tailwindcss/vite`, the same major version the app uses.
 - **No client framework.** The whole page is HTML and CSS; `src/scripts/interactions.ts` is the
-  only script. `BaseLayout.astro` imports it once for both pages, and every initializer guards on
+  only script. `BaseLayout.astro` imports it once for every page, and each initializer guards on
   its own markup — the changelog has no windows, but it does have the header, the theme toggle and
   the download button.
 - **Light and dark.** Both come from the app's own token sets — `.dark` here is the app's `.dark`
@@ -18,21 +18,60 @@ The marketing site for pigi. Static HTML, deployed to Cloudflare Pages.
 
 ## How the page is built
 
-The window is a component (`src/components/app/AppWindow.astro`), and **every feature is shown
-inside a full one of them** rather than as a cropped fragment, because the app's layout is what makes
-a feature legible: the terminal is only "the terminal" because it takes the bottom of the chat column
-with the transcript above it, the tree is only a dialog because the window behind it dims, and the
-view-mode menu only means something hanging off the toolbar button that opens it.
+Every piece of UI is markup — no screenshots — drawn by the app window component
+(`src/components/app/AppWindow.astro`) and the app's own design tokens. The window is self-contained —
+sidebar, header, transcript, optional panel, overlay and right sidebar — and takes its state as props
+(`tab`, `terminalOpen`, `overlayOpen`, `slashMenuOpen`, `page`). The header is the app's: the Chat,
+Files and Git tabs on the left, the session's buttons on the right. Files replaces the chat column and
+its composer with its own view, and a `sidebar` slot takes its sidebar's place; `page` is a full page
+with no tabs (Settings). The transcripts live in `src/lib/sessions.ts`; the geometry of a window (the
+app's 800px height, the sidebar's 244px, the terminal's 280px) lives in `src/lib/appLayout.ts`.
 
-Each window is self-contained — sidebar, header, transcript, optional panel, overlay and right
-sidebar — and takes its state as props (`tab`, `terminalOpen`, `viewMode`, `viewMenuOpen`,
-`overlayOpen`, `slashMenuOpen`, `rightSidebarOpen`, `page`), so a section is a window plus a short
-paragraph. The header is the app's: the Chat, Files and Git tabs on the left, the session's buttons
-and the right sidebar's toggle on the right. Files and Git replace the chat column and its composer
-with their own view, and a `sidebar` slot takes their sidebar's place; `page` is a full page with no
-tabs (Packages, Settings). The transcripts live in `src/lib/sessions.ts`; the
-geometry of a window (the app's 800px height, the sidebar's 244px, the terminal's 280px) lives in
-`src/lib/appLayout.ts`.
+A feature is one claim and one visual. Three claims show the whole app — Appearance, Files, the terminal
+with the transcript above it — because the layout is the claim: the terminal is only "a terminal in the
+project" with the conversation above it and the sidebar beside it. The statement above them is about
+single pieces of pi's UI that a whole window would shrink past reading, so it shows three **crops** in a
+row: the composer with its slash menu open, the message actions with their fork tooltip, and the session
+tree dialog.
+
+`src/lib/features.ts` holds the copy and the visual, and `src/components/site/FeatureShowcase.astro`
+draws the sections from it. A section is its copy (`h3.feature-title`, one `.feature-body` paragraph)
+beside its visual; from `xl` (1280px) the two sit side by side — the copy in a 20rem column, the visual
+taking the rest of the 1360px row (about 930px of window at 1440px) — and the column template flips
+with the order so a mirrored section does not put the window in the narrow column. Below `xl` the copy
+stacks over the visual and the visual takes the full width. A whole window is fluid in the app's own
+680–1200px range, unscaled whenever its column can hold 680, so nothing is ever upscaled.
+
+A crop (`src/components/site/DetailCrop.astro`) holds the still's window at a fixed canvas width and one
+`FeatureCrop` — `x, y, width, height` in that window's own pixels — and `initDetailCrops` in
+`src/scripts/interactions.ts` scales the crop's width to its plate and sets the frame's height,
+re-measuring on resize. The plate is at most 620px wide and centred in its column: a detail, not a
+window, and zooming past that turns app text into a mockup. The canvas is the app's minimum window
+(680px, `createMainWindow.ts`), so a change to a still's layout is a change to its crop entry in
+`features.ts`.
+
+Three rules keep a crop readable rather than sliced. Its rectangle stays at least 4px inside the
+window's border, so no plate shows a length of the window's own outline or the sidebar's divider (that
+hairline down a plate's edge is the window, not the content; verify refuses it). Its edges fall in
+background — a crop of the composer ends in the margin around the card, not through a line of text. And
+it is square: the three plates of the statement sit in one row, and equal squares keep the row level at
+every width from `xl` up, where each plate is about the window's own size (0.99) and nothing is
+magnified into a mockup.
+
+The statement the hero hands off to is the page's first claim — **Your pi, unchanged.** — with a
+paragraph saying what that means (pi's own configuration and session directory; forking, the tree and
+nothing deleted) and three square plates under it: the composer holding a `/` with the command menu
+open over a new chat's empty background, so the skill under the rule is visible as a skill — pi's, not
+pigi's — and `/reload` says in the app's own words what it reads; a message's actions with the fork
+icon lit and its tooltip, "Fork this msg in new session"; and the session tree dialog, where hovering a
+row lights its branch and shows its preview and clicking moves the session. `#features` lands on it.
+
+Three sections follow, alternating sides of the page:
+
+1. **Make it yours.** — the whole Appearance page. Its controls re-colour the page live.
+2. **The project, beside the chat.** — the whole Files tab, the session's own project in the sidebar,
+   the file open in the viewer with the Quote button over a selection.
+3. **One keystroke away.** — the whole window with the terminal open under the transcript.
 
 ### The colours
 
@@ -46,20 +85,22 @@ follows.
 
 The look the page opens in is the default `pigi` theme with the app's own **Pink** accent, the one of
 its eight that is the pig's. The theme picker names that **Custom**, as the app would: the accent is no
-longer the theme's own, so the colours match no preset. The Appearance still changes it live: a named theme or an accent there
-calls `deriveTokens` again in the browser and writes the result on `<html>`, the way the app does on a
-change, and a mode there is the page's own light/dark. Nothing is remembered but the mode; a reload is
-the page as it shipped.
+longer the theme's own, so the colours match no preset. The Appearance still changes it live: a named
+theme or an accent there calls `deriveTokens` again in the browser and writes the result on `<html>`,
+the way the app does on a change, and a mode there is the page's own light/dark. Nothing is remembered
+but the mode; a reload is the page as it shipped.
 
-The page's own colours come out of the same call. `--brand` is the app's `--primary` and
-`--brand-ink` the ink the app solved for it, so the download button and the hero's glow and grid are
-the send button's colour. `--page-background` is the window's `--background` a step darker by day
-and lighter by night, in the primary's hue — about one percent of chroma by day, three at night,
-where less drowns. A window keeps the app's own `--background`, which is what makes it read as a
-surface _on_ the page rather than a hole in it. With the default theme and Pink that is the pig's
-pink on a white window; picking another accent or theme in the Appearance still re-colours the whole
-page with it, which is the page's one easter egg. The two `<meta name="theme-color">` values are
-sampled from the default page background.
+The page's own colours come out of the same call. `--brand` is the app's `--primary`, `--brand-ink`
+the ink the app solved for it, and `--brand-hover` the app's hover fill; the download pills mix the
+brand toward black enough for their 15px label to clear AA (the app solves its fill for a 3:1 icon),
+so the pills, the card surfaces and the hero wallpaper's main glow all follow the accent.
+`--page-background` is near-white by day
+(0.992 lightness, 0.004 chroma) and near-black at night (0.132, 0.012), holding only the primary's
+hue — dark enough that the wallpaper is the one bright surface on the page, the way the reference
+site's product shot is. The hero wallpaper (`--hero-wash`) mixes the brand with a fixed violet, blue
+and peach wash, so picking another accent or theme in the Appearance still re-colours the whole page,
+hero card included, which is the page's one easter egg. The two `<meta name="theme-color">` values are
+sampled from the default page background (`#fffbfc` light, `#0b0608` dark).
 
 A still shows its session the way the app shows one: a session taller than the viewport is at its
 newest message, so the still is clipped at the top edge by exactly what the app would be scrolled —
@@ -71,138 +112,73 @@ the app in use, not the app just opened.
 ### Narrow viewports
 
 A window is always a window the app can actually be. It is fluid from the app's minimum width
-(`WINDOW_MIN_WIDTH_PX`, 680, from `createMainWindow.ts`) up to its default 1200, and the page's
-container is 1248 wide so that a desktop gets the app at its true 1200x800. Below 680 — a phone —
-`AppWindow.astro` draws the window on a fixed 680px canvas and `initWindowFits` in
-`src/scripts/interactions.ts` scales that canvas to the room available.
+(`WINDOW_MIN_WIDTH_PX`, 680, from `createMainWindow.ts`) up to its default 1200 whenever its column can
+hold 680px; when the column is narrower than that — a phone, or a 700px window — `AppWindow.astro` draws
+the window on a fixed 680px canvas and `initWindowFits` in `src/scripts/interactions.ts` scales that
+canvas to the room available (about 0.48 at 390px). Scaling instead of reflowing is the whole point: a
+1200px window reflowed into 390px is not a small window, it is a layout the app has no such thing as,
+with the sidebar dropped and every dialog cut to a ragged truncation.
 
-Scaling instead of reflowing is the whole point. A 1200px window reflowed into 390px is not a small
-window: it is a layout the app has no such thing as, with the sidebar dropped and every dialog cut to
-a ragged truncation — and the sidebar is where the sessions and the fork lineage live, which is half
-of what the page is showing. Scaled, a phone gets the app complete: sidebar, toolbar, transcript,
-dialogs and terminal, at about half size, with the copy around it still at reading size.
-
-Everything inside a window is therefore measured, not assumed. The minimap's bars are the clearest
-case: their width comes from the room between the transcript's column and the window edge
-(`src/lib/minimapGeometry.ts`, ported from `UserMessageMiniMap.tsx`), so a narrow window narrows the
-strip rather than letting it lie over the text.
+A crop is always drawn from the same 680px window, and the column's width then fixes how much it is
+magnified: the same region at 0.8 on a phone and about 1.6 on a desktop. Nothing inside a window is
+measured against the page — everything is the window's own layout, scaled.
 
 ### What is on the page
 
-Hero, then the tour — a chapter per feature and one window — then the footer. That is the whole page: no install section, no shortcut table, no FAQ. Nothing that is
-not a feature or a claim about one.
+Header, hero, statement, three feature sections, closing call to action, footer. That is the whole page:
+no install section, no shortcut table, no FAQ. Nothing that is not a feature or a claim about one.
 
-The hero is the title, the page's own download button, and the window — no subtitle, no badge, no
-second button. The download under the title is the primary action, the one a reader who arrives from
-a search wants before they read anything, and it is the only one on the page: the header carries the
-links and the theme toggle, not a copy of it. Its URL is version-less (`releases/latest/download/`,
-see below), so a release published a minute ago is downloadable from a page built a month ago. The
-tour opens with the migration claim, because it is the question a pi user arrives with: the window
-there holds a `/` in the composer and the command menu open over it, so the skill under the rule is
-visible as a skill — pi's, not pigi's — and `/reload` says in the app's own words what it reads.
+The header is the page at the top and a floating strip once the page moves. It holds the logo,
+_Features_ and _Changelog_ centered, the theme toggle, a GitHub pill and the compact download pill; it
+has no rule under it and no fill at rest, so the page shows through, and `initHeaderScroll` sets
+`data-scrolled` past 4px for the translucent, blurred fill (and a hairline border) that keeps its
+links legible over the content passing underneath.
 
-The tour is the answer to what this page used to be: a section per feature, each _a paragraph and a
-picture of the app_. Sections of the same shape are the same layout over and over, and the last still
-only says what the first did — here is the app. So the window is pinned — on the left, the way a
-screenshot is read before its caption — and the chapters scroll past it on the right
-(`position: sticky`, not a captured wheel): _Your pi, unchanged_, _Appearance_, _View modes_,
-_Packages_, _Git_, _Files_, _Quote_, _Fork_, _Tree_, _Subagents_, _Terminal_, _Session switcher_,
-_Instant session switch_. Only what is inside the window changes, and the window keeps answering the
-pointer while it is pinned — the Appearance controls re-colour the page, the filter menu picks a
-density, the Packages tabs switch, Preview and Source swap, Quote adds the selection to the panel, the
-tree's `?` opens the help, a terminal tab activates, a minimap bar jumps — so a chapter's last line is
-an instruction rather than a caption. `initFeatureStage` only decides which chapter is current:
-the last one whose heading crossed a line at 40% of the viewport, one `data-active` write per stack,
-with the CSS fading between stills. Nothing is re-rendered and every still stays laid out, which is
-what the minimap and the transcript clip measured themselves against when the page loaded.
+The hero is the headline (`A sleek GUI for pi`, 64px at desktop, weight 550, tight tracking), the
+two-line subhead, the primary pill download button, and the window sitting on a rounded wallpaper card
+with its own shadow — no badge, no second button. The statement below it is the giant centered `h2`
+(`Your pi, unchanged.`, 96px at desktop) and carries the `#features` anchor, so Features
+lands on the claim and its plates.
 
-The order starts with the question a pi user arrives with — that their own pi comes through
-unchanged — then makes it theirs: how it looks, how densely a turn reads, what it is extended with.
-Then the work: the agent's diff, the files beside it, and quoting either back into the chat. Then the
-ways a session branches (a fork, the tree, subagents) and the shell under it, and last the ways
-between sessions: one field over all of them, and how fast one opens.
+The showcase is the claim with its three plates, then three sections, each one visual, alternating sides. The visuals keep
+answering the pointer: the Appearance controls re-colour the page, Preview and Source swap in the Files
+tab, a tree row lights its branch and opens its preview, a terminal tab activates.
 
-Putting Appearance second means the reader can re-colour the page before most of the stills are
-seen, and every one after it follows.
+The composer is the app's current one: `Ask anything` as the placeholder, the attach button and the
+monospaced `/ command`, `$ directory`, `@ file` triggers (their labels step aside under a 320px
+composer, as in the app), the model and thinking button, the round send button, and the context-usage
+capsule beside the branch picker. Windows carry `text-left` of their own: the hero's section is
+centred text, and without it the placeholder inherited the centring and drifted away from its inset.
 
-The Files, Git and Quote stills tell one story: a session that taught the Files tab to copy a file's
-name. The file open in the viewer is the head of this repository's own `docs/architecture.md`, read
-at build time; the diff is that feature's change; and the quotes panel holds one quote from each tab.
-Code is highlighted at build time by Shiki in the app's default code theme (`src/lib/highlight.ts`),
-both modes at once, and file icons are Material Icon Theme's, resolved the way the app resolves them
-(`src/lib/fileIcons.ts`). Each of those stills has a selection with the Quote button over it, because
-every tab quotes.
-
-Each chapter's heading is its name — _View modes_, _Tree_ — not a sentence, and the sentence that
-used to be the headline is the paragraph's first line: a name says what a feature is, and "It is the
-pi you already have" only says it again at 30px.
-
-The still is the app's 1200x800 laid out at that size and shrunk in one transform, not a window that
-reflowed to the column: `[data-stage-frame]` reserves the box it renders into and
-`[data-stage-scaler]` carries the app's own width and the scale. Leaving the scaler at the frame's
-width instead lays the window out at a narrower size and _then_ shrinks that, which draws the app at
-a width it does not have — and leaves the still sitting short of its column's edge.
-
-Below `lg` there is no room to pin a window beside the words, so the same markup falls back to what
-it was: an index row that shows one chapter over one window. `initFeatureStage` decides which
-chapters are visible by marking all of them as active where the pinned layout applies, so the CSS keys
-off one attribute at both sizes and there is no second breakpoint to keep in step.
+The Files window and the session tree tell one story: a session that taught the Files tab to copy a file's
+name. The file open in the viewer is the head of this repository's own `docs/architecture.md`, read at
+build time, with a selection and the Quote button over it. Code is highlighted at build time by Shiki in
+the app's default code theme (`src/lib/highlight.ts`), both modes at once, and file icons are Material
+Icon Theme's, resolved the way the app resolves them (`src/lib/fileIcons.ts`).
 
 Every window is the app's own size — a dialog is 520px wide, not 520px tall, and a shorter window
-would only be a lie about how the app looks.
-
-The _View modes_ still opens on **Compact**, the mode most of a real session is read in, with the
-menu open over it on the checked item — and the check is in every item, shown by `data-state`, so
-choosing a mode moves it. An icon that exists only in the markup of the row that shipped checked
-cannot follow a click.
-
-Its panels start at the top and grow downwards: the app's list is a plain scroll container (`pb-8
-pt-6`, no `justify-end`), so a short turn sits under the toolbar rather than being pushed down to the
-composer.
+would only be a lie about how the app looks. The crop then decides what is shown of it: the pi crop
+starts above the composer's slash menu and ends below the branch row, the fork crop below the chat's
+toolbar and around one exchange of messages, the tree crop holds the dialog's upper half and its dimmed
+edges.
 
 The sidebar lists three rows in most windows — the session that is open, the fork that came off it,
-and one older chat. The subagent still lists two more: the row that folds the session's subagents
-and the two children under it, one of them still running. A developer's own sidebar is a column of thirty, but a still is read in a second
-and thirty rows say nothing three do not; the fork is the row that cannot go, because it is where the
-fork action's result lives. The windows that have to keep their list still take it as a prop
-(`Sidebar`'s `sessions`), which is what the instant-switch still does.
+and one older chat. A developer's own sidebar is a column of thirty, but a still is read in a second and
+thirty rows say nothing three do not; the fork is the row that cannot go, because it is where the fork
+action's result lives.
 
-That still answers its own chapter. Switching sessions is the claim, and a picture of one session
-cannot show it: three sessions are stacked in the same cell and `initSessionCycle` opens the next one
-every 1.5s (`AUTO_ADVANCE_MS`), the window's title and the sidebar's selection moving with it. All
-three are sessions the reader has already met — the hero's, the tree's, the long one the minimap is
-drawn for — and the timer only runs while the chapter is the one on the window, and not at all for a
-reader who asked for less motion. The window's first frame is that long session, so the minimap the
-chapter is about is the one a reduced-motion reader gets.
+One markup rule the stills keep: a tooltip is a **sibling** of its button, never a child. A `<button>`
+inside a `<button>` is markup a parser does not accept — it closes the outer one at the inner tag.
 
-The _View modes_ still moves for the same reason: one turn drawn three ways is a claim a single
-picture cannot make either, so `initViewModes` opens the next density every 1.5s with the menu open
-over the window, and the check visibly moves with it. That is also the row that makes the check's
-markup matter — an icon that exists only on the item that shipped checked cannot travel. A reader who
-picks a density keeps it: the timer stops for good. Both timers hold while the pointer is over the
-window (a still being used is not a still to move) and neither runs under reduced motion.
+The download pills are real downloads — there is no `#install` anchor to scroll to. The header's says
+`Download`; the hero's and the closing section's say `Download for macOS` with the Apple mark. Their URL
+is version-less (`releases/latest/download/`, see below), so a release published a minute ago is
+downloadable from a page built a month ago.
 
-Minimal keeps the turn folded, and its timer row is a real button, as it is in the app
-(`minimalView.tsx`): clicking it opens the same entries the other two panels draw — the thinking, the
-read group, the edit — and turns the `size-4` chevron ninety degrees. Drawn as a still with no
-details behind the row, Minimal was the one panel that showed less than the app does.
-
-One markup rule the stills have to keep: a tooltip is a **sibling** of its button, never a child. The
-tree's tooltip carries the app's round `?`, which is a button itself, and a `<button>` inside a
-`<button>` is markup a parser does not accept — it closes the outer one at the inner tag, which
-dropped that `?` out of the tooltip and drew it in the toolbar, an icon the app only ever shows while
-its tooltip is open.
-
-The download button is a real download — there is no `#install` anchor to scroll to — and its label
-names the architecture: the only published DMG is arm64, so "Download for macOS" would hand an Intel
-reader a file that cannot run.
-
-The header is the page at the top and a floating strip once the page moves. It has no rule under it
-(the line cut a page that has no seam there) and no fill at rest, so the hero's wash runs behind it;
-the hero is pulled up under the header and padded back down so that the wash begins at the top of the
-page rather than at the header's edge. `initHeaderScroll` sets `data-scrolled` past 4px and the bar
-takes the translucent, blurred fill that keeps its links legible over the content passing underneath
-— the same idea as the app's floating surfaces (`bg-background/90 backdrop-blur-sm`).
+The closing section is the app icon, `Get it done with pigi.`, the download and GitHub pills and an
+underlined link to the changelog. The footer is the logo and the unofficial disclaimer beside two link
+columns (Product, Source), a hairline and a bottom row with the copyright and links to pi.dev and
+GitHub.
 
 ### Search
 
@@ -232,8 +208,8 @@ Both scripts drive the built `dist/` in a real browser:
 
 ```bash
 npm run build
-npm run shots         # writes .shots/*.png: full page and per section
-npm run verify        # asserts the interactive pieces work, and the phone-width layout (84 checks)
+npm run shots         # writes .shots/*.png: full page, per section, and one per feature section at desktop
+npm run verify        # asserts the interactions, the visual layout, and the narrow-viewport contract (45 checks)
 npm run check:drift   # asserts the copied app classes still exist in the app
 ```
 
@@ -324,7 +300,7 @@ The tracker only reports from `pigi.pink` and `www.pigi.pink` (`data-domains`, d
 in `BaseLayout.astro`): `npm run verify` on localhost, `astro dev`, Pages previews and forks stay out
 of the numbers.
 
-`/privacy` (`src/pages/privacy.astro`, linked only from the footer's last line) tells readers what
+`/privacy` (`src/pages/privacy.astro`, linked from the footer's Product column) tells readers what
 the site and the app collect. A change to the tracker, its events, or anything the app sends lands
 with an edit to that page.
 
@@ -383,7 +359,8 @@ Four rules make the page worth its claims, and all of them need a hand when thin
    `src/shared/designTokens.css`, which is the app's `@theme inline` / `:root` / `.dark` and is imported
    by the app's `assets/main.css` too — one file, two consumers, so a colour or a radius cannot drift.
    The terminal's palette is imported from `components/terminal/terminalTheme.css` for the same reason.
-   What the site declares itself is named for the page (`--page-*`, `--window-*`) and nothing else.
+   What the site declares itself belongs to the page's own layer (`--page-*`, `--window-*`, `--site-*`,
+   `--hero-*`) and nothing else.
 4. **Copy that asserts something about the app should be checkable in the app's source.** If a claim
    cannot be pointed at a file, it should not be on the page. Where an interaction stops short of the
    app — the palette closes instead of switching sessions, because the session behind it is a still —

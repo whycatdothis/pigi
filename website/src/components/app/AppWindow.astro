@@ -5,13 +5,11 @@ import SessionToolbar, { type WorkspaceTabName } from './SessionToolbar.astro';
 import ChatInput from './ChatInput.astro';
 import SlashMenu from '../demos/SlashMenu.astro';
 import {
-  RIGHT_SIDEBAR_DEFAULT_WIDTH,
   TERMINAL_DEFAULT_HEIGHT,
   WINDOW_HEIGHT_PX,
   WINDOW_MIN_WIDTH_PX,
   WINDOW_WIDTH_PX,
 } from '../../lib/appLayout';
-import type { ViewModeName } from '../demos/ViewModeMenu.astro';
 
 // Below WINDOW_MIN_WIDTH_PX the window keeps that width and is scaled down to fit
 // ([data-window-fit] in interactions.ts); reflowing it would draw a layout the app never has.
@@ -20,16 +18,12 @@ interface Props {
   composerText?: string;
   slashMenuOpen?: boolean;
   terminalOpen?: boolean;
-  viewMenuOpen?: boolean;
   overlayOpen?: boolean;
-  viewMode?: ViewModeName | null;
   sessions?: SessionRow[];
   tab?: WorkspaceTabName;
   running?: boolean;
-  /** A full page (Packages, Settings): no header tabs, no composer. */
+  /** A full page (Settings): no header tabs, no composer. */
   page?: boolean;
-  packagesActive?: boolean;
-  rightSidebarOpen?: boolean;
 }
 
 const {
@@ -37,15 +31,11 @@ const {
   composerText,
   slashMenuOpen = false,
   terminalOpen = false,
-  viewMenuOpen = false,
   overlayOpen = false,
-  viewMode = null,
   sessions,
   tab = 'chat',
   running = false,
   page = false,
-  packagesActive = false,
-  rightSidebarOpen = false,
 } = Astro.props;
 
 const chatColumn = !page && tab === 'chat';
@@ -56,11 +46,9 @@ const chatStyle = `bottom:${terminalOpen ? `${TERMINAL_DEFAULT_HEIGHT}px` : '0'}
 <div data-window-fit={WINDOW_MIN_WIDTH_PX}>
   <div data-window-canvas class="origin-top-left">
     <div
-      class="group/view relative mx-auto w-full max-w-none overflow-hidden rounded-xl border border-[var(--window-border)] bg-background shadow-[var(--window-shadow)]"
+      class="group/view relative mx-auto w-full max-w-none overflow-hidden rounded-xl border border-[var(--window-border)] bg-background text-left shadow-[var(--window-shadow)]"
       style={`height:${WINDOW_HEIGHT_PX}px; max-width:${WINDOW_WIDTH_PX}px`}
       data-window-title={title}
-      data-view-modes={viewMode !== null ? 'true' : undefined}
-      data-active={viewMode ?? undefined}
     >
       <div class="pointer-events-none absolute left-4 top-[11px] z-10 flex gap-2">
         <span class="traffic-light rounded-full bg-[#ff5f57]"></span>
@@ -73,11 +61,7 @@ const chatStyle = `bottom:${terminalOpen ? `${TERMINAL_DEFAULT_HEIGHT}px` : '0'}
           Astro.slots.has('sidebar') ? (
             <slot name="sidebar" />
           ) : (
-            <Sidebar
-              activeTitle={page ? undefined : title}
-              sessions={sessions}
-              packagesActive={packagesActive}
-            />
+            <Sidebar activeTitle={page ? undefined : title} sessions={sessions} />
           )
         }
 
@@ -94,9 +78,6 @@ const chatStyle = `bottom:${terminalOpen ? `${TERMINAL_DEFAULT_HEIGHT}px` : '0'}
                 tab={tab}
                 running={running}
                 terminalOpen={terminalOpen}
-                viewMode={viewMode}
-                viewMenuOpen={viewMenuOpen}
-                rightSidebarOpen={rightSidebarOpen}
               />
             )
           }
@@ -109,7 +90,7 @@ const chatStyle = `bottom:${terminalOpen ? `${TERMINAL_DEFAULT_HEIGHT}px` : '0'}
               </div>
               {
                 chatColumn && (
-                  <ChatInput text={composerText} running={running}>
+                  <ChatInput text={composerText} running={running} commandOpen={slashMenuOpen}>
                     {slashMenuOpen && <SlashMenu slot="menu" />}
                   </ChatInput>
                 )
@@ -131,17 +112,6 @@ const chatStyle = `bottom:${terminalOpen ? `${TERMINAL_DEFAULT_HEIGHT}px` : '0'}
           {overlayOpen && <div class="absolute inset-0 z-20 bg-black/20" aria-hidden="true" />}
           <slot name="overlay" />
         </div>
-
-        {
-          rightSidebarOpen && (
-            <div
-              class="flex h-full shrink-0 border-l-[0.5px] border-foreground/27 bg-background"
-              style={`width:${RIGHT_SIDEBAR_DEFAULT_WIDTH}px`}
-            >
-              <slot name="right" />
-            </div>
-          )
-        }
       </div>
     </div>
   </div>

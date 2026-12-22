@@ -1,5 +1,4 @@
 // Screenshots dist/ into .shots/: node scripts/shoot.mjs [width=1440]
-// Playwright resolves from the repo root's install; the site does not depend on it.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
@@ -80,21 +79,19 @@ for (const [slug, route] of [
     });
   }
 
-  // The tour window is sticky and paints only once in a full-page capture, so scroll
-  // through it and take one viewport shot per chapter.
+  // A row is taller than the viewport, so one full-page capture is not how a
+  // reader sees it: take one viewport shot per feature row.
   if (route === '/' && width >= 1024) {
     const stops = await page.evaluate(() =>
-      [...document.querySelectorAll('[data-stage-copy]')].map((chapter) =>
-        Math.round(
-          chapter.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.4 + 1,
-        ),
+      [...document.querySelectorAll('[data-feature-row]')].map((row) =>
+        Math.round(row.getBoundingClientRect().top + window.scrollY - 8),
       ),
     );
     for (const [index, top] of stops.entries()) {
       await page.evaluate((y) => window.scrollTo(0, y), top);
-      await page.waitForTimeout(450);
+      await page.waitForTimeout(300);
       await page.screenshot({
-        path: join(OUT_DIR, `${slug}-tour-${String(index).padStart(2, '0')}.png`),
+        path: join(OUT_DIR, `${slug}-row-${String(index).padStart(2, '0')}.png`),
       });
     }
     await page.evaluate(() => window.scrollTo(0, 0));

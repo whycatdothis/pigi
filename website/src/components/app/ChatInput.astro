@@ -1,16 +1,32 @@
 ---
 import Icon from '../Icon.astro';
-import { FOLLOW_UP_PLACEHOLDER } from '../../lib/appCopy';
+import { COMPOSER_PLACEHOLDER } from '../../lib/appCopy';
 import { CHAT_INPUT_MAX_WIDTH } from '../../lib/appLayout';
-import { CHAT_CARD } from '../../lib/appUi';
+import {
+  BUTTON_BASE,
+  BUTTON_GHOST,
+  CHAT_CARD,
+  COMPOSER_MODEL_BUTTON,
+  COMPOSER_TRIGGER,
+  COMPOSER_TRIGGER_LABEL,
+  CONTEXT_CAPSULE,
+  GIT_BRANCH_TRIGGER,
+  INPUT_GROUP,
+  INPUT_GROUP_ADDON,
+  INPUT_GROUP_ADDON_END,
+  INPUT_GROUP_BUTTON,
+  INPUT_GROUP_BUTTON_ICON,
+} from '../../lib/appUi';
 
 interface Props {
   text?: string;
   model?: string;
   thinking?: string;
   gitBranch?: string;
-  contextUsage?: string;
+  contextPercent?: number;
+  contextWindow?: string;
   running?: boolean;
+  commandOpen?: boolean;
 }
 
 const {
@@ -18,42 +34,106 @@ const {
   model = 'DeepSeek V4.1 Flash',
   thinking = 'max',
   gitBranch = 'main',
-  contextUsage = '1.2%/1000k (auto)',
+  contextPercent = 1.2,
+  contextWindow = '1000k',
   running = false,
+  commandOpen = false,
 } = Astro.props;
 
 const cardStyle = `max-width:${CHAT_INPUT_MAX_WIDTH}px`;
+// MIN_FILL_PERCENT: a 0.1% fill would vanish.
+const fillPercent = Math.min(100, Math.max(contextPercent, 3));
+const trackStyle =
+  'background-color:color-mix(in oklab, var(--system-accent) 20%, var(--background))';
+const fillStyle = `background-color:color-mix(in oklab, var(--system-accent) 70%, var(--background));transform:scaleX(${fillPercent / 100})`;
+
+const triggers = [
+  { glyph: '/', label: 'command', open: commandOpen },
+  { glyph: '$', label: 'directory', open: false },
+  { glyph: '@', label: 'file', open: false },
+];
 ---
 
-<div class="shrink-0 px-5">
+<div class="relative z-10 shrink-0 px-5">
   <div class="relative mx-auto w-full" style={cardStyle}>
     <slot name="menu" />
 
-    <div class:list={['flex', CHAT_CARD.classes, 'min-h-28']}>
-      <div
-        class:list={[
-          'min-h-16 flex-initial px-4 pt-4 pb-2 text-body leading-6',
-          text ? 'text-foreground' : 'text-muted-foreground/70',
-        ]}
-      >
-        {text ?? FOLLOW_UP_PLACEHOLDER}
+    <div class:list={[INPUT_GROUP.classes, CHAT_CARD.classes, 'min-h-28']} data-slot="input-group">
+      <div class="max-h-[140px] min-h-16 w-full overflow-y-auto">
+        <div
+          class:list={[
+            'chat-composer px-4 pt-4 pb-2 text-body leading-6',
+            text ? 'text-foreground' : 'text-muted-foreground/70',
+          ]}
+        >
+          {text ?? COMPOSER_PLACEHOLDER}
+        </div>
       </div>
 
-      <div class="flex min-w-0 items-center justify-between gap-2 px-2.5 pb-2.5 pt-0">
-        <div class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden px-1">
-          <span
-            class="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground"
+      <div
+        data-align="block-end"
+        class:list={[
+          INPUT_GROUP_ADDON.classes,
+          INPUT_GROUP_ADDON_END.classes,
+          'min-w-0 justify-between gap-2 px-2.5 pt-0 pb-2.5',
+        ]}
+      >
+        <div class="@container flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-1">
+          <button
+            type="button"
+            aria-label="Add attachments"
+            class:list={[
+              BUTTON_BASE.classes,
+              BUTTON_GHOST.classes,
+              INPUT_GROUP_BUTTON.classes,
+              INPUT_GROUP_BUTTON_ICON.classes,
+              'shrink-0 rounded-full',
+            ]}
           >
             <Icon name="plus" size={16} />
-          </span>
+          </button>
+          <!-- The rule splits the one-shot attach action from the triggers that type into the prompt. -->
+          <span class="mx-0.5 h-4 w-px shrink-0 bg-border"></span>
+          {
+            triggers.map((trigger) => (
+              <button
+                type="button"
+                title={`${trigger.label} (${trigger.glyph})`}
+                aria-label={trigger.label}
+                aria-expanded={trigger.open}
+                class:list={[
+                  BUTTON_BASE.classes,
+                  BUTTON_GHOST.classes,
+                  INPUT_GROUP_BUTTON.classes,
+                  COMPOSER_TRIGGER.classes,
+                ]}
+              >
+                <span class:list={['shrink-0', trigger.open && '[color:var(--system-accent)]']}>
+                  {trigger.glyph}
+                </span>
+                <span class={COMPOSER_TRIGGER_LABEL.classes}>{trigger.label}</span>
+              </button>
+            ))
+          }
         </div>
-        <div class="flex shrink-0 items-baseline gap-1.5 pl-2">
-          <span class="text-body text-foreground">{model}</span>
-          <span class="text-caption text-muted-foreground">{thinking}</span>
-          <Icon name="chevron-down" size={14} class="shrink-0 self-center text-muted-foreground" />
-        </div>
-        <span
-          class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+
+        <button
+          type="button"
+          class:list={[BUTTON_BASE.classes, BUTTON_GHOST.classes, COMPOSER_MODEL_BUTTON.classes]}
+        >
+          <span class="min-w-0 truncate text-foreground">{model}</span>
+          <span class="shrink-0 text-muted-foreground">{thinking}</span>
+        </button>
+
+        <button
+          type="button"
+          aria-label={running ? 'Abort' : 'Send'}
+          class:list={[
+            BUTTON_BASE.classes,
+            INPUT_GROUP_BUTTON.classes,
+            INPUT_GROUP_BUTTON_ICON.classes,
+            'rounded-full bg-primary text-primary-foreground hover:bg-primary-hover',
+          ]}
         >
           {
             running ? (
@@ -62,19 +142,29 @@ const cardStyle = `max-width:${CHAT_INPUT_MAX_WIDTH}px`;
               <Icon name="arrow-up" size={16} />
             )
           }
-        </span>
+        </button>
       </div>
     </div>
-  </div>
 
-  <div
-    class="mx-auto flex w-full items-center justify-between gap-4 bg-background px-4 pt-1.5 pb-3 text-body text-muted-foreground"
-    style={cardStyle}
-  >
-    <span class="flex min-w-0 items-center gap-1.5">
-      <Icon name="git-branch" size={16} class="shrink-0" />
-      <span class="truncate">{gitBranch}</span>
-    </span>
-    <span class="shrink-0 tabular-nums">{contextUsage}</span>
+    <div
+      class="mx-px flex items-center justify-between gap-4 bg-background pt-1.5 pr-2.5 pb-3 pl-4 text-body text-muted-foreground"
+    >
+      <span class:list={[GIT_BRANCH_TRIGGER.classes]}>
+        <Icon name="git-branch" size={16} />
+        <span class="min-w-0 truncate">{gitBranch}</span>
+        <Icon name="chevron-down" size={14} class="-ml-0.5 size-3.5 shrink-0 opacity-60" />
+      </span>
+      <span class="flex shrink-0 items-center rounded-chip py-0.5">
+        <span class:list={[CONTEXT_CAPSULE.classes, 'text-foreground/70']} style={trackStyle}>
+          <span class="absolute inset-y-0 left-0 w-full origin-left" style={fillStyle}></span>
+          <span class="relative text-2xs leading-none font-medium tabular-nums">
+            {contextPercent}%
+          </span>
+          <span class="relative text-2xs leading-none font-medium tabular-nums">
+            {contextWindow}
+          </span>
+        </span>
+      </span>
+    </div>
   </div>
 </div>
