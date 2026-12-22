@@ -13,6 +13,7 @@ import type {
   UpdateStatus,
 } from '../../../shared/ipcContract';
 import type { Platform } from '../../../shared/platform';
+import type { SideChatInfo } from '../../../shared/sideChat';
 import { createPersistedSessionMap } from '../lib/persistedSessionMap';
 import { baseName } from '../lib/utils';
 import { parseStoredQuotes, type MessageQuote, type QuoteContent } from '../lib/messageQuotes';
@@ -43,6 +44,8 @@ export interface SessionEntry {
   parentSessionPath?: string;
   /** Started by `pigi subagent`; covers the time before its file is listed. */
   isSubagent?: boolean;
+  /** Present when this session is a side chat of another session. */
+  sideChat?: SideChatInfo;
   status: AgentStatus;
   title: string;
   cwd: string;

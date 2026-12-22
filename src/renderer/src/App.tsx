@@ -18,8 +18,10 @@ import {
   ensureTranscriptSession,
   getTranscriptController,
   markSessionHydrated,
-  useTranscript,
 } from './hooks/useTranscript';
+import { useSessionChat } from './hooks/useSessionChat';
+import { useModelCatalog } from './hooks/useModelCatalog';
+import { useEscapeAbortScope } from './hooks/useEscapeAbortScope';
 import {
   TranscriptController,
   type TranscriptNode,
@@ -30,7 +32,6 @@ import {
   createSession,
   prompt,
   steer,
-  abort,
   compact,
   reload,
   getProjects,
@@ -40,8 +41,6 @@ import {
   loginOAuth,
   loginApiKey,
   logout,
-  followUp,
-  clearQueue,
   listProjectSessions,
   onProjectSessionsChunk,
   openProjectDirectory,
@@ -54,9 +53,6 @@ import {
   reorderProjects,
   renameSession,
   readSessionMessages,
-  getModelCatalog,
-  refreshModelCatalog,
-  onModelCatalogUpdated,
   abortBranchSummary,
   listTasks,
   createTask,
@@ -64,7 +60,6 @@ import {
 } from './services/piAgentClient';
 import type {
   AuthProviderInfo,
-  ModelCatalogSnapshot,
   ModelInfo,
   PiSessionInfo,
   ProjectDirectory,
@@ -75,12 +70,10 @@ import type {
 } from '../../shared/ipcContract';
 import { clampThinkingLevelTo } from '../../shared/thinkingLevels';
 import { installRemoteCommands } from './services/remoteCommands';
-import { sanitizeUserPromptForDisplay } from '../../shared/chatAttachments';
 import {
   attachmentFilePaths,
   attachmentImageSources,
   chatMessageTitle,
-  promptAttachmentImageSources,
   toPromptAttachments,
   type ChatAttachment,
 } from './lib/chatAttachments';
@@ -100,7 +93,8 @@ import SessionTreeHelpDialog from './components/sessionTree/SessionTreeHelpDialo
 import TerminalPanel from './components/terminal/TerminalPanel';
 import ChatInput, { type ChatInputHandle } from './components/chatInput';
 import RightSidebar, { RightSidebarEqualGuide } from './components/rightSidebar/RightSidebar';
-import StreamingQueue from './components/transcript/StreamingQueue';
+import ChatSurface from './components/chat/ChatSurface';
+import { openSideChatSession } from './services/sideChatSession';
 import LoginDialog from './components/app/LoginDialog';
 import WorkspaceHeader from './components/app/WorkspaceHeader';
 import { WelcomeScreen } from './components/app/WelcomeScreen';
@@ -115,7 +109,6 @@ import { reloadSessionResources } from './lib/sessionResourceReload';
 import { SidebarProvider } from './components/ui/sidebar';
 import { SidebarToggle } from './components/sidebar/sidebarToggle';
 import { cn } from './lib/utils';
-import { ESCAPE_ABORT_SCOPE_SELECTOR } from './lib/focusScopes';
 import { getProjectSessions } from './lib/projectSessions';
 import { WORKSPACE_TABS, type WorkspaceTab } from './lib/workspaceTabs';
 import { CHAT_TAB_ID } from './lib/panelTabs';
@@ -125,7 +118,6 @@ import {
   usePanelTabsStore,
 } from './state/panelTabsStore';
 import {
-  STREAMING_QUEUE_BAR_STEP_PX,
   TERMINAL_HEIGHT_PROPERTY,
   TERMINAL_HEIGHT_VALUE,
   SIDEBAR_DEFAULT_WIDTH,
@@ -332,18 +324,25 @@ function App(): React.JSX.Element {
   // pushed from main (for drafts and unscoped sessions). Scoped wins when
   // non-empty. The scoped list is tagged with its owning session, so a stale
   // list can never bleed into another session's (or a draft's) picker.
-  const [catalogModels, setCatalogModels] = useState<ModelInfo[]>([]);
+  const { models: catalogModels, refresh: handleRequestModelRefresh } = useModelCatalog();
   const [scoped, setScoped] = useState<{ sessionPath: string; models: ModelInfo[] } | null>(null);
   const scopedModels = scoped && scoped.sessionPath === activeSessionPath ? scoped.models : [];
   const modelOptions = scopedModels.length > 0 ? scopedModels : catalogModels;
   const [sessionThinkingLevels, setSessionThinkingLevels] = useState<ThinkingLevel[]>([]);
   const [skillOptions, setSkillOptions] = useState<SkillSlashCommand[]>([]);
   const selectedSessionPath = pendingSelectedPath ?? activeSessionPath ?? null;
-  const { state: transcript, controller: transcriptControllerRef } =
-    useTranscript(activeSessionPath);
+  const {
+    transcript,
+    restoreInputs,
+    setRestoreInputs,
+    handleRestoredInputs,
+    send: sendSessionMessage,
+    handleAbort: abortSession,
+    handleEditQueuedMessage,
+    userHistory,
+  } = useSessionChat(activeSessionPath);
   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
   const [authProviders, setAuthProviders] = useState<AuthProviderInfo[]>([]);
-  const [restoreInputs, setRestoreInputs] = useState<PromptInput[] | null>(null);
   const chatInputRef = useRef<ChatInputHandle>(null);
   const messageListRef = useRef<MessageListHandle>(null);
   // Bumped whenever the session grows, so an open tree dialog refreshes itself.
@@ -388,7 +387,6 @@ function App(): React.JSX.Element {
   // User prompt history for up/down arrow recall in the chat input
   // (most recent last). Builtin slash commands never create user nodes, so
   // this contains only real prompts.
-  const userHistory = useMemo(() => extractUserHistory(transcript.nodes), [transcript.nodes]);
   const draftUserHistory = useMemo(() => extractUserHistory(draftState.nodes), [draftState.nodes]);
 
   // Draft mode derives thinking levels from the catalog (last-used model
@@ -506,35 +504,6 @@ function App(): React.JSX.Element {
       }),
     [refreshSessionOptions, refreshSessionState],
   );
-
-  // Global model catalog: immediate snapshot + live updates from main. The
-  // worker re-publishes only on change, so this is quiet in the steady state.
-  // Snapshot versions break the race between an invoke reply and a newer
-  // push arriving first: stale snapshots are dropped.
-  const catalogVersionRef = useRef(0);
-  const applyCatalogSnapshot = useCallback((snapshot: ModelCatalogSnapshot) => {
-    if (snapshot.version <= catalogVersionRef.current) {
-      return;
-    }
-    catalogVersionRef.current = snapshot.version;
-    setCatalogModels(snapshot.models);
-  }, []);
-
-  useEffect(() => {
-    void getModelCatalog()
-      .then(applyCatalogSnapshot)
-      .catch((err) => console.error('Failed to load model catalog:', err));
-    return onModelCatalogUpdated(applyCatalogSnapshot);
-  }, [applyCatalogSnapshot]);
-
-  // Picker refresh: kick a background reload in the session worker and apply
-  // the snapshot main returns immediately. This is the user-facing self-heal
-  // for a stale or partial model list; updates also arrive via push.
-  const handleRequestModelRefresh = useCallback(() => {
-    void refreshModelCatalog()
-      .then(applyCatalogSnapshot)
-      .catch((err) => console.error('Failed to refresh model catalog:', err));
-  }, [applyCatalogSnapshot]);
 
   // The `pigi` CLI's requests run here, where the session state lives.
   useEffect(() => installRemoteCommands(), []);
@@ -713,35 +682,6 @@ function App(): React.JSX.Element {
     void touchSession(activeSessionPath);
   }, [activeSessionPath]);
 
-  // Register a callback so the controller can replay compaction-queued messages
-  // on the correct session, even if the user switches sessions mid-compaction.
-  useEffect(() => {
-    if (!activeSessionPath) return;
-    transcriptControllerRef.current?.setCompactionReplayCallback(
-      activeSessionPath,
-      (sessionId, queue) => {
-        void (async () => {
-          const first = queue[0];
-          if (!first.text.startsWith('/skill:')) {
-            ensureTranscriptSession(sessionId).addUserMessage(first.text, {
-              imageSources: promptAttachmentImageSources(first.attachments),
-              filePaths: attachmentFilePaths(first.attachments),
-              promptAttachments: first.attachments,
-            });
-          }
-          await prompt(sessionId, first.text, first.attachments ?? []);
-          for (let i = 1; i < queue.length; i++) {
-            if (queue[i].mode === 'steer') {
-              await steer(sessionId, queue[i].text, queue[i].attachments ?? []);
-            } else {
-              await followUp(sessionId, queue[i].text, queue[i].attachments ?? []);
-            }
-          }
-        })();
-      },
-    );
-  }, [activeSessionPath, transcriptControllerRef]);
-
   async function handleSend(message: string, attachments: ChatAttachment[] = []): Promise<void> {
     const cwd = activeSession?.cwd ?? activeProject?.path ?? window.piApi.getCwd();
     const promptAttachments = toPromptAttachments(attachments);
@@ -887,25 +827,7 @@ function App(): React.JSX.Element {
       return;
     }
 
-    if (transcript.isCompacting) {
-      transcriptControllerRef.current?.addCompactionMessage(message, 'steer', promptAttachments);
-      return;
-    }
-
-    if (transcript.status !== 'idle') {
-      await steer(sessionPath, message, promptAttachments);
-    } else {
-      if (!message.startsWith('/skill:')) {
-        ensureTranscriptSession(sessionPath).addUserMessage(message, {
-          imageSources,
-          filePaths,
-          promptAttachments,
-        });
-      }
-      await prompt(sessionPath, message, promptAttachments);
-    }
-    // The project's session list is not re-read here: the turn bumps its own
-    // row (useTranscript) and the list only re-parses when a file changes.
+    await sendSessionMessage(message, attachments, 'send');
   }
 
   // The right sidebar is memoized, so it gets a stable wrapper that always sends
@@ -918,7 +840,9 @@ function App(): React.JSX.Element {
   // would defeat it while a turn streams.
   const handleSendStable = useCallback(
     (message: string, attachments: ChatAttachment[] = []): Promise<void> =>
-      handleSendRef.current(message, attachments),
+      handleSendRef.current(message, attachments).catch((error) => {
+        toast.error(error instanceof Error ? error.message : 'Failed to send the message');
+      }),
     [],
   );
   const handleSendQuotes = useCallback((message: string): Promise<void> => {
@@ -930,33 +854,13 @@ function App(): React.JSX.Element {
 
   const handleFollowUp = useCallback(
     async (message: string, attachments: ChatAttachment[] = []): Promise<void> => {
-      const sessionId = activeSessionPath;
-      if (!sessionId) return;
-      const promptAttachments = toPromptAttachments(attachments);
-      const imageSources = attachmentImageSources(attachments);
-      const filePaths = attachmentFilePaths(attachments);
-
-      if (transcript.isCompacting) {
-        transcriptControllerRef.current?.addCompactionMessage(
-          message,
-          'followUp',
-          promptAttachments,
-        );
-        return;
-      }
-
-      if (transcript.status !== 'idle') {
-        await followUp(sessionId, message, promptAttachments);
-      } else {
-        ensureTranscriptSession(sessionId).addUserMessage(message, {
-          imageSources,
-          filePaths,
-          promptAttachments,
-        });
-        await prompt(sessionId, message, promptAttachments);
+      try {
+        await sendSessionMessage(message, attachments, 'followUp');
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Failed to send the message');
       }
     },
-    [activeSessionPath, transcript.status, transcript.isCompacting, transcriptControllerRef],
+    [sendSessionMessage],
   );
 
   const handleAbort = useCallback(async () => {
@@ -974,7 +878,6 @@ function App(): React.JSX.Element {
       const bufferedMessages = pendingPromptsRef.current.get(activeSessionPath);
       pendingPromptsRef.current.delete(activeSessionPath);
       if (bufferedMessages && bufferedMessages.length > 0) {
-        // Remove all optimistic user messages
         for (let i = 0; i < bufferedMessages.length; i++) {
           getTranscriptController(activeSessionPath).removeLastUserMessage();
         }
@@ -982,90 +885,8 @@ function App(): React.JSX.Element {
       }
       return;
     }
-    // Clear queued messages and restore them to input. Snapshot the local
-    // queue first: if the clear RPC fails, abort's queue_update can wipe it.
-    const localState = getTranscriptController(activeSessionPath).state;
-    // queue_update carries the SDK's constructed prompt, including the
-    // attachment plumbing. The restore path only needs readable text.
-    const localQueued = [...localState.queuedSteering, ...localState.queuedFollowUp].map(
-      (message) => ({ message: sanitizeUserPromptForDisplay(message).text, attachments: [] }),
-    );
-    let cleared: Awaited<ReturnType<typeof clearQueue>> = null;
-    try {
-      cleared = await clearQueue(activeSessionPath);
-    } catch (error) {
-      // The local snapshot still restores the queue below.
-      console.error('clearQueue failed:', error);
-    }
-    try {
-      await abort(activeSessionPath);
-    } catch (error) {
-      console.error('abort failed:', error);
-    }
-    const queued = cleared ? [...cleared.steering, ...cleared.followUp] : localQueued;
-    if (queued.length > 0) {
-      setRestoreInputs(queued);
-    }
-  }, [activeSessionPath, branchSummaryBusy]);
-
-  const handleEditQueuedMessage = useCallback(
-    async (type: 'steer' | 'followUp', index: number) => {
-      if (!activeSessionPath) return;
-
-      // During compaction messages are queued locally, not in the SDK.
-      // Remove from the local compaction queue instead of calling clearQueue.
-      if (transcript.isCompacting) {
-        const editedInput = transcriptControllerRef.current?.removeCompactionMessage(type, index);
-        if (editedInput) setRestoreInputs([editedInput]);
-        return;
-      }
-
-      try {
-        const cleared = await clearQueue(activeSessionPath);
-        if (!cleared) {
-          toast.error('Could not edit the queued message.');
-          return;
-        }
-        const { steering, followUp: followUps } = cleared;
-        const editedInput =
-          type === 'steer' ? steering.splice(index, 1)[0] : followUps.splice(index, 1)[0];
-        for (const input of steering) {
-          await steer(activeSessionPath, input.message, input.attachments);
-        }
-        for (const input of followUps) {
-          await followUp(activeSessionPath, input.message, input.attachments);
-        }
-        if (editedInput) setRestoreInputs([editedInput]);
-      } catch (err) {
-        console.error('Failed to edit queued message:', err);
-      }
-    },
-    [activeSessionPath, transcript.isCompacting, transcriptControllerRef],
-  );
-
-  const handleRestoredInputs = useCallback(() => setRestoreInputs(null), []);
-
-  // Escape aborts only when focus is in an explicit abort scope.
-  useEffect(() => {
-    function isAbortScopeFocused(): boolean {
-      const activeElement = document.activeElement;
-      return (
-        activeElement instanceof Element &&
-        activeElement.closest(ESCAPE_ABORT_SCOPE_SELECTOR) !== null
-      );
-    }
-
-    function handleKeyDown(e: KeyboardEvent): void {
-      if (e.defaultPrevented) {
-        return;
-      }
-      if (e.key === 'Escape' && transcript.status !== 'idle' && isAbortScopeFocused()) {
-        handleAbort();
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleAbort, transcript.status]);
+    await abortSession();
+  }, [activeSessionPath, branchSummaryBusy, abortSession, setRestoreInputs]);
 
   // Escape closes the settings page. The shortcut recorder stops the event in
   // the capture phase while capturing, so its Escape never reaches this.
@@ -1151,6 +972,16 @@ function App(): React.JSX.Element {
         freshSession?: boolean;
       },
     ): Promise<void> => {
+      if (session.sideChat) {
+        ++selectionRequestRef.current;
+        setPendingSelectedPath(null);
+        try {
+          await openSideChatSession(session);
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : 'Failed to open the side chat');
+        }
+        return;
+      }
       const request = ++selectionRequestRef.current;
       const isLatestSelection = (): boolean => request === selectionRequestRef.current;
       setIsDraftChat(false);
@@ -1303,6 +1134,7 @@ function App(): React.JSX.Element {
       refreshSessionState,
       refreshSessionOptions,
       setActiveSession,
+      setRestoreInputs,
     ],
   );
 
@@ -1356,6 +1188,13 @@ function App(): React.JSX.Element {
   /** Anything that blocks sending a new prompt into this session. */
   const isSessionBusy = transcript.status !== 'idle' || tree.branchSummaryBusy;
 
+  useEscapeAbortScope({
+    sessionPath: activeSessionPath,
+    active: leftActiveTab?.type === 'chat' && !settingsOpen && !packagesOpen,
+    busy: isSessionBusy,
+    onAbort: handleAbort,
+  });
+
   const messageActions = useMemo<MessageActions>(() => {
     if (!activeSessionPath) {
       return { onTree: null, onFork: null, onEdit: null, disabledReason: null };
@@ -1389,7 +1228,9 @@ function App(): React.JSX.Element {
   const handleCycleProjectSession = useCallback(
     (direction: -1 | 1) => {
       if (pendingSelectedPath) return;
-      const orderedSessions = getProjectSessions(activeCwd, projectSessions, sessions);
+      const orderedSessions = getProjectSessions(activeCwd, projectSessions, sessions).filter(
+        (session) => !session.sideChat,
+      );
       if (orderedSessions.length === 0) return;
       const currentIndex = isDraftChat
         ? -1
@@ -1695,7 +1536,7 @@ function App(): React.JSX.Element {
   const handleSelectTaskFromSwitcher = useCallback(
     (taskPath: string) => {
       const latest = (projectSessions[taskPath] ?? [])
-        .filter((session) => !session.isSubagent)
+        .filter((session) => !session.isSubagent && !session.sideChat)
         .sort((a, b) => (b.modified || b.created).localeCompare(a.modified || a.created))[0];
       if (latest) void handleResumeSession(latest);
       else handleNewSessionForProject(taskPath);
@@ -1749,6 +1590,9 @@ function App(): React.JSX.Element {
         if (!result.success) {
           console.error('Failed to rename persisted session:', result.error);
         }
+      }
+      if (entry) {
+        useAppStore.getState().updateSession(sessionPath, { title: name });
       }
       const sessionCwd = entry?.cwd ?? findSessionByPath(sessionPath)?.cwd;
       if (sessionCwd) {
@@ -1899,14 +1743,6 @@ function App(): React.JSX.Element {
       setLoginDialogOpen,
     ],
   );
-
-  // The queue anchor always reserves one bar step for the Working bar, so it
-  // appears instantly into space that already exists and turn start/end never
-  // resizes the message list. Queued steer/follow-up bars stack above it and
-  // each raise the anchor by one more step. The list viewport therefore always
-  // ends above the topmost bar: transcript content can never be covered.
-  const queueBarCount =
-    1 + (isSessionBusy ? transcript.queuedSteering.length + transcript.queuedFollowUp.length : 0);
 
   // Reserve the terminal's height in the workspace layout so the message list's
   // actual scroll viewport ends above the input. Match the drawer timing,
@@ -2113,60 +1949,37 @@ function App(): React.JSX.Element {
                       {activeSession ? (
                         <div className="relative min-h-0 flex-1 overflow-clip">
                           <div className={workspaceLayoutClassName} style={workspaceLayoutStyle}>
-                            <ChatFilesContext.Provider value={chatFiles}>
-                              <MessageList
-                                key={activeSessionPath ?? 'draft'}
-                                ref={messageListRef}
-                                nodes={transcript.nodes}
-                                sessionPath={activeSessionPath ?? ''}
-                                active={leftActiveTab?.type === 'chat'}
-                              />
-                            </ChatFilesContext.Provider>
-                            <div className="relative z-10 shrink-0">
-                              {/* Flow anchor for the absolutely positioned queue. Its height is
-                      the bars' visible rise (computed, not measured), so the list
-                      viewport shrinks smoothly above them instead of being covered.
-                      The queue's -mb-14 lets ChatInput (DOM-later, z-10) overlap
-                      its bottom padding — the "grow out from behind" effect. */}
-                              <div
-                                className="relative z-10 shrink-0 transition-[height] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] reduce-motion:transition-none"
-                                style={{ height: queueBarCount * STREAMING_QUEUE_BAR_STEP_PX }}
-                              >
-                                <div className="absolute inset-x-0 bottom-0">
-                                  <StreamingQueue
-                                    isStreaming={isSessionBusy}
-                                    queuedSteering={transcript.queuedSteering}
-                                    queuedFollowUp={transcript.queuedFollowUp}
-                                    onEditQueuedMessage={handleEditQueuedMessage}
-                                    busyLabel={
-                                      branchSummaryBusy ? 'Summarizing branch...' : undefined
-                                    }
-                                  />
-                                </div>
-                              </div>
-                              <ChatInput
-                                ref={chatInputRef}
-                                onSend={handleSendStable}
-                                onFollowUp={handleFollowUp}
-                                onAbort={handleAbort}
-                                onSlashCommand={handleSlashCommand}
-                                isStreaming={isSessionBusy}
-                                gitBranch={gitBranch}
-                                gitCwd={activeCwd}
-                                restoreInputs={restoreInputs}
-                                onRestoredInputs={handleRestoredInputs}
-                                onRefreshGitBranch={refreshGitBranch}
-                                session={activeSession}
-                                modelOptions={activeSessionPath ? modelOptions : []}
-                                thinkingLevelOptions={activeSessionPath ? thinkingLevelOptions : []}
-                                skillOptions={activeSessionPath ? skillOptions : []}
-                                onSelectModel={handleSelectModel}
-                                onSelectThinkingLevel={handleSelectThinkingLevel}
-                                onRequestModelRefresh={handleRequestModelRefresh}
-                                userHistory={userHistory}
-                                recentProjects={recentProjects}
-                              />
-                            </div>
+                            <ChatSurface
+                              sessionPath={activeSessionPath ?? ''}
+                              session={activeSession}
+                              active={leftActiveTab?.type === 'chat'}
+                              transcript={transcript}
+                              chatFiles={chatFiles}
+                              messageListRef={messageListRef}
+                              chatInputRef={chatInputRef}
+                              isStreaming={isSessionBusy}
+                              busyLabel={branchSummaryBusy ? 'Summarizing branch...' : undefined}
+                              queuedSteering={transcript.queuedSteering}
+                              queuedFollowUp={transcript.queuedFollowUp}
+                              onEditQueuedMessage={handleEditQueuedMessage}
+                              onSend={handleSendStable}
+                              onFollowUp={handleFollowUp}
+                              onAbort={handleAbort}
+                              onSlashCommand={handleSlashCommand}
+                              gitBranch={gitBranch}
+                              gitCwd={activeCwd}
+                              restoreInputs={restoreInputs}
+                              onRestoredInputs={handleRestoredInputs}
+                              onRefreshGitBranch={refreshGitBranch}
+                              modelOptions={activeSessionPath ? modelOptions : []}
+                              thinkingLevelOptions={activeSessionPath ? thinkingLevelOptions : []}
+                              skillOptions={activeSessionPath ? skillOptions : []}
+                              userHistory={userHistory}
+                              onSelectModel={handleSelectModel}
+                              onSelectThinkingLevel={handleSelectThinkingLevel}
+                              onRequestModelRefresh={handleRequestModelRefresh}
+                              recentProjects={recentProjects}
+                            />
                           </div>
                         </div>
                       ) : isDraftChat ? (

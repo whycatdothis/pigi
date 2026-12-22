@@ -4,13 +4,13 @@ import type {
   AgentSessionEvent,
 } from '@earendil-works/pi-coding-agent';
 import type { PiSettingsResult, PiSettingsScope, PiSettingUpdate } from './piSettings.ts';
+import type { SideChatInfo, SideChatMarkerRequest } from './sideChat.ts';
 import type {
   PiPackageOperation,
   PiPackageOperationResult,
   PiPackagesHealthResult,
   PiPackagesResult,
 } from './piPackages.ts';
-
 /**
  * IPC Contract - single source of truth for all inter-process communication.
  *
@@ -26,7 +26,6 @@ import type {
  *   4. Main creates MessageChannels, distributes ports, returns sessionId
  *   5. Runtime communication flows over dedicated control/data MessagePorts
  */
-
 // =============================================================================
 // Shared Data Types
 // =============================================================================
@@ -357,6 +356,7 @@ export interface PiSessionInfo {
   parentSessionPath?: string;
   /** Started by `pigi subagent` (docs/cli.md §10). */
   isSubagent?: boolean;
+  sideChat?: SideChatInfo;
   created: string;
   modified: string;
   messageCount: number;
@@ -539,7 +539,7 @@ export type PiCommand =
   | { type: 'cycle_thinking_level' }
   | { type: 'set_model'; provider: string; modelId: string }
   | { type: 'set_thinking_level'; level: ThinkingLevel }
-  | { type: 'rename_session'; name: string }
+  | { type: 'rename_session'; name: string; sideChat?: SideChatMarkerRequest }
   | { type: 'get_auth_providers' }
   | { type: 'login_oauth'; providerId: string }
   | { type: 'login_api_key'; providerId: string; apiKey: string }

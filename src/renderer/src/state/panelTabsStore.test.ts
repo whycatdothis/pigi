@@ -77,16 +77,4 @@ describe('panelTabsStore', () => {
     expect(tabIds('right')).toEqual([files]);
     expect(state.activeTabBySide).toEqual({ left: 'chat', right: files });
   });
-
-  it('clears a consumed pending input without touching other tabs', () => {
-    const store = usePanelTabsStore.getState();
-    const sideChat = store.addTab('sideChat', 'right', {
-      sessionPath: '/tmp/side.jsonl',
-      pendingInput: { message: 'hello', attachments: [] },
-    });
-    usePanelTabsStore.getState().clearPendingInput(sideChat);
-    const tabs = usePanelTabsStore.getState().tabsBySide.right;
-    expect(tabs.find((tab) => tab.id === sideChat)?.pendingInput).toBeUndefined();
-    expect(tabs.find((tab) => tab.id === sideChat)?.sessionPath).toBe('/tmp/side.jsonl');
-  });
 });

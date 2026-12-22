@@ -1,5 +1,3 @@
-import type { PromptInput } from '../../../shared/ipcContract';
-
 export const PANEL_TAB_TYPES = {
   chat: 'chat',
   terminal: 'terminal',
@@ -20,8 +18,6 @@ export interface PanelTab {
   cwd?: string;
   /** Side chat's forked session. */
   sessionPath?: string;
-  /** Input restored into a freshly forked side chat. */
-  pendingInput?: PromptInput;
 }
 
 export interface PanelTabsState {
@@ -40,14 +36,6 @@ export function defaultPanelTabsState(): PanelTabsState {
     },
     activeTabBySide: { left: CHAT_TAB_ID, right: null },
   };
-}
-
-export function findPanelTab(state: PanelTabsState, id: string): PanelTab | null {
-  for (const side of ['left', 'right'] as const) {
-    const tab = state.tabsBySide[side].find((candidate) => candidate.id === id);
-    if (tab) return tab;
-  }
-  return null;
 }
 
 export function sideOfPanelTab(state: PanelTabsState, id: string): PanelSide | null {

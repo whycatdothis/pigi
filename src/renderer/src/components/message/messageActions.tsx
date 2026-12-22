@@ -20,12 +20,14 @@ export interface MessageActions {
   disabledReason: string | null;
 }
 
-export const MessageActionsContext = createContext<MessageActions>({
+export const NO_MESSAGE_ACTIONS: MessageActions = {
   onTree: null,
   onFork: null,
   onEdit: null,
   disabledReason: null,
-});
+};
+
+export const MessageActionsContext = createContext<MessageActions>(NO_MESSAGE_ACTIONS);
 
 export function useMessageActions(): MessageActions {
   return useContext(MessageActionsContext);

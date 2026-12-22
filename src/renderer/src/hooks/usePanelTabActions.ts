@@ -23,14 +23,8 @@ export function usePanelTabActions(activeCwd: string): {
       const created = await createSideChatSession(parentSessionPath);
       usePanelTabsStore.getState().addTab('sideChat', side, {
         sessionPath: created.sessionPath,
-        pendingInput: created.pendingInput,
       });
       if (side === 'right') useAppStore.getState().setRightSidebarOpen(true);
-      if (created.droppedFileNames && created.droppedFileNames.length > 0) {
-        toast.warning(
-          `Not restored (sent without content): ${created.droppedFileNames.join(', ')}`,
-        );
-      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to create side chat');
     } finally {

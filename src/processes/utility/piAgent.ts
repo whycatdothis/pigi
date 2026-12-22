@@ -48,7 +48,7 @@ import type {
   UtilityResponse,
 } from '../../shared/ipcContract';
 import { toModelInfo } from '../../shared/modelInfo';
-import { generateSessionTitle } from './autoRename';
+import { autoRenameOnce, resetAutoRename, suppressAutoRename } from './autoRenameSession';
 import { createModelRuntime } from './fileCredentialStore';
 import { collectCacheWarmEntries } from './sessionEntries';
 import { buildPromptContent, hasPromptContent, type BuiltPromptContent } from './promptAttachments';
@@ -66,6 +66,7 @@ import {
   SUBAGENT_ENTRY_TYPE,
   type SubagentEntryData,
 } from '../../shared/remoteCommandContract';
+import { SIDE_CHAT_ENTRY_TYPE, type SideChatEntryData } from '../../shared/sideChat';
 
 /**
  * Skills shipped with the app (`resources/skills`), a sibling of `out/` in the
@@ -84,7 +85,6 @@ let dataPort: Port | null = null;
 let unsubscribeEvents: (() => void) | null = null;
 let isCleanedUp = false;
 let isSessionBusy = false;
-let hasAutoRenamed = false;
 let queuedPromptInputs = new QueuedPromptInputs();
 // Services are expensive to build; prewarm them while the user is browsing sessions.
 const servicesByCwd = new Map<string, Promise<AgentSessionServices>>();
@@ -327,60 +327,6 @@ function setSessionBusy(isBusy: boolean): void {
   }
 }
 
-let snippets: Array<{ role: 'user' | 'assistant'; text: string }> = [];
-
-function autoRenameOnce(
-  event: AgentSessionEvent & { type: 'message_end' },
-  session: AgentSessionRuntime['session'],
-  rt: AgentSessionRuntime,
-  push: (msg: PiPush) => void,
-): void {
-  if (hasAutoRenamed) {
-    return;
-  }
-
-  // A rename call from a cursor session would be routed onto the session's own
-  // Cursor agent by pi-cursor-sdk, and the second send kills the active run's
-  // stream (observed repeatedly). Skip without latching hasAutoRenamed, so a
-  // later switch to a non-cursor model can still rename.
-  if (session.model?.provider === 'cursor') {
-    return;
-  }
-
-  const msg = event.message;
-  if (msg.role !== 'user' && msg.role !== 'assistant') {
-    return;
-  }
-
-  const content = Array.isArray(msg.content) ? msg.content : [{ type: 'text', text: msg.content }];
-  const text = content
-    .filter((c): c is { type: 'text'; text: string } => c.type === 'text')
-    .map((c) => c.text)
-    .join('');
-  if (!text) {
-    return;
-  }
-
-  snippets.push({ role: msg.role, text });
-  if (msg.role !== 'user') {
-    return;
-  }
-
-  hasAutoRenamed = true;
-  const sessionProvider = session.model?.provider;
-  const capturedSessionManager = session.sessionManager;
-  const capturedCwd = process.cwd();
-  const capturedSnippets = snippets;
-  void generateSessionTitle(capturedSnippets, rt.services.modelRuntime, sessionProvider).then(
-    (title) => {
-      if (title && runtime?.session.sessionManager === capturedSessionManager) {
-        capturedSessionManager.appendSessionInfo(title);
-        push({ type: 'auto_title', title, cwd: capturedCwd });
-      }
-    },
-  );
-}
-
 function subscribeToSession(rt: AgentSessionRuntime, port: Port, batch: StreamBatcher): () => void {
   const session = rt.session;
 
@@ -452,7 +398,13 @@ function subscribeToSession(rt: AgentSessionRuntime, port: Port, batch: StreamBa
       case 'message_end':
         batch.flushNow();
         push({ type: 'event', event });
-        autoRenameOnce(event, session, rt, push);
+        autoRenameOnce(
+          event,
+          session,
+          rt,
+          push,
+          (manager) => runtime?.session.sessionManager === manager,
+        );
         break;
 
       case 'queue_update':
@@ -797,6 +749,16 @@ async function handleCommand(command: PiCommand): Promise<unknown> {
         return { success: false, error: 'name must be a non-empty string' };
       }
       runtime.session.sessionManager.appendSessionInfo(command.name.trim());
+      suppressAutoRename();
+      if (command.sideChat) {
+        const marker: SideChatEntryData = {
+          version: 1,
+          sessionId: runtime.session.sessionId,
+          parentSessionPath: command.sideChat.parentSessionPath,
+          index: command.sideChat.index,
+        };
+        runtime.session.sessionManager.appendCustomEntry(SIDE_CHAT_ENTRY_TYPE, marker);
+      }
       return { success: true };
     }
 
@@ -1046,8 +1008,7 @@ async function createSession(
   options: CreateSessionOptions | undefined,
 ): Promise<void> {
   try {
-    hasAutoRenamed = false;
-    snippets = [];
+    resetAutoRename();
     await setSessionProcessCwd(cwd);
     runtime = await createAgentSessionRuntime(createRuntimeFactory(options), {
       cwd,
@@ -1102,7 +1063,7 @@ async function resumeSession(sessionPath: string): Promise<void> {
     // TODO: pass commandContextActions (see createSession)
     await runtime.session.bindExtensions({ uiContext: createExtensionUIContext(), mode: 'rpc' });
     // Resumed sessions already have names.
-    hasAutoRenamed = true;
+    suppressAutoRename();
     announceSessionToCommands(sessionPath);
     sendToMain({
       type: 'session_created',

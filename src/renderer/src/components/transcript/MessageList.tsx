@@ -328,7 +328,7 @@ export default React.memo(function MessageList({
         data-testid="message-list"
         tabIndex={0}
         aria-label="Message list"
-        {...escapeAbortScopeProps}
+        {...escapeAbortScopeProps(sessionPath || null)}
       >
         <div
           ref={contentRef}

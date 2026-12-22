@@ -1,9 +1,24 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PiSessionInfo } from '../../../shared/ipcContract';
 import { disposeTranscriptSession, peekTranscriptController } from '../hooks/useTranscript';
 import { useAppStore } from '../state/appStore';
-import { forkSession, getMessages, getSessionTree, getState, resumeSession } from './piAgentClient';
-import { createSideChatSession } from './sideChatSession';
+import { usePanelTabsStore } from '../state/panelTabsStore';
+import {
+  createSession,
+  forkSession,
+  getMessages,
+  getSessionTree,
+  getState,
+  readSessionMessages,
+  renameSession,
+  resumeSession,
+} from './piAgentClient';
+import {
+  createSideChatSession,
+  openPreviousSideChats,
+  openSideChatSession,
+} from './sideChatSession';
 
 vi.mock('./piAgentClient', () => ({
   createSession: vi.fn(),
@@ -15,6 +30,8 @@ vi.mock('./piAgentClient', () => ({
   listProjectSessions: vi.fn().mockResolvedValue({ success: true }),
   onPush: vi.fn(() => () => {}),
   onStreamBatch: vi.fn(() => () => {}),
+  readSessionMessages: vi.fn(),
+  renameSession: vi.fn().mockResolvedValue(undefined),
   resumeSession: vi.fn(),
   setModel: vi.fn().mockResolvedValue(undefined),
   setThinkingLevel: vi.fn().mockResolvedValue(undefined),
@@ -27,11 +44,18 @@ const forkSessionPath = '/sessions/fork.jsonl';
 beforeEach(() => {
   vi.clearAllMocks();
   disposeTranscriptSession(forkSessionPath);
+  usePanelTabsStore.setState({
+    tabsBySide: { left: [{ id: 'chat', type: 'chat' }], right: [] },
+    activeTabBySide: { left: 'chat', right: null },
+  });
   useAppStore.setState({
     sessions: new Map(),
     activeSessionPath: null,
+    projectSessions: {},
+    rightSidebarOpen: false,
   });
   useAppStore.getState().addSession(parentSessionPath, '/repo');
+  useAppStore.getState().updateSession(parentSessionPath, { title: 'Main chat' });
   vi.mocked(getSessionTree).mockResolvedValue({
     leafId: 'assistant-1',
     visibleLeafId: 'assistant-1',
@@ -42,6 +66,13 @@ beforeEach(() => {
   });
   vi.mocked(forkSession).mockResolvedValue({ success: true, sessionPath: forkSessionPath });
   vi.mocked(resumeSession).mockResolvedValue(forkSessionPath);
+  vi.mocked(readSessionMessages).mockResolvedValue({
+    messages: [],
+    compactionCount: 0,
+    thinkingLevel: 'off',
+    model: null,
+    cacheWarmEntries: [],
+  });
   vi.mocked(getState).mockResolvedValue({
     model: null,
     thinkingLevel: null,
@@ -67,5 +98,184 @@ describe('createSideChatSession', () => {
     expect(getMessages).not.toHaveBeenCalled();
     expect(peekTranscriptController(forkSessionPath)?.state.nodes).toEqual([]);
     expect(creation.sessionPath).toBe(forkSessionPath);
+    expect(creation).not.toHaveProperty('pendingInput');
+  });
+
+  it('names side chats per parent and persists the marker with the name', async () => {
+    const chatParent = '/sessions/chat-parent.jsonl';
+    useAppStore.getState().addSession(chatParent, '/repo');
+    useAppStore.getState().updateSession(chatParent, { title: 'Main chat' });
+    await createSideChatSession(chatParent);
+    expect(renameSession).toHaveBeenCalledWith(forkSessionPath, 'Main chat-sidechat1', {
+      parentSessionPath: chatParent,
+      index: 1,
+    });
+
+    vi.mocked(forkSession).mockResolvedValue({
+      success: true,
+      sessionPath: '/sessions/fork2.jsonl',
+    });
+    vi.mocked(resumeSession).mockResolvedValue('/sessions/fork2.jsonl');
+    await createSideChatSession(chatParent);
+    expect(renameSession).toHaveBeenLastCalledWith('/sessions/fork2.jsonl', 'Main chat-sidechat2', {
+      parentSessionPath: chatParent,
+      index: 2,
+    });
+  });
+  it('releases a reserved index when creating a fresh session fails', async () => {
+    const chatParent = '/sessions/fail-parent.jsonl';
+    useAppStore.getState().addSession(chatParent, '/repo');
+    useAppStore.getState().updateSession(chatParent, { title: 'Main chat' });
+    vi.mocked(forkSession).mockResolvedValueOnce({ success: true, sessionPath: undefined });
+    vi.mocked(createSession).mockRejectedValueOnce(new Error('boom'));
+    await expect(createSideChatSession(chatParent)).rejects.toThrow('boom');
+
+    await createSideChatSession(chatParent);
+    expect(renameSession).toHaveBeenLastCalledWith(forkSessionPath, 'Main chat-sidechat1', {
+      parentSessionPath: chatParent,
+      index: 1,
+    });
+  });
+});
+
+describe('openSideChatSession', () => {
+  it('opens an existing side chat in the right sidebar as a tab', async () => {
+    const startedAt = new Date(2000).toISOString();
+    vi.mocked(readSessionMessages).mockResolvedValue({
+      messages: [
+        { role: 'user', content: 'copied', pigiPersistedAt: new Date(1000).toISOString() },
+        { role: 'user', content: 'own', pigiPersistedAt: new Date(3000).toISOString() },
+      ],
+      compactionCount: 0,
+      thinkingLevel: 'off',
+      model: null,
+      cacheWarmEntries: [],
+    });
+
+    await openSideChatSession({
+      path: '/sessions/existing.jsonl',
+      id: 'existing',
+      cwd: '/repo',
+      name: 'Main chat-sidechat3',
+      parentSessionPath,
+      sideChat: { parentSessionPath, index: 3, startedAt },
+      created: new Date(1000).toISOString(),
+      modified: new Date(3000).toISOString(),
+      messageCount: 2,
+      firstMessage: 'copied',
+    });
+
+    const tabs = usePanelTabsStore.getState().tabsBySide.right;
+    expect(
+      tabs.some((tab) => tab.type === 'sideChat' && tab.sessionPath === '/sessions/existing.jsonl'),
+    ).toBe(true);
+    expect(useAppStore.getState().rightSidebarOpen).toBe(true);
+    const visible = peekTranscriptController('/sessions/existing.jsonl')
+      ?.state.nodes.filter((node) => node.role === 'user')
+      .map((node) => node.text);
+    expect(visible).toEqual(['own']);
+    disposeTranscriptSession('/sessions/existing.jsonl');
+  });
+
+  it('opens every attached side chat in the right panel', async () => {
+    const parent = '/sessions/main.jsonl';
+    const startedAt = new Date(2000).toISOString();
+    const make = (index: number): PiSessionInfo => ({
+      path: `/sessions/side-${index}.jsonl`,
+      id: `side-${index}`,
+      cwd: '/repo',
+      name: `Main-sidechat${index}`,
+      parentSessionPath: parent,
+      sideChat: { parentSessionPath: parent, index, startedAt },
+      created: startedAt,
+      modified: startedAt,
+      messageCount: 0,
+      firstMessage: 'hi',
+    });
+    useAppStore.setState({ projectSessions: { '/repo': [make(2), make(1)] } });
+
+    await openPreviousSideChats(parent);
+
+    const tabs = usePanelTabsStore
+      .getState()
+      .tabsBySide.right.filter((tab) => tab.type === 'sideChat')
+      .map((tab) => tab.sessionPath);
+    expect(tabs).toEqual(['/sessions/side-1.jsonl', '/sessions/side-2.jsonl']);
+    expect(useAppStore.getState().rightSidebarOpen).toBe(true);
+    expect(useAppStore.getState().sessions.get('/sessions/side-1.jsonl')?.title).toBe(
+      'Main-sidechat1',
+    );
+    disposeTranscriptSession('/sessions/side-1.jsonl');
+    disposeTranscriptSession('/sessions/side-2.jsonl');
+  });
+
+  it('shares one open operation for concurrent clicks on the same side chat', async () => {
+    const startedAt = new Date(2000).toISOString();
+    const session: PiSessionInfo = {
+      path: '/sessions/concurrent.jsonl',
+      id: 'concurrent',
+      cwd: '/repo',
+      name: 'Main chat-sidechat1',
+      parentSessionPath,
+      sideChat: { parentSessionPath, index: 1, startedAt },
+      created: startedAt,
+      modified: startedAt,
+      messageCount: 0,
+      firstMessage: 'hi',
+    };
+    await Promise.all([openSideChatSession(session), openSideChatSession(session)]);
+    expect(resumeSession).toHaveBeenCalledTimes(1);
+    const tabs = usePanelTabsStore
+      .getState()
+      .tabsBySide.right.filter(
+        (tab) => tab.type === 'sideChat' && tab.sessionPath === session.path,
+      );
+    expect(tabs).toHaveLength(1);
+    disposeTranscriptSession(session.path);
+  });
+
+  it('hides copied synthetic messages that only carry an SDK timestamp', async () => {
+    const startedAt = new Date(2000).toISOString();
+    vi.mocked(readSessionMessages).mockResolvedValue({
+      messages: [
+        {
+          role: 'compactionSummary',
+          summary: 'copied summary',
+          timestamp: new Date(1000).getTime(),
+        },
+        {
+          role: 'custom',
+          customType: 'extension',
+          content: 'copied custom',
+          timestamp: new Date(1000).getTime(),
+        },
+        { role: 'user', content: 'own', timestamp: new Date(3000).getTime() },
+      ],
+      compactionCount: 1,
+      thinkingLevel: 'off',
+      model: null,
+      cacheWarmEntries: [],
+    });
+    await openSideChatSession({
+      path: '/sessions/synthetic.jsonl',
+      id: 'synthetic',
+      cwd: '/repo',
+      name: 'Main chat-sidechat2',
+      parentSessionPath,
+      sideChat: { parentSessionPath, index: 2, startedAt },
+      created: startedAt,
+      modified: startedAt,
+      messageCount: 3,
+      firstMessage: 'copied',
+    });
+    const nodes = peekTranscriptController('/sessions/synthetic.jsonl')?.state.nodes ?? [];
+    expect(nodes.some((node) => 'text' in node && node.text.includes('copied summary'))).toBe(
+      false,
+    );
+    expect(nodes.some((node) => 'text' in node && node.text.includes('copied custom'))).toBe(false);
+    expect(nodes.some((node) => node.role === 'system' && node.kind === 'compactionCount')).toBe(
+      true,
+    );
+    disposeTranscriptSession('/sessions/synthetic.jsonl');
   });
 });

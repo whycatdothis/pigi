@@ -426,8 +426,12 @@ export async function setThinkingLevel(sessionPath: string, level: ThinkingLevel
   }
 }
 
-export async function renameSession(sessionPath: string, name: string): Promise<void> {
-  const result = await send<CommandResult>(sessionPath, { type: 'rename_session', name });
+export async function renameSession(
+  sessionPath: string,
+  name: string,
+  sideChat?: { parentSessionPath: string; index: number },
+): Promise<void> {
+  const result = await send<CommandResult>(sessionPath, { type: 'rename_session', name, sideChat });
   if (!result.success) {
     throw new Error(result.error || 'rename_session failed');
   }

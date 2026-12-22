@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   IconLoader2,
   IconMessageCircle,
@@ -16,6 +17,7 @@ import {
   type PanelTab,
 } from '../../lib/panelTabs';
 import { usePanelTabsStore } from '../../state/panelTabsStore';
+import { useAppStore } from '../../state/appStore';
 import { cn } from '../../lib/utils';
 import { SpinningIcon } from '../ui/spinningIcon';
 import {
@@ -114,6 +116,18 @@ export default function PanelTabBar({
   const tabListRef = useRef<HTMLDivElement>(null);
   const restoreChatFocusRef = useRef(false);
   const chatName = (chat?.renameTitle?.trim() || chat?.title?.trim()) ?? '';
+  const sideChatTabs = useMemo(() => tabs.filter((tab) => tab.type === 'sideChat'), [tabs]);
+  const sideChatTitles = useAppStore(
+    useShallow((state) =>
+      sideChatTabs.map((tab) =>
+        tab.sessionPath ? (state.sessions.get(tab.sessionPath)?.title ?? '').trim() : '',
+      ),
+    ),
+  );
+  const sideChatTitleById = useMemo(
+    () => new Map(sideChatTabs.map((tab, index) => [tab.id, sideChatTitles[index] ?? ''])),
+    [sideChatTabs, sideChatTitles],
+  );
 
   const handleStartRename = useCallback(() => {
     if (!chat?.onRename || !chatName) return;
@@ -279,7 +293,11 @@ export default function PanelTabBar({
         {tabs.map((tab, index) => {
           const isActive = tab.id === activeId;
           const isChat = tab.type === 'chat';
-          const label = isChat ? chat?.title?.trim() || 'Chat' : tabLabel(tab);
+          const label = isChat
+            ? chat?.title?.trim() || 'Chat'
+            : tab.type === 'sideChat'
+              ? sideChatTitleById.get(tab.id) || tabLabel(tab)
+              : tabLabel(tab);
           const chatStatus =
             isChat && !isActive && chat?.activity ? (
               <ChatActivity activity={chat.activity} />
@@ -318,7 +336,7 @@ export default function PanelTabBar({
               data-state={isActive ? 'active' : 'inactive'}
               data-tab-id={tab.id}
               tabIndex={isActive ? 0 : -1}
-              title={isChat ? label : undefined}
+              title={isChat || tab.type === 'sideChat' ? label : undefined}
               draggable={!isChat}
               onDragStart={(event) => {
                 if (isChat) return;

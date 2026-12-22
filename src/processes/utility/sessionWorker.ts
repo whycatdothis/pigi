@@ -30,6 +30,7 @@ import { toModelInfo } from '../../shared/modelInfo';
 import { createModelRuntime } from './fileCredentialStore';
 import { writePiSettingsDocument } from './piSettingsWrite';
 import { isSubagentSession } from './subagentMarker';
+import { readSideChatInfo } from './sideChatMarker';
 import { resolveProjectTrust } from './projectTrust';
 import { collectCacheWarmEntries } from './sessionEntries';
 
@@ -298,6 +299,7 @@ async function serializeSessionInfo(session: SessionInfo): Promise<PiSessionInfo
     name: session.name,
     parentSessionPath: session.parentSessionPath,
     isSubagent: await isSubagentSession(session),
+    sideChat: await readSideChatInfo(session),
     created: session.created.toISOString(),
     modified: session.modified.toISOString(),
     messageCount: session.messageCount,
@@ -516,7 +518,21 @@ async function handleCommand(command: SessionWorkerCommand): Promise<void> {
             (entry.message as unknown as Record<string, unknown>).pigiPersistedAt = entry.timestamp;
           }
         }
-        const compactionCount = entries.filter((entry) => entry.type === 'compaction').length;
+        const header = sessionManager.getHeader();
+        const sideChat = header?.parentSession
+          ? await readSideChatInfo({
+              path: command.sessionPath,
+              id: header.id,
+              parentSessionPath: header.parentSession,
+            })
+          : undefined;
+        const sideChatStartedAt = sideChat ? Date.parse(sideChat.startedAt) : Number.NaN;
+        const compactionCount = entries.filter(
+          (entry) =>
+            entry.type === 'compaction' &&
+            (!Number.isFinite(sideChatStartedAt) ||
+              Date.parse(entry.timestamp) >= sideChatStartedAt),
+        ).length;
         sendToMain({
           type: 'session_messages_result',
           requestId: command.requestId,

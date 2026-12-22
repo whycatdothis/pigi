@@ -858,7 +858,7 @@ export default memo(function ChatInput({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      {...escapeAbortScopeProps}
+      {...escapeAbortScopeProps(session?.sessionPath ?? null)}
     >
       {isNewSession && (
         <h1 className="mb-12 text-center text-4xl font-normal text-foreground">

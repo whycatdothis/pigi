@@ -1,6 +1,5 @@
 import { memo } from 'react';
 import type { PanelTab } from '../../lib/panelTabs';
-import { usePanelTabsStore } from '../../state/panelTabsStore';
 import { usePanelWorkspace } from './PanelWorkspaceContext';
 import TerminalSurface from '../terminal/TerminalSurface';
 import FilesPanel from '../files/FilesPanel';
@@ -17,7 +16,6 @@ export default memo(function PanelTabView({
   active: boolean;
 }): React.JSX.Element {
   const workspace = usePanelWorkspace();
-  const clearPendingInput = usePanelTabsStore((state) => state.clearPendingInput);
 
   switch (tab.type) {
     case 'terminal':
@@ -31,9 +29,7 @@ export default memo(function PanelTabView({
         <SideChatPanel
           key={tab.sessionPath ?? tab.id}
           sessionPath={tab.sessionPath ?? ''}
-          pendingInput={tab.pendingInput ?? null}
           active={active}
-          onConsumePendingInput={() => clearPendingInput(tab.id)}
         />
       );
     case 'quote':

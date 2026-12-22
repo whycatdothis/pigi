@@ -17,6 +17,7 @@ export function getProjectSessions(
       cwd: session.cwd,
       parentSessionPath: session.parentSessionPath,
       isSubagent: session.isSubagent,
+      sideChat: session.sideChat,
       created: session.createdAt,
       modified: session.createdAt,
       messageCount: 0,

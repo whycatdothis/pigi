@@ -4,10 +4,12 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import '../../testing/jsdomSetup';
 import { defaultPanelTabsState } from '../../lib/panelTabs';
 import { usePanelTabsStore } from '../../state/panelTabsStore';
+import { useAppStore } from '../../state/appStore';
 import PanelTabBar from './PanelTabBar';
 
 beforeEach(() => {
   usePanelTabsStore.setState(defaultPanelTabsState());
+  useAppStore.setState({ sessions: new Map() });
 });
 
 afterEach(cleanup);
@@ -25,6 +27,29 @@ function renderBar(
 }
 
 describe('PanelTabBar', () => {
+  it('labels a side chat tab with its session title', () => {
+    useAppStore.getState().addSessionEntry({
+      sessionPath: '/sessions/side.jsonl',
+      persistedSessionId: '',
+      status: 'idle',
+      title: 'Main-sidechat1',
+      cwd: '/repo',
+      createdAt: '',
+      model: null,
+      thinkingLevel: null,
+      contextUsage: null,
+      autoCompactionEnabled: false,
+      messageCount: 0,
+      error: null,
+    });
+    usePanelTabsStore
+      .getState()
+      .addTab('sideChat', 'right', { sessionPath: '/sessions/side.jsonl' });
+    render(<PanelTabBar side="right" onNewTab={vi.fn()} />);
+    const tab = screen.getByRole('tab', { name: 'Main-sidechat1 tab' });
+    expect(tab).toHaveAttribute('title', 'Main-sidechat1');
+    expect(tab).toHaveTextContent('Main-sidechat1');
+  });
   it('shows the chat activity only while another tab is open', () => {
     usePanelTabsStore.getState().addTab('files', 'left');
     usePanelTabsStore.getState().activateTab('chat');

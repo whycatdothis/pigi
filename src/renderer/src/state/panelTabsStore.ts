@@ -1,9 +1,7 @@
 import { create } from 'zustand';
-import type { PromptInput } from '../../../shared/ipcContract';
 import {
   CHAT_TAB_ID,
   defaultPanelTabsState,
-  findPanelTab,
   movePanelTab,
   neighborTabId,
   normalizeInsertIndex,
@@ -19,7 +17,6 @@ interface PanelTabOptions {
   activate?: boolean;
   cwd?: string;
   sessionPath?: string;
-  pendingInput?: PromptInput;
 }
 
 interface PanelTabsStore extends PanelTabsState {
@@ -27,7 +24,6 @@ interface PanelTabsStore extends PanelTabsState {
   closeTab: (id: string) => void;
   activateTab: (id: string) => void;
   moveTab: (id: string, side: PanelSide, index: number) => void;
-  clearPendingInput: (id: string) => void;
 }
 
 function nextTabId(type: PanelTabType): string {
@@ -85,23 +81,6 @@ export const usePanelTabsStore = create<PanelTabsStore>()((set) => ({
 
   moveTab: (id, side, index) => {
     set((state) => movePanelTab(state, id, side, index));
-  },
-
-  clearPendingInput: (id) => {
-    set((state) => {
-      const tab = findPanelTab(state, id);
-      if (!tab?.pendingInput) return state;
-      const side = sideOfPanelTab(state, id);
-      if (!side) return state;
-      return {
-        tabsBySide: {
-          ...state.tabsBySide,
-          [side]: state.tabsBySide[side].map((candidate) =>
-            candidate.id === id ? { ...candidate, pendingInput: undefined } : candidate,
-          ),
-        },
-      };
-    });
   },
 }));
 

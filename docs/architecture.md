@@ -140,6 +140,40 @@ beside the composer, leaving the main chat untouched. `terminal` tabs own standa
 `terminalController` (`mountSurface`/`detachSurface`/`disposeSurface`), so they
 survive tab switches and panel moves.
 
+### Side chats
+
+Side chats share the main chat's real-session surface instead of maintaining a
+second shell: `components/chat/ChatSurface.tsx` renders the transcript, queue
+anchor, `StreamingQueue` (Working and queued bars) and composer, and
+`hooks/useSessionChat.ts` owns transcript actions, compaction replay,
+abort/clear-queue restore and queued-message edit for a `sessionPath`. The main
+chat passes its shell-specific pieces (slash commands, branch summary, git
+branch, tree/fork actions); every side chat uses the defaults without them.
+Directory projects come from `usePanelWorkspace().projects`, so the `$` list
+matches the main chat, and side chat surfaces provide an empty
+`MessageActionsContext` so main-session message actions do not leak into them.
+
+Side-chat creation returns no composer input: a forked user message is never
+restored into the side chat's composer (only the main tree-fork flow consumes
+`editorInput`). The created session gets a `pigi.sidechat` custom entry after
+its copied history carrying its own session id, the parent session path and
+its 1-based index; `rename_session` writes the marker in the same call that
+names the session `<parent title>-sidechat<N>`, which also suppresses
+auto-title so the suffix survives the first message. The renderer reserves
+indexes across in-flight creations and scans live and listed sessions; the
+marker reader caches found markers and remembers how far it scanned for misses,
+so listing only reads newly appended bytes.
+
+A session list row with that marker opens a `sideChat` tab in the right sidebar
+(activating an existing tab instead of switching the main chat); an existing
+side chat hydrates only messages timestamped at or after its marker, hiding
+the copied parent history. The tab label shows the session title, and while the
+active session has attached side chats that are not all open, the right tab bar
+shows an `open previous sidechats` button that opens (or focuses) all of them. Escape abort
+scopes carry the owning `sessionPath`; `useEscapeAbortScope` fires only for the
+focused chat when it is active and busy, so with many chats open only the
+focused one stops.
+
 Terminal, Files, Git and Quotes content is rendered by `PanelTabView` from the
 shared `PanelWorkspaceContext`; both headers use `PanelTabBar`, the same
 `divided` band with hairline separators and label-only active state.
