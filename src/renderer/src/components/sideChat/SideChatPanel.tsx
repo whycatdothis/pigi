@@ -6,6 +6,7 @@ import { useAppStore } from '../../state/appStore';
 import { useSessionChat } from '../../hooks/useSessionChat';
 import { useModelCatalog } from '../../hooks/useModelCatalog';
 import { useEscapeAbortScope } from '../../hooks/useEscapeAbortScope';
+import { useGitBranch } from '../../hooks/useGitBranch';
 import type { ChatAttachment } from '../../lib/chatAttachments';
 import {
   getSessionOptions,
@@ -88,6 +89,13 @@ export default function SideChatPanel({
   }, [sessionPath]);
 
   const cwd = session?.cwd ?? workspace.activeCwd;
+  const isStreaming = transcript.status !== 'idle';
+  const { gitBranch, refreshGitBranch } = useGitBranch({
+    cwd,
+    sessionPath: sessionPath || null,
+    isIdle: !isStreaming,
+    anySessionBusy: isStreaming,
+  });
   const chatFiles = useMemo(
     () => ({ cwd, onOpenFile: workspace.onOpenFile }),
     [cwd, workspace.onOpenFile],
@@ -121,7 +129,6 @@ export default function SideChatPanel({
     [editQueuedMessage],
   );
   const handleNoopSlash = useCallback(() => {}, []);
-  const handleRefreshGitBranch = useCallback(() => Promise.resolve(), []);
   const handleSelectModel = useCallback(
     (model: ModelInfo) => {
       if (!sessionPath) return;
@@ -149,7 +156,6 @@ export default function SideChatPanel({
     [refreshSession, sessionPath],
   );
 
-  const isStreaming = transcript.status !== 'idle';
   useEscapeAbortScope({
     sessionPath: sessionPath || null,
     active,
@@ -203,11 +209,11 @@ export default function SideChatPanel({
           onFollowUp={handleFollowUp}
           onAbort={handleAbort}
           onSlashCommand={handleNoopSlash}
-          gitBranch={null}
+          gitBranch={gitBranch}
           gitCwd={cwd}
           restoreInputs={restoreInputs}
           onRestoredInputs={handleRestoredInputs}
-          onRefreshGitBranch={handleRefreshGitBranch}
+          onRefreshGitBranch={refreshGitBranch}
           modelOptions={modelOptions}
           thinkingLevelOptions={thinkingLevelOptions}
           skillOptions={skillOptions}

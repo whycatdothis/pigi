@@ -95,8 +95,8 @@ export const RIGHT_SIDEBAR_DEFAULT_WIDTH = 320;
 export const RIGHT_SIDEBAR_MIN_WIDTH = 260;
 /** Equal-split magnets: entering the band snaps to the guide; once snapped,
  *  the pointer must leave the larger release band to break free. */
-export const RIGHT_SIDEBAR_EQUAL_SNAP_PX = 8;
-export const RIGHT_SIDEBAR_EQUAL_RELEASE_PX = 50;
+export const RIGHT_SIDEBAR_EQUAL_SNAP_PX = 48;
+export const RIGHT_SIDEBAR_EQUAL_RELEASE_PX = 120;
 /** The dragged width; CSS caps it by the window into --right-sidebar-width. */
 export const RIGHT_SIDEBAR_PREFERRED_WIDTH_PROPERTY = '--right-sidebar-preferred-width';
 export const RIGHT_SIDEBAR_WIDTH_PROPERTY = '--right-sidebar-width';

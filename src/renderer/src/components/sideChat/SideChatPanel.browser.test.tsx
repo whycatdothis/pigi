@@ -6,6 +6,7 @@ import { MessageActionsContext } from '../message/messageActions';
 import {
   abort,
   clearQueue,
+  getGitBranch,
   getHomeDir,
   listGitBranches,
   pickDirectory,
@@ -67,6 +68,7 @@ vi.mock('../../services/piAgentClient', () => ({
   abort: vi.fn().mockResolvedValue(undefined),
   clearQueue: vi.fn().mockResolvedValue({ steering: [], followUp: [] }),
   followUp: vi.fn().mockResolvedValue(undefined),
+  getGitBranch: vi.fn().mockResolvedValue({ success: true, branch: 'main', detached: false }),
   getHomeDir: vi.fn(() => '/home/tester'),
   getModelCatalog: vi.fn().mockResolvedValue({ models: [] }),
   getSessionOptions: vi.fn().mockResolvedValue({ models: [], thinkingLevels: [], skills: [] }),
@@ -101,6 +103,7 @@ function sideChat(active = true): React.JSX.Element {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(getGitBranch).mockResolvedValue({ success: true, branch: 'main', detached: false });
   vi.mocked(getHomeDir).mockReturnValue('/home/tester');
   vi.mocked(listGitBranches).mockResolvedValue({ success: true, branches: [] });
   vi.mocked(pickDirectory).mockResolvedValue({ success: true, path: null });
@@ -175,6 +178,12 @@ test('the directory button lists workspace projects in a side chat', async () =>
       ),
     )
     .toEqual(['repo']);
+});
+
+test('shows the real git branch for the side chat cwd', async () => {
+  const screen = await render(sideChat());
+  await expect.poll(() => screen.container.textContent).toContain('main');
+  expect(screen.container.textContent).not.toContain('Not git repo');
 });
 
 test('Escape in an active side chat aborts only its own session', async () => {

@@ -7,8 +7,13 @@
 - Side chats are marked in their session file as attached to their parent session; clicking one in the sidebar opens it in the right panel as a tab titled after the session.
 - While the active session has attached side chats that are not all open, the right tab bar offers `open previous sidechats` to open (or focus) all of them; the button hides once every side chat is open.
 
+### Changed
+
+- The right panel snaps to an equal split over a much wider band and holds the snapped width more firmly until the pointer pulls clearly away.
+
 ### Fixed
 
+- A side chat's composer now shows the git branch of its parent session's directory and lets you switch or refresh it instead of showing `Not git repo`.
 - Side chats now share the main chat's surface: streaming shows the Working and queued bars (with Edit restoring queued messages), the `$` directory picker lists workspace projects, Escape aborts only the focused side chat, and main-session message actions no longer leak into them.
 - Creating a side chat no longer pre-fills its composer with the forked message, and side chats are named `<parent>-sidechat1`, `-sidechat2`, … without auto-title overwriting the suffix.
 
