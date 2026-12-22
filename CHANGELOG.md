@@ -11,6 +11,7 @@
 
 - Files and Git tab sidebars can be resized from their left edge, keeping at least 220px for the viewer and the narrow top action bar below 520px.
 - The Chat tab drops its keyboard shortcut label and allows a wider title.
+- A fresh side chat replaces its blank transcript with a concise hint that the forked history is still in context and ready for a follow-up.
 
 ## [0.6.32] - 2026-12-21
 

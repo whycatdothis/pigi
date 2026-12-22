@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { IconMessageCircle } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import type {
   PromptInput,
@@ -32,6 +33,7 @@ import MessageList from '../transcript/MessageList';
 import ChatInput from '../chatInput';
 import { ChatFilesContext } from '../message/chatFiles';
 import { usePanelWorkspace } from '../tabs/PanelWorkspaceContext';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../ui/empty';
 
 const NO_SKILLS: never[] = [];
 const NO_MODELS: ModelInfo[] = [];
@@ -246,6 +248,19 @@ export default function SideChatPanel({
             active={active}
           />
         </ChatFilesContext.Provider>
+        {transcript.nodes.length === 0 && (
+          <Empty className="pointer-events-none absolute inset-0 border-0">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <IconMessageCircle />
+              </EmptyMedia>
+              <EmptyTitle className="text-lg">Full context, fresh start.</EmptyTitle>
+              <EmptyDescription className="text-caption">
+                Ask a follow-up — it already knows the conversation.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        )}
       </div>
       <div className="relative z-10 shrink-0">
         <ChatInput

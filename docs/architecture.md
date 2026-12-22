@@ -134,8 +134,9 @@ leaving at least 220px for the viewer. Below 520px of tab width the sidebar
 collapses into a top action bar with the project picker, branch/view controls
 and file finder/picker. A `sideChat` tab forks the main session from the latest
 forkable message on the visible path; the fork keeps its copied history as
-model context, but the tab opens as an empty conversation with only new
-messages shown, beside the composer, leaving the main chat untouched. `terminal` tabs own standalone xterm surfaces in
+model context, but the tab opens as an empty conversation with a placeholder
+noting that the full context stays available, then shows only new messages
+beside the composer, leaving the main chat untouched. `terminal` tabs own standalone xterm surfaces in
 `terminalController` (`mountSurface`/`detachSurface`/`disposeSurface`), so they
 survive tab switches and panel moves.
 
