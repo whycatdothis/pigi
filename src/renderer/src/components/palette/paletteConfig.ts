@@ -1,12 +1,19 @@
-import { IconFiles, IconFolder, IconListCheck, IconMessages } from '@tabler/icons-react';
+import {
+  IconFiles,
+  IconFolder,
+  IconLayoutGrid,
+  IconListCheck,
+  IconMessages,
+} from '@tabler/icons-react';
 
-export type PaletteTab = 'sessions' | 'files' | 'tasks' | 'projects';
+export type PaletteTab = 'all' | 'sessions' | 'files' | 'tasks' | 'projects';
 
 export const PALETTE_TABS: Array<{
   id: PaletteTab;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
+  { id: 'all', label: 'All', icon: IconLayoutGrid },
   { id: 'sessions', label: 'Sessions', icon: IconMessages },
   { id: 'files', label: 'Files', icon: IconFiles },
   { id: 'tasks', label: 'Tasks', icon: IconListCheck },
@@ -14,15 +21,30 @@ export const PALETTE_TABS: Array<{
 ];
 
 export const MAX_SESSION_ROWS = 50;
+export const MAX_ALL_SECTION_ROWS = 10;
 export const MAX_FILE_ROWS = 30;
 export const MAX_TASK_ROWS = 50;
 export const MAX_PROJECT_ROWS = 50;
-export const FILE_SEARCH_DEBOUNCE_MS = 70;
-export const MESSAGE_SEARCH_DEBOUNCE_MS = 120;
-export const MESSAGE_SEARCH_SHORT_DEBOUNCE_MS = 250;
+export const QUERY_DEBOUNCE_MS = 150;
 export const MESSAGE_INDEX_POLL_MS = 200;
 export const MESSAGE_INDEX_POLL_MAX_MS = 1000;
 export const COMMAND_LIST_ID = 'command-palette-list';
+
+export type PaletteValueKind = 'session' | 'file' | 'task' | 'project';
+
+export function paletteValue(kind: PaletteValueKind, id: string): string {
+  return `${kind}:${id}`;
+}
+
+export function parsePaletteValue(value: string): { kind: PaletteValueKind; id: string } | null {
+  const separator = value.indexOf(':');
+  if (separator <= 0) return null;
+  const kind = value.slice(0, separator);
+  const id = value.slice(separator + 1);
+  if (kind !== 'session' && kind !== 'file' && kind !== 'task' && kind !== 'project') return null;
+  if (id.length === 0) return null;
+  return { kind, id };
+}
 
 export function splitFilePath(path: string): { name: string; directory: string } {
   const slash = path.lastIndexOf('/');
@@ -33,6 +55,8 @@ export function splitFilePath(path: string): { name: string; directory: string }
 
 export function placeholderFor(tab: PaletteTab): string {
   switch (tab) {
+    case 'all':
+      return 'Search sessions, messages, files, tasks and projects…';
     case 'sessions':
       return 'Search sessions and all messages…';
     case 'files':

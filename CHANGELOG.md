@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- The command palette gains an All tab that searches sessions and all messages, files, tasks and projects together in sections; `⌘K` now opens this tab by default.
+
+### Changed
+
+- Typing in the command palette no longer runs searches on every keystroke; filtering and file or message queries wait briefly for typing to pause, keeping input responsive with large session lists.
+
 ## [0.6.36] - 2026-12-23
 
 ### Added

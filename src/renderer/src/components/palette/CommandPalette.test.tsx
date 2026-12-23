@@ -149,6 +149,82 @@ describe('CommandPalette', () => {
     expect(await screen.findByText('Running')).toBeInTheDocument();
   });
 
+  it('shows every section on the All tab before typing', async () => {
+    searchProjectFiles.mockResolvedValue({ success: true, files: ['/work/pigi/src/app.ts'] });
+    renderPalette({ initialTab: 'all' });
+
+    expect(await screen.findByRole('option', { name: /app\.ts/ })).toBeInTheDocument();
+    const tabs = screen.getAllByRole('tab').map((tab) => tab.textContent);
+    expect(tabs).toEqual(['All', 'Sessions', 'Files', 'Tasks', 'Projects']);
+    const headings = [...document.querySelectorAll('[cmdk-group-heading]')].map(
+      (heading) => heading.textContent,
+    );
+    expect(headings).toEqual(['Sessions', 'Files', 'Tasks', 'Projects']);
+  });
+
+  it('searches messages, files, tasks and projects together in the All tab', async () => {
+    searchSessionMessages.mockImplementation((_paths: string[] | null, query: string) =>
+      Promise.resolve({
+        success: true,
+        indexing: false,
+        hits: query
+          ? [
+              {
+                sessionPath: '/sessions/all.jsonl',
+                snippet: 'message with needle inside',
+                role: 'user',
+              },
+            ]
+          : [],
+      }),
+    );
+    searchProjectFiles.mockImplementation((_cwd: string, query: string) =>
+      Promise.resolve({
+        success: true,
+        files: query ? ['/work/needle/needle.ts'] : [],
+      }),
+    );
+    renderPalette({
+      initialTab: 'all',
+      projectSessions: {
+        '/work/needle': [
+          {
+            ...sessionA,
+            path: '/sessions/all.jsonl',
+            cwd: '/work/needle',
+            name: 'Alpha session',
+          },
+        ],
+      },
+      tasks: [{ ...task, name: 'needle task' }],
+      recentProjects: [{ name: 'needle project', path: '/work/needle' }],
+      workspaceProjectPath: '/work/needle',
+    });
+    const input = screen.getByPlaceholderText(
+      'Search sessions, messages, files, tasks and projects…',
+    );
+    fireEvent.change(input, { target: { value: 'needle' } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: /Alpha session/ })).toHaveTextContent(
+        'message with needle inside',
+      );
+      expect(screen.getByRole('option', { name: /needle\.ts/ })).toBeInTheDocument();
+    });
+    const headings = [...document.querySelectorAll('[cmdk-group-heading]')].map(
+      (heading) => heading.textContent,
+    );
+    expect(headings).toEqual(['Sessions', 'Files', 'Tasks', 'Projects']);
+    const options = screen.getAllByRole('option').map((option) => option.textContent);
+    expect(options[0]).toContain('Alpha session');
+    expect(options[0]).toContain('needle');
+    expect(options[1]).toContain('needle.ts');
+    expect(options[2]).toContain('needle task');
+    expect(options[3]).toContain('needle project');
+    expect(searchSessionMessages).toHaveBeenLastCalledWith(null, 'needle');
+    expect(searchProjectFiles).toHaveBeenLastCalledWith('/work/needle', 'needle', 30);
+  });
+
   it('searches every session message and opens the matching session', async () => {
     searchSessionMessages.mockImplementation((_paths: string[], query: string) =>
       Promise.resolve(
@@ -178,6 +254,51 @@ describe('CommandPalette', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(onSwitchSession).toHaveBeenCalledWith('/sessions/a.jsonl');
+  });
+
+  it('debounces queries while typing', async () => {
+    searchSessionMessages.mockResolvedValue({ success: true, hits: [], indexing: false });
+    renderPalette();
+    const input = screen.getByPlaceholderText('Search sessions and all messages…');
+    fireEvent.change(input, { target: { value: 'n' } });
+    fireEvent.change(input, { target: { value: 'ne' } });
+    fireEvent.change(input, { target: { value: 'needle' } });
+
+    expect(searchSessionMessages.mock.calls.filter((call) => call[1] === 'needle')).toEqual([]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(searchSessionMessages.mock.calls.filter((call) => call[1] === 'needle')).toEqual([]);
+    expect(await screen.findByText('No results')).toBeInTheDocument();
+    expect(searchSessionMessages).toHaveBeenCalledWith(null, 'needle');
+    const queries = searchSessionMessages.mock.calls
+      .map((call) => call[1])
+      .filter((query: string) => query.length > 0);
+    expect(queries).toEqual(['needle']);
+  });
+
+  it('recovers when the query returns to the debounced value', async () => {
+    renderPalette();
+    const input = screen.getByPlaceholderText('Search sessions and all messages…');
+    fireEvent.change(input, { target: { value: 'zzz' } });
+    expect(await screen.findByText('No results')).toBeInTheDocument();
+    expect(searchSessionMessages).toHaveBeenCalledWith(null, 'zzz');
+
+    fireEvent.change(input, { target: { value: 'zzzq' } });
+    fireEvent.change(input, { target: { value: 'zzz' } });
+    expect(await screen.findByText('No results')).toBeInTheDocument();
+    expect(screen.queryByText('Searching messages…')).not.toBeInTheDocument();
+  });
+
+  it('recovers file searching when the query returns to the debounced value', async () => {
+    searchProjectFiles.mockResolvedValue({ success: true, files: [] });
+    renderPalette({ initialTab: 'files' });
+    const input = screen.getByPlaceholderText('Search files by name…');
+    fireEvent.change(input, { target: { value: 'zzz' } });
+    expect(await screen.findByText('No files found')).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: 'zzzq' } });
+    fireEvent.change(input, { target: { value: 'zzz' } });
+    expect(await screen.findByText('No files found')).toBeInTheDocument();
+    expect(screen.queryByText('Searching…')).not.toBeInTheDocument();
   });
 
   it('highlights a unicode match without shifting the highlighted range', async () => {
@@ -296,6 +417,55 @@ describe('CommandPalette', () => {
     rerender(<CommandPalette {...shared} workspaceProjectPath="/work/other" />);
     expect(screen.queryByRole('option', { name: /a\.ts/ })).not.toBeInTheDocument();
     await waitFor(() => expect(resolveSecond).not.toBeNull());
+  });
+
+  it('moves keyboard selection across All sections and selects a file', async () => {
+    searchProjectFiles.mockResolvedValue({ success: true, files: ['/work/pigi/src/app.ts'] });
+    const { onSelectFile } = renderPalette({
+      initialTab: 'all',
+      projectSessions: { '/work/pigi': [sessionA] },
+    });
+    await screen.findByRole('option', { name: /app\.ts/ });
+    const input = screen.getByPlaceholderText(
+      'Search sessions, messages, files, tasks and projects…',
+    );
+    const options = screen.getAllByRole('option');
+    expect(options[0]).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    await waitFor(() => expect(options[1]).toHaveAttribute('aria-selected', 'true'));
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelectFile).toHaveBeenCalledWith('/work/pigi/src/app.ts');
+  });
+
+  it('caps the All tab at ten rows per section while keeping full tab lists', async () => {
+    const sessions = Array.from(
+      { length: 12 },
+      (_, index): PiSessionInfo => ({
+        ...sessionA,
+        path: `/sessions/many-${index}.jsonl`,
+        id: `many-${index}`,
+        name: `needle session ${index}`,
+      }),
+    );
+    renderPalette({
+      initialTab: 'all',
+      projectSessions: { '/work/pigi': sessions },
+      tasks: [],
+      recentProjects: [],
+    });
+    const input = screen.getByPlaceholderText(
+      'Search sessions, messages, files, tasks and projects…',
+    );
+    fireEvent.change(input, { target: { value: 'needle' } });
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(10));
+    const headings = [...document.querySelectorAll('[cmdk-group-heading]')].map(
+      (heading) => heading.textContent,
+    );
+    expect(headings).toEqual(['Sessions (top 10)']);
+
+    fireEvent.click(screen.getByRole('tab', { name: /Sessions/ }));
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(12));
   });
 
   it('subtitles a task session with the display name, not the directory name', async () => {

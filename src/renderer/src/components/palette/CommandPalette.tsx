@@ -1,12 +1,6 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import fuzzysort from 'fuzzysort';
-import {
-  IconEyeOff,
-  IconFolder,
-  IconListCheck,
-  IconLoader2,
-  IconSearch,
-} from '@tabler/icons-react';
+import { IconLoader2, IconSearch } from '@tabler/icons-react';
 import type {
   PiSessionInfo,
   ProjectDirectory,
@@ -14,57 +8,41 @@ import type {
   TaskInfo,
 } from '../../../../shared/ipcContract';
 import type { SessionEntry } from '../../state/appStore';
-import { cn, formatRelativeTime } from '../../lib/utils';
-import { FileIcon } from '../fileIcon';
-import {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandItem,
-  CommandList,
-} from '../ui/command';
+import { cn } from '../../lib/utils';
+import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandList } from '../ui/command';
 import { SpinningIcon } from '../ui/spinningIcon';
-import { buildPaletteSessions, type PaletteSession } from './paletteSessions';
-import { FuzzyText, SessionStatusMark, SnippetText } from './paletteDisplay';
+import { buildPaletteSessions } from './paletteSessions';
+import {
+  AllSections,
+  FileOption,
+  ProjectOption,
+  SessionOption,
+  TaskOption,
+  type AllSectionSpec,
+  type ProjectRow,
+  type SessionRow,
+  type TaskRow,
+} from './paletteRows';
 import {
   COMMAND_LIST_ID,
-  FILE_SEARCH_DEBOUNCE_MS,
+  MAX_ALL_SECTION_ROWS,
   MAX_FILE_ROWS,
   MAX_PROJECT_ROWS,
   MAX_SESSION_ROWS,
   MAX_TASK_ROWS,
   MESSAGE_INDEX_POLL_MAX_MS,
   MESSAGE_INDEX_POLL_MS,
-  MESSAGE_SEARCH_DEBOUNCE_MS,
-  MESSAGE_SEARCH_SHORT_DEBOUNCE_MS,
   PALETTE_TABS,
+  QUERY_DEBOUNCE_MS,
+  paletteValue,
+  parsePaletteValue,
   placeholderFor,
-  splitFilePath,
   type PaletteTab,
 } from './paletteConfig';
 
 export type { PaletteTab } from './paletteConfig';
 
 let syncedSearchPathsKey = '';
-
-interface SessionRow {
-  session: PaletteSession;
-  titleResult: Fuzzysort.Result | null;
-  projectResult: Fuzzysort.Result | null;
-  messageHit: SessionMessageHit | null;
-}
-
-interface TaskRow {
-  task: TaskInfo;
-  result: Fuzzysort.Result | null;
-}
-
-interface ProjectRow {
-  project: ProjectDirectory;
-  nameResult: Fuzzysort.Result | null;
-  pathResult: Fuzzysort.Result | null;
-}
 
 interface FileSearchState {
   projectPath: string;
@@ -112,12 +90,13 @@ export default function CommandPalette({
 }: CommandPaletteProps): React.JSX.Element {
   const [activeTab, setActiveTab] = useState<PaletteTab>(initialTab);
   const [query, setQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [selection, setSelection] = useState('');
   const [fileSearch, setFileSearch] = useState<FileSearchState>(() => ({
     projectPath: workspaceProjectPath ?? '',
     files: [],
     error: null,
-    loading: initialTab === 'files' && workspaceProjectPath !== null,
+    loading: (initialTab === 'files' || initialTab === 'all') && workspaceProjectPath !== null,
   }));
   const [messageHits, setMessageHits] = useState<ReadonlyMap<string, SessionMessageHit>>(new Map());
   const [messagesSearching, setMessagesSearching] = useState(false);
@@ -128,14 +107,24 @@ export default function CommandPalette({
   const fileRequestIdRef = useRef(0);
   const messageRequestIdRef = useRef(0);
 
-  const trimmedQuery = query.trim();
+  const trimmedQuery = searchQuery.trim();
   const fuzzyQuery = trimmedQuery.toLowerCase();
+  const queryPending = query.trim() !== trimmedQuery;
 
   useEffect(() => {
     if (!open) return;
     const frame = requestAnimationFrame(() => setRelativeTimeBase(Date.now()));
     return () => cancelAnimationFrame(frame);
   }, [open]);
+
+  useEffect(() => {
+    if (!open || query === searchQuery) return;
+    const delay = query.trim() === '' ? 0 : QUERY_DEBOUNCE_MS;
+    const timer = window.setTimeout(() => {
+      startTransition(() => setSearchQuery(query));
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [open, query, searchQuery]);
 
   const paletteSessions = useMemo(
     () =>
@@ -148,16 +137,20 @@ export default function CommandPalette({
     [projectSessions, sessions, tasks, recentProjects],
   );
 
-  const sessionPathsKey = paletteSessions.map((session) => session.path).join('\0');
+  const sessionPathsKey = useMemo(
+    () => paletteSessions.map((session) => session.path).join('\0'),
+    [paletteSessions],
+  );
   const sessionPaths = useMemo(
     () => (sessionPathsKey ? sessionPathsKey.split('\0') : []),
     [sessionPathsKey],
   );
 
-  // Warm the message index once the Sessions tab is showing, so the first
-  // query rarely waits for the scan without reading files for a Files-tab open.
+  // Warm the message index once a message-searching tab is showing, so the first
+  // query rarely waits for the scan without reading files for a files-only open.
   useEffect(() => {
-    if (!open || activeTab !== 'sessions' || sessionPaths.length === 0) return;
+    if (!open || (activeTab !== 'sessions' && activeTab !== 'all') || sessionPaths.length === 0)
+      return;
     if (syncedSearchPathsKey === sessionPathsKey) return;
     const key = sessionPathsKey;
     syncedSearchPathsKey = key;
@@ -172,10 +165,14 @@ export default function CommandPalette({
   }, [open, activeTab, sessionPaths, sessionPathsKey]);
 
   useEffect(() => {
-    if (!open || activeTab !== 'sessions' || !trimmedQuery) return;
+    if (!open || (activeTab !== 'sessions' && activeTab !== 'all')) return;
     let cancelled = false;
-    let timer = 0;
+    let startTimer = 0;
+    let pollTimer = 0;
     let pollDelay = MESSAGE_INDEX_POLL_MS;
+    const clearHits = (): void => {
+      setMessageHits((previous) => (previous.size === 0 ? previous : new Map()));
+    };
     const run = (): void => {
       if (cancelled) return;
       const requestId = ++messageRequestIdRef.current;
@@ -193,7 +190,7 @@ export default function CommandPalette({
               setMessagesSearching(Boolean(result.indexing));
             });
             if (result.indexing) {
-              timer = window.setTimeout(run, pollDelay);
+              pollTimer = window.setTimeout(run, pollDelay);
               pollDelay = Math.min(pollDelay * 2, MESSAGE_INDEX_POLL_MAX_MS);
             }
           } else {
@@ -209,67 +206,70 @@ export default function CommandPalette({
           setMessagesSearching(false);
         });
     };
-    const delay =
-      Array.from(trimmedQuery).length >= 3
-        ? MESSAGE_SEARCH_DEBOUNCE_MS
-        : MESSAGE_SEARCH_SHORT_DEBOUNCE_MS;
-    timer = window.setTimeout(run, delay);
+    startTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      clearHits();
+      if (!trimmedQuery) {
+        setMessagesSearching(false);
+        setMessageSearchError(null);
+        return;
+      }
+      run();
+    }, 0);
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      window.clearTimeout(startTimer);
+      window.clearTimeout(pollTimer);
     };
   }, [open, activeTab, trimmedQuery, sessionPaths]);
 
   useEffect(() => {
-    if (!open || activeTab !== 'files' || !workspaceProjectPath) return;
+    if (!open || (activeTab !== 'files' && activeTab !== 'all') || !workspaceProjectPath) return;
     let cancelled = false;
     const requestId = ++fileRequestIdRef.current;
-    const timer = window.setTimeout(
-      () => {
-        if (cancelled) return;
-        setFileSearch((previous) => ({
-          projectPath: workspaceProjectPath,
-          files: previous.projectPath === workspaceProjectPath ? previous.files : [],
-          error: null,
-          loading: true,
-        }));
-        window.piApi
-          .searchProjectFiles(workspaceProjectPath, trimmedQuery, MAX_FILE_ROWS)
-          .then((result) => {
-            if (cancelled || fileRequestIdRef.current !== requestId) return;
-            if (result.success) {
-              startTransition(() => {
-                setFileSearch({
-                  projectPath: workspaceProjectPath,
-                  files: result.files,
-                  error: null,
-                  loading: false,
-                });
-              });
-            } else {
+    const startTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      setFileSearch((previous) => ({
+        projectPath: workspaceProjectPath,
+        files: previous.projectPath === workspaceProjectPath ? previous.files : [],
+        error: null,
+        loading: true,
+      }));
+      window.piApi
+        .searchProjectFiles(workspaceProjectPath, trimmedQuery, MAX_FILE_ROWS)
+        .then((result) => {
+          if (cancelled || fileRequestIdRef.current !== requestId) return;
+          if (result.success) {
+            startTransition(() => {
               setFileSearch({
                 projectPath: workspaceProjectPath,
-                files: [],
-                error: result.error,
+                files: result.files,
+                error: null,
                 loading: false,
               });
-            }
-          })
-          .catch(() => {
-            if (cancelled || fileRequestIdRef.current !== requestId) return;
+            });
+          } else {
             setFileSearch({
               projectPath: workspaceProjectPath,
               files: [],
-              error: 'Unable to search project files',
+              error: result.error,
               loading: false,
             });
+          }
+        })
+        .catch(() => {
+          if (cancelled || fileRequestIdRef.current !== requestId) return;
+          setFileSearch({
+            projectPath: workspaceProjectPath,
+            files: [],
+            error: 'Unable to search project files',
+            loading: false,
           });
-      },
-      trimmedQuery ? FILE_SEARCH_DEBOUNCE_MS : 0,
-    );
+        });
+    }, 0);
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      window.clearTimeout(startTimer);
     };
   }, [open, activeTab, workspaceProjectPath, trimmedQuery]);
 
@@ -361,27 +361,94 @@ export default function CommandPalette({
     [workspaceProjectPath, currentFileSearch],
   );
   const filesLoading =
-    currentFileSearch?.loading ?? (activeTab === 'files' && workspaceProjectPath !== null);
+    currentFileSearch?.loading ??
+    ((activeTab === 'files' || activeTab === 'all') && workspaceProjectPath !== null);
+
+  const shownSessionRows = useMemo(
+    () => (activeTab === 'all' ? sessionRows.slice(0, MAX_ALL_SECTION_ROWS) : sessionRows),
+    [activeTab, sessionRows],
+  );
+  const shownFileRows = useMemo(
+    () => (activeTab === 'all' ? fileRows.slice(0, MAX_ALL_SECTION_ROWS) : fileRows),
+    [activeTab, fileRows],
+  );
+  const shownTaskRows = useMemo(
+    () => (activeTab === 'all' ? taskRows.slice(0, MAX_ALL_SECTION_ROWS) : taskRows),
+    [activeTab, taskRows],
+  );
+  const shownProjectRows = useMemo(
+    () => (activeTab === 'all' ? projectRows.slice(0, MAX_ALL_SECTION_ROWS) : projectRows),
+    [activeTab, projectRows],
+  );
+
+  const allSectionSpecs = useMemo((): AllSectionSpec[] => {
+    if (activeTab !== 'all') return [];
+    return [
+      {
+        key: 'sessions' as const,
+        label: 'Sessions',
+        values: shownSessionRows.map((row) => paletteValue('session', row.session.path)),
+        truncated: sessionRows.length > shownSessionRows.length,
+      },
+      {
+        key: 'files' as const,
+        label: 'Files',
+        values: shownFileRows.map((file) => paletteValue('file', file)),
+        truncated: fileRows.length > shownFileRows.length,
+      },
+      {
+        key: 'tasks' as const,
+        label: 'Tasks',
+        values: shownTaskRows.map((row) => paletteValue('task', row.task.path)),
+        truncated: taskRows.length > shownTaskRows.length,
+      },
+      {
+        key: 'projects' as const,
+        label: 'Projects',
+        values: shownProjectRows.map((row) => paletteValue('project', row.project.path)),
+        truncated: projectRows.length > shownProjectRows.length,
+      },
+    ].filter((section) => section.values.length > 0);
+  }, [
+    activeTab,
+    sessionRows,
+    fileRows,
+    taskRows,
+    projectRows,
+    shownSessionRows,
+    shownFileRows,
+    shownTaskRows,
+    shownProjectRows,
+  ]);
 
   const visibleValues = useMemo(() => {
     switch (activeTab) {
+      case 'all':
+        return allSectionSpecs.flatMap((section) => section.values);
       case 'sessions':
-        return sessionRows.map((row) => `session:${row.session.path}`);
+        return shownSessionRows.map((row) => paletteValue('session', row.session.path));
       case 'files':
-        return fileRows.map((file) => `file:${file}`);
+        return shownFileRows.map((file) => paletteValue('file', file));
       case 'tasks':
-        return taskRows.map((row) => `task:${row.task.path}`);
+        return shownTaskRows.map((row) => paletteValue('task', row.task.path));
       case 'projects':
-        return projectRows.map((row) => `project:${row.project.path}`);
+        return shownProjectRows.map((row) => paletteValue('project', row.project.path));
     }
-  }, [activeTab, sessionRows, fileRows, taskRows, projectRows]);
+  }, [
+    activeTab,
+    allSectionSpecs,
+    shownSessionRows,
+    shownFileRows,
+    shownTaskRows,
+    shownProjectRows,
+  ]);
 
   const preferredSelection = useMemo(() => {
     if (activeTab !== 'sessions') return visibleValues[0] ?? '';
     if (autoSelectPrevious && !trimmedQuery) {
-      const activeValue = activeSessionPath ? `session:${activeSessionPath}` : '';
+      const activeValue = activeSessionPath ? paletteValue('session', activeSessionPath) : '';
       const previousPath = navigationBackStack[navigationBackStack.length - 1];
-      const previousValue = previousPath ? `session:${previousPath}` : '';
+      const previousValue = previousPath ? paletteValue('session', previousPath) : '';
       if (previousValue && previousValue !== activeValue && visibleValues.includes(previousValue)) {
         return previousValue;
       }
@@ -409,16 +476,21 @@ export default function CommandPalette({
 
   const selectValue = useCallback(
     (value: string) => {
-      if (value.startsWith('session:')) {
-        onSwitchSession(value.slice('session:'.length));
-      } else if (value.startsWith('file:')) {
-        onSelectFile(value.slice('file:'.length));
-      } else if (value.startsWith('task:')) {
-        onSelectTask(value.slice('task:'.length));
-      } else if (value.startsWith('project:')) {
-        onSelectProject(value.slice('project:'.length));
-      } else {
-        return;
+      const parsed = parsePaletteValue(value);
+      if (!parsed) return;
+      switch (parsed.kind) {
+        case 'session':
+          onSwitchSession(parsed.id);
+          break;
+        case 'file':
+          onSelectFile(parsed.id);
+          break;
+        case 'task':
+          onSelectTask(parsed.id);
+          break;
+        case 'project':
+          onSelectProject(parsed.id);
+          break;
       }
       onOpenChange(false);
     },
@@ -429,6 +501,7 @@ export default function CommandPalette({
     (tab: PaletteTab) => {
       setActiveTab(tab);
       setQuery('');
+      setSearchQuery('');
       setSelection('');
       setMessageHits(new Map());
       setMessagesSearching(false);
@@ -437,24 +510,16 @@ export default function CommandPalette({
         projectPath: workspaceProjectPath ?? '',
         files: [],
         error: null,
-        loading: tab === 'files' && workspaceProjectPath !== null,
+        loading: (tab === 'files' || tab === 'all') && workspaceProjectPath !== null,
       });
     },
     [workspaceProjectPath],
   );
 
-  const handleQueryChange = useCallback(
-    (nextQuery: string) => {
-      setQuery(nextQuery);
-      setSelection('');
-      if (activeTab === 'sessions') {
-        setMessageHits(new Map());
-        setMessageSearchError(null);
-        setMessagesSearching(nextQuery.trim().length > 0);
-      }
-    },
-    [activeTab],
-  );
+  const handleQueryChange = useCallback((nextQuery: string) => {
+    setQuery(nextQuery);
+    setSelection('');
+  }, []);
 
   const handleCommandKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
@@ -487,23 +552,35 @@ export default function CommandPalette({
     if (!open || !autoSelectPrevious) return;
     const handleKeyUp = (event: KeyboardEvent): void => {
       if (event.key !== 'Control' || activeTab !== 'sessions') return;
-      if (!selectedValue.startsWith('session:')) return;
+      if (parsePaletteValue(selectedValue)?.kind !== 'session') return;
       selectValue(selectedValue);
     };
     window.addEventListener('keyup', handleKeyUp);
     return () => window.removeEventListener('keyup', handleKeyUp);
   }, [open, autoSelectPrevious, activeTab, selectedValue, selectValue]);
 
+  const messagesPending = queryPending || messagesSearching;
   const emptySessionMessage =
     paletteSessions.length === 0
       ? 'No sessions yet, create a session first.'
-      : (messageSearchError ?? (messagesSearching ? 'Searching messages…' : 'No results'));
+      : messagesPending
+        ? 'Searching messages…'
+        : (messageSearchError ?? 'No results');
 
   const filesEmptyMessage = !workspaceProjectPath
     ? 'Open a project to search its files.'
-    : filesLoading
+    : filesLoading || queryPending
       ? 'Searching…'
       : (currentFileSearch?.error ?? 'No files found');
+
+  const allEmptyMessage =
+    filesLoading || messagesPending
+      ? 'Searching…'
+      : (messageSearchError ?? currentFileSearch?.error ?? 'No results');
+
+  const allErrors = [messageSearchError, currentFileSearch?.error]
+    .filter((error): error is string => error !== null && error !== undefined)
+    .join(' · ');
 
   return (
     <CommandDialog
@@ -535,7 +612,7 @@ export default function CommandPalette({
             aria-label="Search command palette"
             className="min-w-0 flex-1 bg-transparent text-lg outline-hidden placeholder:text-muted-foreground/70"
           />
-          {activeTab === 'sessions' && messagesSearching && (
+          {(activeTab === 'sessions' || activeTab === 'all') && messagesPending && (
             <SpinningIcon className="animate-[spin_1.8s_linear_infinite]">
               <IconLoader2 className="size-4 text-muted-foreground" />
             </SpinningIcon>
@@ -578,158 +655,84 @@ export default function CommandPalette({
           ref={listRef}
           className="no-scrollbar max-h-[min(52vh,460px)] scroll-py-1 overflow-x-hidden overflow-y-auto px-2 py-2"
         >
+          {activeTab === 'all' &&
+            (allSectionSpecs.length === 0 ? (
+              <CommandEmpty>{allEmptyMessage}</CommandEmpty>
+            ) : (
+              <>
+                {allErrors && (
+                  <div className="px-3 py-2 text-caption text-danger-fg">{allErrors}</div>
+                )}
+                <AllSections
+                  specs={allSectionSpecs}
+                  sessionRows={shownSessionRows}
+                  fileRows={shownFileRows}
+                  taskRows={shownTaskRows}
+                  projectRows={shownProjectRows}
+                  activeSessionPath={activeSessionPath}
+                  activeProjectPath={activeProjectPath}
+                  relativeTimeBase={relativeTimeBase}
+                  query={trimmedQuery}
+                  onSelect={selectValue}
+                />
+              </>
+            ))}
+
           {activeTab === 'sessions' &&
-            (sessionRows.length === 0 ? (
+            (shownSessionRows.length === 0 ? (
               <CommandEmpty>{emptySessionMessage}</CommandEmpty>
             ) : (
               <CommandGroup>
-                {sessionRows.map(({ session, titleResult, projectResult, messageHit }) => {
-                  const value = `session:${session.path}`;
-                  return (
-                    <CommandItem
-                      key={session.path}
-                      value={value}
-                      onSelect={() => selectValue(value)}
-                      showCheckIcon={false}
-                      className="px-3 py-2"
-                    >
-                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="min-w-0 flex-1 truncate text-body">
-                            <FuzzyText result={titleResult} fallback={session.title} />
-                          </span>
-                          <SessionStatusMark status={session.status} />
-                          {session.path === activeSessionPath && (
-                            <span className="shrink-0 text-caption text-muted-foreground">
-                              Current
-                            </span>
-                          )}
-                          <span className="shrink-0 text-caption text-muted-foreground">
-                            {formatRelativeTime(session.modified, relativeTimeBase)}
-                          </span>
-                        </div>
-                        <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
-                          <span className="shrink-0">
-                            <FuzzyText result={projectResult} fallback={session.projectName} />
-                          </span>
-                        </span>
-                        {messageHit && (
-                          <span className="line-clamp-2 min-w-0 text-caption text-muted-foreground">
-                            <span className="font-medium text-foreground">
-                              {messageHit.role === 'user' ? 'You' : 'Assistant'}
-                            </span>
-                            : <SnippetText snippet={messageHit.snippet} query={trimmedQuery} />
-                          </span>
-                        )}
-                      </div>
-                    </CommandItem>
-                  );
-                })}
+                {shownSessionRows.map((row) => (
+                  <SessionOption
+                    key={row.session.path}
+                    row={row}
+                    activeSessionPath={activeSessionPath}
+                    relativeTimeBase={relativeTimeBase}
+                    query={trimmedQuery}
+                    onSelect={selectValue}
+                  />
+                ))}
               </CommandGroup>
             ))}
 
           {activeTab === 'files' &&
-            (fileRows.length === 0 ? (
+            (shownFileRows.length === 0 ? (
               <CommandEmpty>{filesEmptyMessage}</CommandEmpty>
             ) : (
               <CommandGroup>
-                {fileRows.map((file) => {
-                  const { name, directory } = splitFilePath(file);
-                  const value = `file:${file}`;
-                  return (
-                    <CommandItem
-                      key={file}
-                      value={value}
-                      onSelect={() => selectValue(value)}
-                      showCheckIcon={false}
-                      className="px-3 py-1.5"
-                    >
-                      <FileIcon path={file} />
-                      <span className="min-w-0 flex-1 truncate text-body">{name}</span>
-                      {directory && (
-                        <span className="max-w-[45%] shrink-0 truncate text-caption text-muted-foreground">
-                          {directory}
-                        </span>
-                      )}
-                    </CommandItem>
-                  );
-                })}
+                {shownFileRows.map((file) => (
+                  <FileOption key={file} file={file} onSelect={selectValue} />
+                ))}
               </CommandGroup>
             ))}
 
           {activeTab === 'tasks' &&
-            (taskRows.length === 0 ? (
+            (shownTaskRows.length === 0 ? (
               <CommandEmpty>{tasks.length === 0 ? 'No tasks yet.' : 'No results'}</CommandEmpty>
             ) : (
               <CommandGroup>
-                {taskRows.map(({ task, result }) => {
-                  const value = `task:${task.path}`;
-                  return (
-                    <CommandItem
-                      key={task.path}
-                      value={value}
-                      onSelect={() => selectValue(value)}
-                      showCheckIcon={false}
-                      className={cn('px-3 py-2', task.hidden && 'opacity-60')}
-                    >
-                      <div className="flex min-w-0 flex-1 items-center gap-2">
-                        {task.emoji === null ? (
-                          <IconListCheck className="size-4 shrink-0 text-muted-foreground" />
-                        ) : (
-                          <span className="size-4 shrink-0 text-center leading-none">
-                            {task.emoji}
-                          </span>
-                        )}
-                        <div className="flex min-w-0 flex-1 flex-col gap-0">
-                          <span className="min-w-0 flex-1 truncate text-body">
-                            <FuzzyText result={result} fallback={task.name} />
-                          </span>
-                          <span className="text-caption text-muted-foreground">
-                            {task.hidden ? 'Hidden task' : 'Task'}
-                          </span>
-                        </div>
-                        {task.hidden && (
-                          <IconEyeOff className="size-4 shrink-0 text-muted-foreground" />
-                        )}
-                      </div>
-                    </CommandItem>
-                  );
-                })}
+                {shownTaskRows.map((row) => (
+                  <TaskOption key={row.task.path} row={row} onSelect={selectValue} />
+                ))}
               </CommandGroup>
             ))}
 
           {activeTab === 'projects' &&
-            (projectRows.length === 0 ? (
+            (shownProjectRows.length === 0 ? (
               <CommandEmpty>
                 {recentProjects.length === 0 ? 'No projects yet.' : 'No results'}
               </CommandEmpty>
             ) : (
               <CommandGroup>
-                {projectRows.map(({ project, nameResult, pathResult }) => {
-                  const value = `project:${project.path}`;
-                  return (
-                    <CommandItem
-                      key={project.path}
-                      value={value}
-                      onSelect={() => selectValue(value)}
-                      showCheckIcon={false}
-                      className="px-3 py-2"
-                    >
-                      <IconFolder className="size-4 shrink-0 text-muted-foreground" />
-                      <div className="flex min-w-0 flex-1 flex-col gap-0">
-                        <span className="min-w-0 flex-1 truncate text-body">
-                          <FuzzyText result={nameResult} fallback={project.name} />
-                        </span>
-                        <span className="min-w-0 truncate text-caption text-muted-foreground">
-                          <FuzzyText result={pathResult} fallback={project.path} />
-                        </span>
-                      </div>
-                      {project.path === activeProjectPath && (
-                        <span className="shrink-0 text-caption text-muted-foreground">Current</span>
-                      )}
-                    </CommandItem>
-                  );
-                })}
+                {shownProjectRows.map((row) => (
+                  <ProjectOption
+                    key={row.project.path}
+                    row={row}
+                    activeProjectPath={activeProjectPath}
+                    onSelect={selectValue}
+                  />
+                ))}
               </CommandGroup>
             ))}
         </CommandList>

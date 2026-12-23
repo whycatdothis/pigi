@@ -238,7 +238,7 @@ function App(): React.JSX.Element {
   } = useUpdateInstall();
 
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [paletteInitialTab, setPaletteInitialTab] = useState<PaletteTab>('sessions');
+  const [paletteInitialTab, setPaletteInitialTab] = useState<PaletteTab>('all');
   const [paletteAutoPreselect, setPaletteAutoPreselect] = useState(false);
   // A fresh key per open resets the query and lands on the requested tab.
   const [paletteKey, setPaletteKey] = useState(0);
@@ -1415,7 +1415,7 @@ function App(): React.JSX.Element {
         useAppStore.getState().toggleSidebar();
       },
       'navigation.openPalette': () => {
-        openPalette('sessions');
+        openPalette('all');
       },
       'navigation.openSwitcher': () => {
         openPalette('sessions');
