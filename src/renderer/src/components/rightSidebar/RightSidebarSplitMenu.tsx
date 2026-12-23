@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { superellipseRectPath } from '../../lib/squirclePath';
 import { SplitResizeIcon } from '../panelIcon';
-import { Popover, PopoverAnchor, PopoverContent } from '../ui/popover';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 
 /** Right-sidebar share of the width beside the app sidebar; the left side takes the rest. */
 interface PanelSplit {
@@ -20,8 +20,8 @@ const PANEL_SPLITS: PanelSplit[] = [
 /** Time to cross the gap between the button and the popup before it closes. */
 const CLOSE_DELAY_MS = 160;
 
-const PREVIEW_FRAME = { x: 1, y: 2.5, width: 24, height: 13, radius: 2.5 };
-const PREVIEW_PANES = { x: 3, y: 4.5, width: 20, height: 9, radius: 1 };
+const PREVIEW_FRAME = { x: 3, y: 2.5, width: 20, height: 13, radius: 2.5 };
+const PREVIEW_PANES = { x: 5, y: 4.5, width: 16, height: 9, radius: 1 };
 const PREVIEW_GAP = 2;
 const PREVIEW_FRAME_PATH = superellipseRectPath(PREVIEW_FRAME);
 
@@ -82,26 +82,24 @@ export const RightSidebarSplitMenu = memo(function RightSidebarSplitMenu({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverAnchor asChild>
+      <PopoverTrigger asChild>
         <button
           type="button"
           aria-label="Split width"
-          aria-expanded={open}
           onPointerEnter={openNow}
           onPointerLeave={scheduleClose}
-          onClick={openNow}
           className="flex size-7 shrink-0 items-center justify-center rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [-webkit-app-region:no-drag]"
         >
           <SplitResizeIcon />
         </button>
-      </PopoverAnchor>
+      </PopoverTrigger>
       <PopoverContent
         align="end"
         sideOffset={8}
         onPointerEnter={cancelClose}
         onPointerLeave={scheduleClose}
         onOpenAutoFocus={(event) => event.preventDefault()}
-        className="w-fit flex-col gap-1 p-2"
+        className="w-fit flex-row gap-1 p-2"
       >
         {PANEL_SPLITS.map((split) => (
           <button
