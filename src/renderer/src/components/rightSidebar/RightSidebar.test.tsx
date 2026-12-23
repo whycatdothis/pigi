@@ -100,10 +100,10 @@ describe('RightSidebar header controls', () => {
     expect(useAppStore.getState().rightSidebarOpen).toBe(false);
   });
 
-  it('opens the four width presets on hover and applies the one clicked', async () => {
+  it('opens the four width presets on click and applies the one clicked', async () => {
     const onSelectSplit = vi.fn();
     render(<RightSidebar contentRef={{ current: null }} onSelectSplit={onSelectSplit} />);
-    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Split width' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Split width' }));
 
     for (const label of [
       'Left 2/3, right 1/3',
