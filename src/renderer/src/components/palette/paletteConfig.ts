@@ -19,6 +19,9 @@ export const MAX_TASK_ROWS = 50;
 export const MAX_PROJECT_ROWS = 50;
 export const FILE_SEARCH_DEBOUNCE_MS = 70;
 export const MESSAGE_SEARCH_DEBOUNCE_MS = 120;
+export const MESSAGE_SEARCH_SHORT_DEBOUNCE_MS = 250;
+export const MESSAGE_INDEX_POLL_MS = 200;
+export const MESSAGE_INDEX_POLL_MAX_MS = 1000;
 export const COMMAND_LIST_ID = 'command-palette-list';
 
 export function splitFilePath(path: string): { name: string; directory: string } {

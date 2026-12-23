@@ -9,14 +9,13 @@ import {
   SettingsManager,
   VERSION,
 } from '@earendil-works/pi-coding-agent';
-import { createReadStream } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { createInterface } from 'node:readline';
 import type {
   PiSessionInfo,
   SessionWorkerCommand,
   SessionWorkerResponse,
+  SearchSessionMessagesCommand,
   ThinkingLevel,
 } from '../../shared/ipcContract';
 import { promptTitle } from '../../shared/chatAttachments';
@@ -35,11 +34,7 @@ import { isSubagentSession } from './subagentMarker';
 import { readSideChatInfo } from './sideChatMarker';
 import { resolveProjectTrust } from './projectTrust';
 import { collectCacheWarmEntries } from './sessionEntries';
-import {
-  findSessionMessageMatch,
-  parseSearchableMessage,
-  type SearchableSessionMessage,
-} from './sessionMessageSearch';
+import { SessionSearchIndex } from './sessionSearchIndex';
 
 function sendToMain(response: SessionWorkerResponse): void {
   process.parentPort?.postMessage(response);
@@ -442,120 +437,37 @@ function readProjectSessionsOnce(
 // =============================================================================
 // Session message search
 //
-// Extracted chat text is a few megabytes for a sessions directory measured in
-// hundreds of megabytes (thinking blocks and tool output dominate the files and
-// are not message prose). Keep it per file, keyed by stat, and rescan only the
-// files a turn touched. Requests queue behind one indexing run so a warm-up and
-// the first query share the work instead of parsing every file twice.
+// The SQLite FTS index lives on disk across workers and app restarts; the
+// worker only owns the connection and the active-session scope for this run.
 // =============================================================================
 
-interface CachedSessionSearch {
-  mtimeMs: number;
-  size: number;
-  messages: SearchableSessionMessage[];
-}
+let sessionSearchIndex: SessionSearchIndex | null = null;
+process.on('exit', () => sessionSearchIndex?.close());
 
-const sessionSearchCache = new Map<string, CachedSessionSearch>();
-const SEARCH_INDEX_CONCURRENCY = 4;
-/** A repeat query within this window reuses the last directory check. */
-const SESSION_SEARCH_STAT_FRESHNESS_MS = 1000;
-let sessionSearchIndexRun: Promise<void> = Promise.resolve();
-let sessionSearchIndexInFlight: { key: string; promise: Promise<void> } | null = null;
-let lastIndexedKey = '';
-let lastIndexedAt = 0;
-
-async function readSearchableMessages(sessionPath: string): Promise<SearchableSessionMessage[]> {
-  const messages: SearchableSessionMessage[] = [];
-  const lines = createInterface({
-    input: createReadStream(sessionPath, { encoding: 'utf8' }),
-    crlfDelay: Infinity,
-  });
-  try {
-    for await (const line of lines) {
-      const message = parseSearchableMessage(line);
-      if (message) messages.push(message);
-    }
-  } finally {
-    lines.close();
+function getSessionSearchIndex(indexPath: string): SessionSearchIndex {
+  if (sessionSearchIndex && sessionSearchIndex.path !== indexPath) {
+    sessionSearchIndex.close();
+    sessionSearchIndex = null;
   }
-  return messages;
+  if (!sessionSearchIndex) sessionSearchIndex = new SessionSearchIndex(indexPath);
+  return sessionSearchIndex;
 }
 
-async function indexSessionPaths(sessionPaths: string[]): Promise<void> {
-  let next = 0;
-  const run = async (): Promise<void> => {
-    while (next < sessionPaths.length) {
-      const sessionPath = sessionPaths[next++];
-      if (!sessionPath) continue;
-      try {
-        const stats = await stat(sessionPath);
-        const cached = sessionSearchCache.get(sessionPath);
-        if (cached && cached.mtimeMs === stats.mtimeMs && cached.size === stats.size) {
-          continue;
-        }
-        sessionSearchCache.set(sessionPath, {
-          mtimeMs: stats.mtimeMs,
-          size: stats.size,
-          messages: await readSearchableMessages(sessionPath),
-        });
-      } catch {
-        sessionSearchCache.delete(sessionPath);
-      }
-    }
-  };
-  const workers = Math.min(SEARCH_INDEX_CONCURRENCY, sessionPaths.length);
-  await Promise.all(Array.from({ length: workers }, run));
-}
-
-function ensureSessionSearchIndex(sessionPaths: string[]): Promise<void> {
-  const unique = [...new Set(sessionPaths.filter((path) => path.length > 0))];
-  const key = unique.join('\0');
-  if (sessionSearchIndexInFlight?.key === key) return sessionSearchIndexInFlight.promise;
-  if (key === lastIndexedKey && Date.now() - lastIndexedAt < SESSION_SEARCH_STAT_FRESHNESS_MS) {
-    return sessionSearchIndexRun;
-  }
-  const indexRun = sessionSearchIndexRun.then(async () => {
-    await indexSessionPaths(unique);
-    lastIndexedKey = key;
-    lastIndexedAt = Date.now();
-  });
-  sessionSearchIndexRun = indexRun.catch(() => {});
-  const entry = { key, promise: indexRun };
-  sessionSearchIndexInFlight = entry;
-  const clearInFlight = (): void => {
-    if (sessionSearchIndexInFlight === entry) sessionSearchIndexInFlight = null;
-  };
-  void indexRun.then(clearInFlight, clearInFlight);
-  return indexRun;
-}
-
-async function searchSessionMessages(
-  requestId: string,
-  sessionPaths: string[],
-  rawQuery: string,
-): Promise<void> {
-  const query = rawQuery.trim().toLowerCase();
+async function searchSessionMessages(command: SearchSessionMessagesCommand): Promise<void> {
   try {
-    await ensureSessionSearchIndex(sessionPaths);
-    const hits = [];
-    if (query) {
-      for (const sessionPath of new Set(sessionPaths)) {
-        const entry = sessionSearchCache.get(sessionPath);
-        if (!entry) continue;
-        const match = findSessionMessageMatch(entry.messages, query);
-        if (match) hits.push({ sessionPath, ...match });
-      }
-    }
+    const index = getSessionSearchIndex(command.indexPath);
+    const result = await index.search(command.sessionPaths, command.query);
     sendToMain({
       type: 'session_message_search_result',
-      requestId,
+      requestId: command.requestId,
       success: true,
-      hits,
+      hits: result.hits,
+      indexing: result.indexing,
     });
   } catch (error) {
     sendToMain({
       type: 'session_message_search_result',
-      requestId,
+      requestId: command.requestId,
       success: false,
       error: error instanceof Error ? error.message : String(error),
     });
@@ -634,7 +546,7 @@ async function handleCommand(command: SessionWorkerCommand): Promise<void> {
       break;
     }
     case 'search_session_messages': {
-      await searchSessionMessages(command.requestId, command.sessionPaths, command.query);
+      await searchSessionMessages(command);
       break;
     }
     case 'read_session_messages': {

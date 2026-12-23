@@ -84,7 +84,7 @@ interface PiApi {
     limit?: number,
   ) => Promise<ProjectFileSearchResult>;
   searchSessionMessages: (
-    sessionPaths: string[],
+    sessionPaths: string[] | null,
     query: string,
   ) => Promise<SessionMessageSearchResult>;
   completePath: (cwd: string, token: string) => Promise<PathCompletionResult>;

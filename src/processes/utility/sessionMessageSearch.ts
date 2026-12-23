@@ -6,6 +6,8 @@
  * to keep in memory for every session.
  */
 
+import { findTextMatchRange } from '../../shared/sessionSearchText';
+
 export interface SearchableSessionMessage {
   role: 'user' | 'assistant';
   text: string;
@@ -65,37 +67,25 @@ export function extractSearchableMessages(raw: string): SearchableSessionMessage
   return messages;
 }
 
-/**
- * Maps a match range in the lowercased text back to the original text.
- * `toLowerCase()` can change UTF-16 length (İ → i̇), so a length difference
- * needs a code-point map instead of assuming the indexes line up.
- */
-function originalRange(
-  text: string,
-  matchIndex: number,
-  matchLength: number,
-): { start: number; end: number } {
-  const starts: number[] = [];
-  const ends: number[] = [];
-  let offset = 0;
-  for (const character of text) {
-    const lower = character.toLowerCase();
-    for (let unit = 0; unit < lower.length; unit++) {
-      starts.push(offset);
-      ends.push(offset + character.length);
-    }
-    offset += character.length;
-  }
-  const start = starts[matchIndex] ?? 0;
-  const end = ends[matchIndex + matchLength - 1] ?? text.length;
-  return { start, end: Math.max(end, start) };
-}
-
 function buildSnippet(text: string, start: number, end: number): string {
   const snippetStart = Math.max(0, start - SNIPPET_RADIUS);
   const snippetEnd = Math.min(text.length, end + SNIPPET_RADIUS);
   const body = text.slice(snippetStart, snippetEnd).replace(/\s+/g, ' ').trim();
   return `${snippetStart > 0 ? '…' : ''}${body}${snippetEnd < text.length ? '…' : ''}`;
+}
+
+/** Match one message and build the highlighted context snippet around the query. */
+export function matchMessageText(
+  role: SessionMessageMatch['role'],
+  text: string,
+  queryLower: string,
+): SessionMessageMatch | null {
+  const range = findTextMatchRange(text, text.toLowerCase(), queryLower);
+  if (!range) return null;
+  return {
+    role,
+    snippet: buildSnippet(text, range.start, range.end),
+  };
 }
 
 /** Latest message containing the lowercased query, or null. */
@@ -107,16 +97,8 @@ export function findSessionMessageMatch(
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index];
     if (!message) continue;
-    const matchIndex = message.textLower.indexOf(queryLower);
-    if (matchIndex === -1) continue;
-    const range =
-      message.textLower.length === message.text.length
-        ? { start: matchIndex, end: matchIndex + queryLower.length }
-        : originalRange(message.text, matchIndex, queryLower.length);
-    return {
-      role: message.role,
-      snippet: buildSnippet(message.text, range.start, range.end),
-    };
+    const match = matchMessageText(message.role, message.text, queryLower);
+    if (match) return match;
   }
   return null;
 }

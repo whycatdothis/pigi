@@ -1,4 +1,5 @@
 import { IconLoader2 } from '@tabler/icons-react';
+import { findTextMatchRange } from '../../../../shared/sessionSearchText';
 import type { PaletteSession } from './paletteSessions';
 import { SpinningIcon } from '../ui/spinningIcon';
 
@@ -13,7 +14,7 @@ export function FuzzyText({
   const highlighted = result.highlight((match, index) => (
     <span
       key={index}
-      className="rounded-inline bg-accent-subtle px-0.5 font-medium text-foreground"
+      className="rounded-inline bg-accent-subtle px-0.5 font-medium text-[var(--system-accent)]"
     >
       {match}
     </span>
@@ -29,16 +30,16 @@ export function SnippetText({
   snippet: string;
   query: string;
 }): React.JSX.Element {
-  const trimmed = query.trim().replace(/\s+/g, ' ');
-  const index = trimmed ? snippet.toLowerCase().indexOf(trimmed.toLowerCase()) : -1;
-  if (index === -1) return <>{snippet}</>;
+  const trimmed = query.trim().replace(/\s+/g, ' ').toLowerCase();
+  const range = findTextMatchRange(snippet, snippet.toLowerCase(), trimmed);
+  if (!range) return <>{snippet}</>;
   return (
     <>
-      {snippet.slice(0, index)}
-      <span className="rounded-inline bg-accent-subtle px-0.5 font-medium text-foreground">
-        {snippet.slice(index, index + trimmed.length)}
+      {snippet.slice(0, range.start)}
+      <span className="rounded-inline bg-accent-subtle px-0.5 font-medium text-[var(--system-accent)]">
+        {snippet.slice(range.start, range.end)}
       </span>
-      {snippet.slice(index + trimmed.length)}
+      {snippet.slice(range.end)}
     </>
   );
 }

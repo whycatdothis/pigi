@@ -9,6 +9,7 @@
 ### Changed
 
 - `⌘P` opens the command palette on its Files tab, while `Ctrl+Tab` reuses it to switch back to the previous session.
+- Session message search now uses a persistent on-disk SQLite full-text index, so repeated searches stay fast across app restarts and much larger session histories.
 
 ## [0.6.35] - 2026-12-22
 

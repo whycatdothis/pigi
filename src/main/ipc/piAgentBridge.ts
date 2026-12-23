@@ -8,12 +8,14 @@
  *
  * After port handshake, main is NOT in the data path.
  */
-import { ipcMain, MessageChannelMain } from 'electron';
+import { app, ipcMain, MessageChannelMain } from 'electron';
+import { join } from 'node:path';
 import { getMainWindow } from '../windows/createMainWindow';
 import { createSessionWorkerProcess } from '../processes/createPiAgentProcess';
 import { initializeShellEnv } from '../processes/shellEnvResolver';
 import { canonicalizePathCase } from '../pathCase';
 import { PiAgentProcessPool } from './piAgentProcessPool';
+import { SESSION_SEARCH_DATABASE_FILE, SessionSearchDispatcher } from './sessionSearchRequest';
 import {
   PiChannel,
   type CacheWarmEntry,
@@ -99,12 +101,15 @@ const SEARCH_SESSION_MESSAGES_REQUEST: SessionWorkerRequest<
 > = {
   idPrefix: 'search-session-messages',
   timeoutError: 'search session messages timed out',
-  // The first search builds the in-memory index by reading every listed
-  // session file once; later searches only re-read files a turn touched.
   timeoutMs: 30000,
   read: (reply) =>
-    reply.success ? { success: true, hits: reply.hits } : { success: false, error: reply.error },
+    reply.success
+      ? { success: true, hits: reply.hits, indexing: reply.indexing }
+      : { success: false, error: reply.error },
 };
+
+const sessionSearchDispatcher = new SessionSearchDispatcher();
+let sessionSearchScopeWorker: Electron.UtilityProcess | null = null;
 
 /** Reads and writes share one reply shape, so they share one kind. */
 const PI_SETTINGS_REQUEST: SessionWorkerRequest<PiSettingsResult, PiSettingsResult> = {
@@ -164,13 +169,13 @@ type SessionWorkerRequestCommand = Exclude<SessionWorkerCommand, { type: 'reload
  */
 async function requestFromSessionWorker<TReply, TResult>(
   definition: SessionWorkerRequest<TReply, TResult>,
-  build: (requestId: string) => SessionWorkerRequestCommand,
+  build: (requestId: string, proc: Electron.UtilityProcess) => SessionWorkerRequestCommand,
 ): Promise<TResult> {
   const proc = await ensureSessionWorker();
   if (!proc) {
     return failureResult<TResult>('session worker process not available');
   }
-  const command = build(`${definition.idPrefix}-${++sessionWorkerRequestId}`);
+  const command = build(`${definition.idPrefix}-${++sessionWorkerRequestId}`, proc);
   return new Promise<TResult>((resolve) => {
     const timer = setTimeout(() => {
       pendingSessionWorkerRequests.delete(command.requestId);
@@ -343,6 +348,7 @@ function spawnSessionWorkerProcess(): void {
   proc.on('exit', () => {
     if (sessionWorkerProcess === proc) {
       sessionWorkerProcess = null;
+      if (sessionSearchScopeWorker === proc) sessionSearchScopeWorker = null;
       // The cache is kept: it is the last known catalog and stays valid until
       // the respawned worker publishes (a respawned worker reloads the
       // catalog on startup, so recovery needs no coordination here).
@@ -674,27 +680,38 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(
     PiChannel.SearchSessionMessages,
-    async (_e, sessionPaths: unknown, query: unknown) => {
-      if (
-        !Array.isArray(sessionPaths) ||
-        sessionPaths.some((path) => typeof path !== 'string' || path.length === 0)
-      ) {
-        return { success: false, error: 'sessionPaths must be an array of non-empty strings' };
-      }
-      const uniquePaths = [...new Set(sessionPaths)];
-      if (uniquePaths.length > 5000) {
-        return { success: false, error: 'sessionPaths must contain at most 5000 paths' };
-      }
-      if (typeof query !== 'string' || query.length > 500) {
-        return { success: false, error: 'query must be a string of at most 500 characters' };
-      }
-      return requestFromSessionWorker(SEARCH_SESSION_MESSAGES_REQUEST, (requestId) => ({
-        type: 'search_session_messages',
-        requestId,
-        sessionPaths: uniquePaths,
+    async (_e, sessionPaths: unknown, query: unknown) =>
+      sessionSearchDispatcher.dispatch(
+        sessionPaths,
         query,
-      }));
-    },
+        join(app.getPath('userData'), SESSION_SEARCH_DATABASE_FILE),
+        async (pathsToSend, storedPaths, searchQuery, indexPath) => {
+          try {
+            const result = await requestFromSessionWorker(
+              SEARCH_SESSION_MESSAGES_REQUEST,
+              (requestId, proc) => {
+                let pathsForWorker = pathsToSend;
+                if (pathsForWorker === null && sessionSearchScopeWorker !== proc) {
+                  pathsForWorker = storedPaths;
+                }
+                sessionSearchScopeWorker = proc;
+                return {
+                  type: 'search_session_messages',
+                  requestId,
+                  indexPath,
+                  sessionPaths: pathsForWorker,
+                  query: searchQuery,
+                };
+              },
+            );
+            if (!result.success) sessionSearchScopeWorker = null;
+            return result;
+          } catch (error) {
+            sessionSearchScopeWorker = null;
+            throw error;
+          }
+        },
+      ),
   );
 
   ipcMain.handle(PiChannel.ReadSessionMessages, async (_e, sessionPath: string) => {

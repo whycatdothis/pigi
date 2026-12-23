@@ -34,7 +34,10 @@ import {
   MAX_PROJECT_ROWS,
   MAX_SESSION_ROWS,
   MAX_TASK_ROWS,
+  MESSAGE_INDEX_POLL_MAX_MS,
+  MESSAGE_INDEX_POLL_MS,
   MESSAGE_SEARCH_DEBOUNCE_MS,
+  MESSAGE_SEARCH_SHORT_DEBOUNCE_MS,
   PALETTE_TABS,
   placeholderFor,
   splitFilePath,
@@ -42,6 +45,8 @@ import {
 } from './paletteConfig';
 
 export type { PaletteTab } from './paletteConfig';
+
+let syncedSearchPathsKey = '';
 
 interface SessionRow {
   session: PaletteSession;
@@ -153,19 +158,31 @@ export default function CommandPalette({
   // query rarely waits for the scan without reading files for a Files-tab open.
   useEffect(() => {
     if (!open || activeTab !== 'sessions' || sessionPaths.length === 0) return;
-    void window.piApi.searchSessionMessages(sessionPaths, '').catch(() => {});
-  }, [open, activeTab, sessionPaths]);
+    if (syncedSearchPathsKey === sessionPathsKey) return;
+    const key = sessionPathsKey;
+    syncedSearchPathsKey = key;
+    void window.piApi
+      .searchSessionMessages(sessionPaths, '')
+      .then((result) => {
+        if (!result.success && syncedSearchPathsKey === key) syncedSearchPathsKey = '';
+      })
+      .catch(() => {
+        if (syncedSearchPathsKey === key) syncedSearchPathsKey = '';
+      });
+  }, [open, activeTab, sessionPaths, sessionPathsKey]);
 
   useEffect(() => {
     if (!open || activeTab !== 'sessions' || !trimmedQuery) return;
     let cancelled = false;
-    const timer = window.setTimeout(() => {
+    let timer = 0;
+    let pollDelay = MESSAGE_INDEX_POLL_MS;
+    const run = (): void => {
       if (cancelled) return;
       const requestId = ++messageRequestIdRef.current;
       setMessagesSearching(true);
       setMessageSearchError(null);
       window.piApi
-        .searchSessionMessages(sessionPaths, trimmedQuery)
+        .searchSessionMessages(null, trimmedQuery)
         .then((result) => {
           if (cancelled || messageRequestIdRef.current !== requestId) return;
           if (result.success) {
@@ -173,8 +190,12 @@ export default function CommandPalette({
             for (const hit of result.hits) hits.set(hit.sessionPath, hit);
             startTransition(() => {
               setMessageHits(hits);
-              setMessagesSearching(false);
+              setMessagesSearching(Boolean(result.indexing));
             });
+            if (result.indexing) {
+              timer = window.setTimeout(run, pollDelay);
+              pollDelay = Math.min(pollDelay * 2, MESSAGE_INDEX_POLL_MAX_MS);
+            }
           } else {
             setMessageHits(new Map());
             setMessageSearchError(result.error);
@@ -187,7 +208,12 @@ export default function CommandPalette({
           setMessageSearchError('Unable to search session messages');
           setMessagesSearching(false);
         });
-    }, MESSAGE_SEARCH_DEBOUNCE_MS);
+    };
+    const delay =
+      Array.from(trimmedQuery).length >= 3
+        ? MESSAGE_SEARCH_DEBOUNCE_MS
+        : MESSAGE_SEARCH_SHORT_DEBOUNCE_MS;
+    timer = window.setTimeout(run, delay);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);

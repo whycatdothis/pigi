@@ -362,7 +362,7 @@ const piApi = {
 
   /** Full-text search across the listed sessions' user and assistant messages. */
   searchSessionMessages: (
-    sessionPaths: string[],
+    sessionPaths: string[] | null,
     query: string,
   ): Promise<SessionMessageSearchResult> =>
     ipcRenderer.invoke(PiChannel.SearchSessionMessages, sessionPaths, query),

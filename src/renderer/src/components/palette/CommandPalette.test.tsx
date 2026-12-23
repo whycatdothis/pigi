@@ -174,9 +174,35 @@ describe('CommandPalette', () => {
     expect(option).toHaveAttribute('aria-selected', 'true');
     expect(option).toHaveTextContent('You: a message with needle inside');
     expect(option.querySelector('.bg-accent-subtle')).toHaveTextContent('needle');
+    expect(searchSessionMessages).toHaveBeenCalledWith(null, 'needle');
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(onSwitchSession).toHaveBeenCalledWith('/sessions/a.jsonl');
+  });
+
+  it('highlights a unicode match without shifting the highlighted range', async () => {
+    searchSessionMessages.mockImplementation((_paths: string[] | null, query: string) =>
+      Promise.resolve(
+        query
+          ? {
+              success: true,
+              indexing: false,
+              hits: [
+                {
+                  sessionPath: '/sessions/a.jsonl',
+                  snippet: 'İstanbul notes',
+                  role: 'user',
+                },
+              ],
+            }
+          : { success: true, indexing: false, hits: [] },
+      ),
+    );
+    renderPalette();
+    const input = screen.getByPlaceholderText('Search sessions and all messages…');
+    fireEvent.change(input, { target: { value: 'i̇stanbul' } });
+    const option = await screen.findByRole('option', { name: /İstanbul/ });
+    expect(option.querySelector('.bg-accent-subtle')).toHaveTextContent('İstanbul');
   });
 
   it('searches tasks in the tasks tab and preselects the match', async () => {

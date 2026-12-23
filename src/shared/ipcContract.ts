@@ -375,7 +375,7 @@ export interface SessionMessageHit {
 }
 
 export type SessionMessageSearchResult =
-  | { success: true; hits: SessionMessageHit[] }
+  | { success: true; hits: SessionMessageHit[]; indexing: boolean }
   | { success: false; error: string };
 
 export interface ProjectSessionsChunk {
@@ -968,7 +968,9 @@ export interface ReadSessionMessagesCommand {
 export interface SearchSessionMessagesCommand {
   type: 'search_session_messages';
   requestId: string;
-  sessionPaths: string[];
+  indexPath: string;
+  /** Present when the caller's session list changed (or the worker is new). */
+  sessionPaths: string[] | null;
   query: string;
 }
 
