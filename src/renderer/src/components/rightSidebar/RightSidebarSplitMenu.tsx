@@ -1,12 +1,7 @@
-import { memo } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { superellipseRectPath } from '../../lib/squirclePath';
 import { SplitResizeIcon } from '../panelIcon';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../ui/dropdown-menu';
+import { Popover, PopoverAnchor, PopoverContent } from '../ui/popover';
 
 /** Right-sidebar share of the width beside the app sidebar; the left side takes the rest. */
 interface PanelSplit {
@@ -22,6 +17,9 @@ const PANEL_SPLITS: PanelSplit[] = [
   { id: 'right-full', label: 'Right full width', rightFraction: 1 },
 ];
 
+/** Time to cross the gap between the button and the popup before it closes. */
+const CLOSE_DELAY_MS = 160;
+
 const PREVIEW_FRAME = { x: 1, y: 2.5, width: 24, height: 13, radius: 2.5 };
 const PREVIEW_PANES = { x: 3, y: 4.5, width: 20, height: 9, radius: 1 };
 const PREVIEW_GAP = 2;
@@ -35,8 +33,8 @@ function SplitPreview({ rightFraction }: { rightFraction: number }): React.JSX.E
   const rightWidth = paneTotal * rightFraction;
   const rightX = PREVIEW_PANES.x + leftWidth + (leftWidth > 0 ? PREVIEW_GAP : 0);
   return (
-    <svg viewBox="0 0 26 18" fill="none" aria-hidden className="size-5 shrink-0">
-      <path d={PREVIEW_FRAME_PATH} stroke="currentColor" strokeWidth="1.5" />
+    <svg viewBox="0 0 26 18" fill="none" aria-hidden className="h-7 w-10 shrink-0">
+      <path d={PREVIEW_FRAME_PATH} stroke="currentColor" strokeWidth="1" />
       {leftWidth > 0 && (
         <path
           d={superellipseRectPath({ ...PREVIEW_PANES, width: leftWidth })}
@@ -58,30 +56,69 @@ export const RightSidebarSplitMenu = memo(function RightSidebarSplitMenu({
 }: {
   onSelect: (rightFraction: number) => void;
 }): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const cancelClose = useCallback((): void => {
+    if (closeTimerRef.current === null) return;
+    window.clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = null;
+  }, []);
+
+  const scheduleClose = useCallback((): void => {
+    cancelClose();
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setOpen(false);
+    }, CLOSE_DELAY_MS);
+  }, [cancelClose]);
+
+  useEffect(() => cancelClose, [cancelClose]);
+
+  const openNow = useCallback((): void => {
+    cancelClose();
+    setOpen(true);
+  }, [cancelClose]);
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverAnchor asChild>
         <button
           type="button"
           aria-label="Split width"
-          title="Split width"
+          aria-expanded={open}
+          onPointerEnter={openNow}
+          onPointerLeave={scheduleClose}
+          onClick={openNow}
           className="flex size-7 shrink-0 items-center justify-center rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [-webkit-app-region:no-drag]"
         >
           <SplitResizeIcon />
         </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
+      </PopoverAnchor>
+      <PopoverContent
         align="end"
-        sideOffset={6}
-        className="menu-content w-fit min-w-0 bg-popover/50 backdrop-blur-md"
+        sideOffset={8}
+        onPointerEnter={cancelClose}
+        onPointerLeave={scheduleClose}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        className="w-fit flex-row gap-1 p-2"
       >
         {PANEL_SPLITS.map((split) => (
-          <DropdownMenuItem key={split.id} onSelect={() => onSelect(split.rightFraction)}>
+          <button
+            key={split.id}
+            type="button"
+            aria-label={split.label}
+            title={split.label}
+            onClick={() => {
+              setOpen(false);
+              onSelect(split.rightFraction);
+            }}
+            className="flex items-center justify-center rounded-control p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
             <SplitPreview rightFraction={split.rightFraction} />
-            {split.label}
-          </DropdownMenuItem>
+          </button>
         ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverContent>
+    </Popover>
   );
 });

@@ -100,22 +100,22 @@ describe('RightSidebar header controls', () => {
     expect(useAppStore.getState().rightSidebarOpen).toBe(false);
   });
 
-  it('offers the four width presets as fractions of the width beside the app sidebar', async () => {
+  it('opens the four width presets on hover and applies the one clicked', async () => {
     const onSelectSplit = vi.fn();
     render(<RightSidebar contentRef={{ current: null }} onSelectSplit={onSelectSplit} />);
-    const trigger = screen.getByRole('button', { name: 'Split width' });
-    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
-    fireEvent.click(trigger);
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Split width' }));
 
-    const items = await screen.findAllByRole('menuitem');
-    expect(items.map((item) => item.textContent)).toEqual([
+    for (const label of [
       'Left 2/3, right 1/3',
       'Split evenly',
       'Left 1/3, right 2/3',
       'Right full width',
-    ]);
+    ]) {
+      expect(await screen.findByRole('button', { name: label })).toBeInTheDocument();
+    }
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(/\S/);
 
-    fireEvent.click(items[2]);
+    fireEvent.click(screen.getByRole('button', { name: 'Left 1/3, right 2/3' }));
     expect(onSelectSplit).toHaveBeenCalledWith(2 / 3);
   });
 });
