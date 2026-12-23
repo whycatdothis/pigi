@@ -68,7 +68,7 @@ export const RightSidebarSplitMenu = memo(function RightSidebarSplitMenu({
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        sideOffset={8}
+        sideOffset={2}
         onOpenAutoFocus={(event) => event.preventDefault()}
         className="w-fit flex-row gap-1 p-2"
       >
