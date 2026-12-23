@@ -6,6 +6,7 @@ import { usePanelTabsStore } from '../../state/panelTabsStore';
 import { cn } from '../../lib/utils';
 import { PanelIcon } from '../panelIcon';
 import PanelTabBar from '../tabs/PanelTabBar';
+import { PANEL_TAB_ITEMS, panelTabIcon } from '../tabs/panelTabItems';
 import PanelTabView from '../tabs/PanelTabView';
 import { RightSidebarSplitMenu } from './RightSidebarSplitMenu';
 import { usePanelWorkspace } from '../tabs/PanelWorkspaceContext';
@@ -90,8 +91,18 @@ export default memo(function RightSidebar({
       </div>
       <div ref={contentRef} className="relative min-h-0 flex-1">
         {tabs.length === 0 && (
-          <div className="flex h-full items-center justify-center px-4 text-center text-caption text-muted-foreground">
-            Use + to open a terminal, files, git, side chat or quotes.
+          <div className="grid h-full place-content-center gap-1 px-4">
+            {PANEL_TAB_ITEMS.map(({ type, label }) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => workspace.createTab('right', type)}
+                className="flex items-center gap-2 rounded-control px-3 py-1.5 text-ui text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                {panelTabIcon({ type })}
+                <span>{label}</span>
+              </button>
+            ))}
           </div>
         )}
         {tabs.map((tab) => (

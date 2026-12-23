@@ -9,6 +9,7 @@
 
 ### Changed
 
+- An empty right sidebar offers a button for each tab type it can open instead of a hint line, so the first tab is one click away.
 - The command palette is capped at 70% of the app height instead of stretching nearly full window height.
 - Panel tabs have a minimum width so short labels no longer pack them tight, chat and side chat tabs are wider still, and a tab's close button sits on the tab's own right edge.
 - The right sidebar's toggle moves to the right sidebar's right edge while it is open, instead of staying in the chat's toolbar.

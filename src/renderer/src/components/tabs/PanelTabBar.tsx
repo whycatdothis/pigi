@@ -1,14 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import {
-  IconLoader2,
-  IconMessageCircle,
-  IconPlus,
-  IconQuote,
-  IconTerminal2,
-  IconX,
-} from '@tabler/icons-react';
-import { FolderOpen, GitBranch } from 'lucide-react';
+import { IconLoader2, IconMessageCircle, IconPlus, IconX } from '@tabler/icons-react';
 import {
   normalizeInsertIndex,
   PANEL_TAB_DRAG_MIME,
@@ -16,6 +8,7 @@ import {
   type PanelSide,
   type PanelTab,
 } from '../../lib/panelTabs';
+import { PANEL_TAB_ITEMS, panelTabIcon } from './panelTabItems';
 import { usePanelTabsStore } from '../../state/panelTabsStore';
 import { useAppStore } from '../../state/appStore';
 import { cn } from '../../lib/utils';
@@ -42,36 +35,11 @@ const TAB_CLASS_NAME = cn(
 const TAB_WIDTH_CLASS_NAME = 'min-w-36';
 const TITLED_TAB_WIDTH_CLASS_NAME = 'min-w-48 max-w-80';
 
-const TAB_ITEMS: { type: CreatablePanelTabType; label: string }[] = [
-  { type: 'terminal', label: 'Terminal' },
-  { type: 'files', label: 'Files' },
-  { type: 'git', label: 'Git' },
-  { type: 'sideChat', label: 'Side chat' },
-  { type: 'quote', label: 'Quotes' },
-];
-
-const TAB_TYPE_BY_NAME = new Map(TAB_ITEMS.map((item) => [item.type, item]));
+const TAB_TYPE_BY_NAME = new Map(PANEL_TAB_ITEMS.map((item) => [item.type, item]));
 
 function tabLabel(tab: PanelTab): string {
   if (tab.type === 'chat') return 'Chat';
   return TAB_TYPE_BY_NAME.get(tab.type)?.label ?? tab.type;
-}
-
-function tabIcon(tab: PanelTab): React.JSX.Element {
-  switch (tab.type) {
-    case 'terminal':
-      return <IconTerminal2 size={16} className="shrink-0" />;
-    case 'files':
-      return <FolderOpen size={16} className="shrink-0" />;
-    case 'git':
-      return <GitBranch size={16} className="shrink-0" />;
-    case 'sideChat':
-      return <IconMessageCircle size={16} className="shrink-0" />;
-    case 'quote':
-      return <IconQuote size={16} className="shrink-0" />;
-    default:
-      return <IconMessageCircle size={16} className="shrink-0" />;
-  }
 }
 
 function ChatActivity({ activity }: { activity: 'running' | 'unread' }): React.JSX.Element {
@@ -370,7 +338,7 @@ export default function PanelTabBar({
                 </>
               ) : (
                 <>
-                  {tabIcon(tab)}
+                  {panelTabIcon(tab)}
                   <span className="min-w-0 truncate">{label}</span>
                   {tab.type === 'quote' && quoteCount > 0 && (
                     <span className="shrink-0 rounded-full bg-foreground/10 px-1.5 text-3xs leading-4 tabular-nums">
@@ -415,9 +383,9 @@ export default function PanelTabBar({
           sideOffset={6}
           className="menu-content w-44 bg-popover/50 backdrop-blur-md"
         >
-          {TAB_ITEMS.map(({ type, label }) => (
+          {PANEL_TAB_ITEMS.map(({ type, label }) => (
             <DropdownMenuItem key={type} onSelect={() => onNewTab(type)}>
-              {tabIcon({ id: type, type })}
+              {panelTabIcon({ type })}
               {label}
             </DropdownMenuItem>
           ))}

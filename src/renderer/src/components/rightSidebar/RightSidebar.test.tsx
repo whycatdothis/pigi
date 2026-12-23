@@ -11,10 +11,12 @@ import RightSidebar from './RightSidebar';
 
 const parent = '/sessions/main.jsonl';
 
+const createTab = vi.hoisted(() => vi.fn());
+
 vi.mock('../tabs/PanelWorkspaceContext', () => ({
   usePanelWorkspace: () => ({
     sessionPath: parent,
-    createTab: vi.fn(),
+    createTab,
   }),
 }));
 
@@ -117,5 +119,22 @@ describe('RightSidebar header controls', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Left 1/3, right 2/3' }));
     expect(onSelectSplit).toHaveBeenCalledWith(2 / 3);
+  });
+});
+
+describe('RightSidebar empty state', () => {
+  it('offers a button for every tab type and opens the one clicked', () => {
+    render(<RightSidebar contentRef={{ current: null }} onSelectSplit={vi.fn()} />);
+    for (const label of ['Terminal', 'Files', 'Git', 'Side chat', 'Quotes']) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Files' }));
+    expect(createTab).toHaveBeenCalledWith('right', 'files');
+  });
+
+  it('drops the buttons once a tab is open', () => {
+    usePanelTabsStore.getState().addTab('files', 'right');
+    render(<RightSidebar contentRef={{ current: null }} onSelectSplit={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Files' })).toBeNull();
   });
 });
