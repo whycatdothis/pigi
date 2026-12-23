@@ -101,6 +101,23 @@ export const RIGHT_SIDEBAR_EQUAL_RELEASE_PX = 90;
 export const RIGHT_SIDEBAR_PREFERRED_WIDTH_PROPERTY = '--right-sidebar-preferred-width';
 export const RIGHT_SIDEBAR_WIDTH_PROPERTY = '--right-sidebar-width';
 
+/**
+ * The right sidebar's width for a share of the workspace width: the window
+ * minus the app sidebar, which keeps its own width out of the split.
+ */
+export function rightSidebarSplitWidth({
+  windowWidth,
+  appSidebarWidth,
+  rightFraction,
+}: {
+  windowWidth: number;
+  appSidebarWidth: number;
+  rightFraction: number;
+}): number {
+  const workspaceWidth = windowWidth - appSidebarWidth;
+  return Math.max(RIGHT_SIDEBAR_MIN_WIDTH, Math.round(workspaceWidth * rightFraction));
+}
+
 /** The sidebar toggle sits right of the macOS traffic lights (main window
  *  `trafficLightPosition` x 16, three 12px lights with 8px gaps). */
 export const SIDEBAR_TOGGLE_LEFT_MAC_PX = 76;

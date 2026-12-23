@@ -37,6 +37,11 @@ const TAB_CLASS_NAME = cn(
   'group/tab relative flex shrink-0 cursor-pointer items-center border-r-[0.5px] border-r-foreground/27 select-none [-webkit-app-region:no-drag]',
 );
 
+// Room for an icon, its label and the close button; the chat and side chat tabs
+// carry session titles and need more of it.
+const TAB_WIDTH_CLASS_NAME = 'min-w-36';
+const TITLED_TAB_WIDTH_CLASS_NAME = 'min-w-48 max-w-80';
+
 const TAB_ITEMS: { type: CreatablePanelTabType; label: string }[] = [
   { type: 'terminal', label: 'Terminal' },
   { type: 'files', label: 'Files' },
@@ -293,6 +298,7 @@ export default function PanelTabBar({
         {tabs.map((tab, index) => {
           const isActive = tab.id === activeId;
           const isChat = tab.type === 'chat';
+          const isTitled = isChat || tab.type === 'sideChat';
           const label = isChat
             ? chat?.title?.trim() || 'Chat'
             : tab.type === 'sideChat'
@@ -311,7 +317,7 @@ export default function PanelTabBar({
                 aria-selected={isActive}
                 data-state={isActive ? 'active' : 'inactive'}
                 tabIndex={0}
-                className={cn(TAB_CLASS_NAME, 'max-w-80 min-w-32')}
+                className={cn(TAB_CLASS_NAME, TITLED_TAB_WIDTH_CLASS_NAME)}
               >
                 <input
                   type="text"
@@ -350,7 +356,7 @@ export default function PanelTabBar({
               onDoubleClick={isChat && chat?.onRename && chatName ? handleStartRename : undefined}
               className={cn(
                 TAB_CLASS_NAME,
-                isChat ? 'max-w-80 min-w-32' : 'max-w-48',
+                isTitled ? TITLED_TAB_WIDTH_CLASS_NAME : TAB_WIDTH_CLASS_NAME,
                 dropIndex === index && 'border-l-2 border-l-[var(--system-accent)]',
               )}
             >
@@ -359,7 +365,7 @@ export default function PanelTabBar({
                   <IconMessageCircle size={16} className="hidden shrink-0 @max-[320px]:inline" />
                   <span className="min-w-0 truncate">{label}</span>
                   {chatStatus && (
-                    <span className="grid shrink-0 place-items-center">{chatStatus}</span>
+                    <span className="ml-auto grid shrink-0 place-items-center">{chatStatus}</span>
                   )}
                 </>
               ) : (
@@ -380,7 +386,7 @@ export default function PanelTabBar({
                       close(tab);
                     }}
                     tabIndex={-1}
-                    className="-mr-1 flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover/tab:opacity-100 group-data-[state=active]/tab:opacity-100 hover:bg-foreground/10 hover:text-foreground"
+                    className="-mr-1 ml-auto flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover/tab:opacity-100 group-data-[state=active]/tab:opacity-100 hover:bg-foreground/10 hover:text-foreground"
                   >
                     <IconX size={10} />
                   </button>

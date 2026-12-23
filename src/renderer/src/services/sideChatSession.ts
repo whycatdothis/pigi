@@ -8,6 +8,7 @@ import {
   ensureTranscriptSession,
   peekTranscriptController,
 } from '../hooks/useTranscript';
+import { sendSessionMessage } from '../hooks/useSessionChat';
 import { latestForkableEntry } from '../lib/latestForkableEntry';
 import {
   createSession,
@@ -338,6 +339,11 @@ function attachedSideChats(state: SideChatState, parentSessionPath: string): PiS
   return chats;
 }
 
+/** The side chats attached to a parent session, oldest first. */
+export function sideChatsOfParent(parentSessionPath: string): PiSessionInfo[] {
+  return attachedSideChats(useAppStore.getState(), parentSessionPath);
+}
+
 /** Whether `parentSessionPath` has a side chat that is not open in a tab. */
 export function hasUnopenedSideChatsForParent(
   state: SideChatState,
@@ -395,6 +401,20 @@ export async function openPreviousSideChats(parentSessionPath: string): Promise<
   if (firstError) {
     throw firstError instanceof Error ? firstError : new Error('Failed to open side chats');
   }
+}
+
+/** Send a message into a side chat, opening its tab first. */
+export async function sendToSideChat(
+  parentSessionPath: string,
+  sessionPath: string,
+  message: string,
+): Promise<void> {
+  const chat = sideChatsOfParent(parentSessionPath).find(
+    (candidate) => candidate.path === sessionPath,
+  );
+  if (!chat) throw new Error('That side chat is no longer available');
+  await openSideChatSession(chat, { activate: true });
+  await sendSessionMessage(sessionPath, message);
 }
 
 /** Stop a side chat's renderer subscriptions and process once its tab is gone. */

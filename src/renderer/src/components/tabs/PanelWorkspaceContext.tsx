@@ -29,7 +29,8 @@ export interface PanelWorkspaceValue {
   onFindFile: () => void;
   onOpenSettings: () => void;
   onGitBranchChanged: () => Promise<void>;
-  onSendQuotes: (message: string) => Promise<void>;
+  /** The target defaults to the session the quotes were collected on. */
+  onSendQuotes: (message: string, targetSessionPath?: string) => Promise<void>;
   createTab: (side: PanelSide, type: CreatablePanelTabType) => void;
 }
 

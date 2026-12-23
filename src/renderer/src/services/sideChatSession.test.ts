@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PiSessionInfo } from '../../../shared/ipcContract';
-import { disposeTranscriptSession, peekTranscriptController } from '../hooks/useTranscript';
+import {
+  disposeTranscriptSession,
+  getTranscriptController,
+  peekTranscriptController,
+} from '../hooks/useTranscript';
 import { useAppStore } from '../state/appStore';
 import { usePanelTabsStore } from '../state/panelTabsStore';
 import {
@@ -10,14 +14,17 @@ import {
   getMessages,
   getSessionTree,
   getState,
+  prompt,
   readSessionMessages,
   renameSession,
   resumeSession,
+  steer,
 } from './piAgentClient';
 import {
   createSideChatSession,
   openPreviousSideChats,
   openSideChatSession,
+  sendToSideChat,
 } from './sideChatSession';
 
 vi.mock('./piAgentClient', () => ({
@@ -29,6 +36,8 @@ vi.mock('./piAgentClient', () => ({
   getState: vi.fn(),
   listProjectSessions: vi.fn().mockResolvedValue({ success: true }),
   onPush: vi.fn(() => () => {}),
+  prompt: vi.fn().mockResolvedValue(undefined),
+  steer: vi.fn().mockResolvedValue(undefined),
   onStreamBatch: vi.fn(() => () => {}),
   readSessionMessages: vi.fn(),
   renameSession: vi.fn().mockResolvedValue(undefined),
@@ -307,5 +316,71 @@ describe('openSideChatSession', () => {
       );
     expect(tabs).toHaveLength(1);
     disposeTranscriptSession(session.path);
+  });
+});
+
+describe('sendToSideChat', () => {
+  const sideChatPath = '/sessions/side-1.jsonl';
+
+  function markSideChatOnDisk(): void {
+    const startedAt = new Date(2000).toISOString();
+    useAppStore.setState({
+      projectSessions: {
+        '/repo': [
+          {
+            path: sideChatPath,
+            id: 'side-1',
+            cwd: '/repo',
+            name: 'Main chat-sidechat1',
+            parentSessionPath,
+            sideChat: { parentSessionPath, index: 1, startedAt },
+            created: startedAt,
+            modified: startedAt,
+            messageCount: 0,
+            firstMessage: 'hi',
+          },
+        ],
+      },
+    });
+  }
+
+  it('opens the side chat tab and sends the message into it, not the main chat', async () => {
+    markSideChatOnDisk();
+    await sendToSideChat(parentSessionPath, sideChatPath, 'look at this');
+
+    expect(useAppStore.getState().rightSidebarOpen).toBe(true);
+    expect(
+      usePanelTabsStore
+        .getState()
+        .tabsBySide.right.some(
+          (tab) => tab.type === 'sideChat' && tab.sessionPath === sideChatPath,
+        ),
+    ).toBe(true);
+    expect(prompt).toHaveBeenCalledWith(sideChatPath, 'look at this', []);
+    expect(
+      peekTranscriptController(sideChatPath)
+        ?.state.nodes.filter((node) => node.role === 'user')
+        .map((node) => node.text),
+    ).toEqual(['look at this']);
+    disposeTranscriptSession(sideChatPath);
+  });
+
+  it('steers a side chat that is still working instead of prompting again', async () => {
+    markSideChatOnDisk();
+    await sendToSideChat(parentSessionPath, sideChatPath, 'first');
+    getTranscriptController(sideChatPath).setStatus('streaming');
+
+    await sendToSideChat(parentSessionPath, sideChatPath, 'also this');
+
+    expect(steer).toHaveBeenCalledWith(sideChatPath, 'also this', []);
+    expect(prompt).toHaveBeenCalledTimes(1);
+    disposeTranscriptSession(sideChatPath);
+  });
+
+  it('refuses a session that is no side chat of the parent', async () => {
+    await expect(sendToSideChat(parentSessionPath, sideChatPath, 'hi')).rejects.toThrow(
+      'That side chat is no longer available',
+    );
+    expect(prompt).not.toHaveBeenCalled();
   });
 });

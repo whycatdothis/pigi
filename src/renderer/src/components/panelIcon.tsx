@@ -37,3 +37,20 @@ export function PanelIcon({
     </svg>
   );
 }
+
+/** Two panes, divided down the middle, each with an arrow into it. */
+export function SplitResizeIcon(): React.JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className="size-4 shrink-0">
+      <path d={PANEL_OUTLINE_PATH} stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M12 6v12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path
+        d="M9 10.5 6.75 12 9 13.5M15 10.5 17.25 12 15 13.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

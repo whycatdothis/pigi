@@ -4,8 +4,10 @@ import { toast } from 'sonner';
 import { useAppStore } from '../../state/appStore';
 import { usePanelTabsStore } from '../../state/panelTabsStore';
 import { cn } from '../../lib/utils';
+import { PanelIcon } from '../panelIcon';
 import PanelTabBar from '../tabs/PanelTabBar';
 import PanelTabView from '../tabs/PanelTabView';
+import { RightSidebarSplitMenu } from './RightSidebarSplitMenu';
 import { usePanelWorkspace } from '../tabs/PanelWorkspaceContext';
 import {
   hasUnopenedSideChatsForParent,
@@ -15,11 +17,15 @@ import {
 /** The right panel: its own freely created tabs, each mounted while open. */
 export default memo(function RightSidebar({
   contentRef,
+  onSelectSplit,
 }: {
   contentRef: RefObject<HTMLDivElement | null>;
+  /** Applies a preset share of the width beside the app sidebar. */
+  onSelectSplit: (rightFraction: number) => void;
 }): React.JSX.Element {
   const workspace = usePanelWorkspace();
   const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen);
+  const toggleRightSidebar = useAppStore((state) => state.toggleRightSidebar);
   const tabs = usePanelTabsStore((state) => state.tabsBySide.right);
   const leftTabs = usePanelTabsStore((state) => state.tabsBySide.left);
   const activeId = usePanelTabsStore((state) => state.activeTabBySide.right);
@@ -64,6 +70,22 @@ export default memo(function RightSidebar({
             <IconMessageCirclePlus className="size-3.5 shrink-0" />
             <span className="whitespace-nowrap">open previous sidechats</span>
           </button>
+        )}
+        {/* An open right sidebar carries the toggle and the width presets on
+            its own right edge, where they are out of the chat's reach. */}
+        {rightSidebarOpen && (
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 pr-1 [-webkit-app-region:no-drag]">
+            <RightSidebarSplitMenu onSelect={onSelectSplit} />
+            <button
+              type="button"
+              aria-label="Toggle right sidebar"
+              title="Toggle right sidebar"
+              onClick={toggleRightSidebar}
+              className="flex size-7 shrink-0 items-center justify-center rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <PanelIcon side="right" />
+            </button>
+          </div>
         )}
       </div>
       <div ref={contentRef} className="relative min-h-0 flex-1">

@@ -2,9 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- A width button on the right sidebar's own edge resizes it to a preset share of the workspace: left 2/3, even halves, left 1/3 or the full width, measured without the app sidebar.
+- Sending quotes asks which session should receive them when the current chat has side chats, labelled main session versus side chat.
+
 ### Changed
 
 - The command palette is capped at 70% of the app height instead of stretching nearly full window height.
+- Panel tabs have a minimum width so short labels no longer pack them tight, chat and side chat tabs are wider still, and a tab's close button sits on the tab's own right edge.
+- The right sidebar's toggle moves to the right sidebar's right edge while it is open, instead of staying in the chat's toolbar.
+- Side chats no longer appear in the sidebar's session list; they live in the right panel's tabs.
 
 ## [0.6.37] - 2026-12-23
 

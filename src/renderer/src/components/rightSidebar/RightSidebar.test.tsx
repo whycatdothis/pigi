@@ -58,7 +58,7 @@ function sideChatInfo(index: number): PiSessionInfo {
 describe('RightSidebar side chat hint', () => {
   it('shows the open previous sidechats button when the active session has side chats', () => {
     useAppStore.setState({ projectSessions: { '/repo': [sideChatInfo(1)] } });
-    render(<RightSidebar contentRef={{ current: null }} />);
+    render(<RightSidebar contentRef={{ current: null }} onSelectSplit={vi.fn()} />);
     const button = screen.getByRole('button', { name: 'open previous sidechats' });
     fireEvent.click(button);
     expect(openPreviousSideChats).toHaveBeenCalledWith(parent);
@@ -74,7 +74,7 @@ describe('RightSidebar side chat hint', () => {
     usePanelTabsStore
       .getState()
       .addTab('sideChat', 'left', { sessionPath: '/sessions/side-2.jsonl' });
-    render(<RightSidebar contentRef={{ current: null }} />);
+    render(<RightSidebar contentRef={{ current: null }} onSelectSplit={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'open previous sidechats' })).toBeNull();
   });
 
@@ -83,12 +83,39 @@ describe('RightSidebar side chat hint', () => {
     usePanelTabsStore
       .getState()
       .addTab('sideChat', 'right', { sessionPath: '/sessions/side-1.jsonl' });
-    render(<RightSidebar contentRef={{ current: null }} />);
+    render(<RightSidebar contentRef={{ current: null }} onSelectSplit={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'open previous sidechats' })).toBeInTheDocument();
   });
 
   it('hides the button when the active session has no side chats', () => {
-    render(<RightSidebar contentRef={{ current: null }} />);
+    render(<RightSidebar contentRef={{ current: null }} onSelectSplit={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'open previous sidechats' })).toBeNull();
+  });
+});
+
+describe('RightSidebar header controls', () => {
+  it('toggles the sidebar from its own right edge', () => {
+    render(<RightSidebar contentRef={{ current: null }} onSelectSplit={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle right sidebar' }));
+    expect(useAppStore.getState().rightSidebarOpen).toBe(false);
+  });
+
+  it('offers the four width presets as fractions of the width beside the app sidebar', async () => {
+    const onSelectSplit = vi.fn();
+    render(<RightSidebar contentRef={{ current: null }} onSelectSplit={onSelectSplit} />);
+    const trigger = screen.getByRole('button', { name: 'Split width' });
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(trigger);
+
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Left 2/3, right 1/3',
+      'Split evenly',
+      'Left 1/3, right 2/3',
+      'Right full width',
+    ]);
+
+    fireEvent.click(items[2]);
+    expect(onSelectSplit).toHaveBeenCalledWith(2 / 3);
   });
 });

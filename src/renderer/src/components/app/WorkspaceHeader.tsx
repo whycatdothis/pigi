@@ -39,17 +39,17 @@ export default memo(function WorkspaceHeader({
         className="min-w-0 max-w-full shrink"
       />
       <div className="flex-1" />
-      <button
-        type="button"
-        aria-label="Toggle right sidebar"
-        aria-pressed={rightSidebarOpen}
-        onClick={toggleRightSidebar}
-        className={`relative flex size-7 items-center justify-center rounded p-1 transition-colors hover:bg-muted [-webkit-app-region:no-drag] ${
-          rightSidebarOpen ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
-        }`}
-      >
-        <PanelIcon side="right" />
-      </button>
+      {/* An open right sidebar carries this toggle on its own right edge. */}
+      {!rightSidebarOpen && (
+        <button
+          type="button"
+          aria-label="Toggle right sidebar"
+          onClick={toggleRightSidebar}
+          className="relative flex size-7 items-center justify-center rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [-webkit-app-region:no-drag]"
+        >
+          <PanelIcon side="right" />
+        </button>
+      )}
     </div>
   );
 });

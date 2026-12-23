@@ -22,6 +22,44 @@ import { abort, clearQueue, followUp, prompt, steer } from '../services/piAgentC
 
 export type ChatSendMode = 'send' | 'followUp';
 
+/**
+ * Sends one message into a session: the composer's path, and the one a round of
+ * quotes takes when it is aimed at a side chat. Compaction replays it as its own
+ * message, a busy session steers or queues it, and an idle one echoes it first.
+ */
+export async function sendSessionMessage(
+  sessionPath: string,
+  message: string,
+  attachments: ChatAttachment[] = [],
+  mode: ChatSendMode = 'send',
+): Promise<void> {
+  const promptAttachments = toPromptAttachments(attachments);
+  const imageSources = attachmentImageSources(attachments);
+  const filePaths = attachmentFilePaths(attachments);
+  const transcript = getTranscriptController(sessionPath).state;
+  if (transcript.isCompacting) {
+    ensureTranscriptSession(sessionPath).addCompactionMessage(
+      message,
+      mode === 'followUp' ? 'followUp' : 'steer',
+      promptAttachments,
+    );
+    return;
+  }
+  if (transcript.status !== 'idle') {
+    if (mode === 'followUp') await followUp(sessionPath, message, promptAttachments);
+    else await steer(sessionPath, message, promptAttachments);
+    return;
+  }
+  if (!message.startsWith('/skill:')) {
+    ensureTranscriptSession(sessionPath).addUserMessage(message, {
+      imageSources,
+      filePaths,
+      promptAttachments,
+    });
+  }
+  await prompt(sessionPath, message, promptAttachments);
+}
+
 export interface SessionChatController {
   transcript: TranscriptState;
   controller: ReturnType<typeof useTranscript>['controller'];
@@ -76,32 +114,9 @@ export function useSessionChat(sessionPath: string | null): SessionChatControlle
       mode: ChatSendMode = 'send',
     ): Promise<void> => {
       if (!sessionPath) return;
-      const promptAttachments = toPromptAttachments(attachments);
-      const imageSources = attachmentImageSources(attachments);
-      const filePaths = attachmentFilePaths(attachments);
-      if (transcript.isCompacting) {
-        ensureTranscriptSession(sessionPath).addCompactionMessage(
-          message,
-          mode === 'followUp' ? 'followUp' : 'steer',
-          promptAttachments,
-        );
-        return;
-      }
-      if (transcript.status !== 'idle') {
-        if (mode === 'followUp') await followUp(sessionPath, message, promptAttachments);
-        else await steer(sessionPath, message, promptAttachments);
-        return;
-      }
-      if (!message.startsWith('/skill:')) {
-        ensureTranscriptSession(sessionPath).addUserMessage(message, {
-          imageSources,
-          filePaths,
-          promptAttachments,
-        });
-      }
-      await prompt(sessionPath, message, promptAttachments);
+      await sendSessionMessage(sessionPath, message, attachments, mode);
     },
-    [sessionPath, transcript.isCompacting, transcript.status],
+    [sessionPath],
   );
 
   const handleAbort = useCallback(async (): Promise<void> => {

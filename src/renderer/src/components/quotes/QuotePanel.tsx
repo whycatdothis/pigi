@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { toast } from 'sonner';
-import type { ShortcutBinding } from '../../../../shared/ipcContract';
+import type { PiSessionInfo, ShortcutBinding } from '../../../../shared/ipcContract';
 import { useAppStore } from '../../state/appStore';
 import { bindingMatches } from '../../hooks/useKeyboardShortcuts';
 import { saveOpenQuoteEditors } from '../../lib/openQuoteEditors';
 import { formatQuotesMessage, NO_QUOTES, type MessageQuote } from '../../lib/messageQuotes';
+import { sideChatsOfParent } from '../../services/sideChatSession';
+import { SendQuotesTargetDialog } from './SendQuotesTargetDialog';
 import { ShortcutKbd } from '../../shortcuts/shortcutKbd';
 import { Button } from '../ui/button';
 import { PRIMARY_BUTTON_KBD_CLASS_NAME } from '../ui/kbd';
@@ -17,6 +19,8 @@ const QUOTE_TEXT_MAX_HEIGHT_PX = 88;
 
 const CARD_CLASS_NAME =
   'group relative flex flex-col gap-2 rounded-surface-sm bg-muted/50 p-2.5 ring-[0.5px] ring-foreground/10';
+
+const NO_SIDE_CHATS: never[] = [];
 
 function DeleteCardButton({
   label,
@@ -186,25 +190,33 @@ export default React.memo(function QuotePanel({
   /** Whether this Quotes tab is the visible one; hidden panels ignore the shortcut. */
   active?: boolean;
   /** Stable callback that sends a message like the chat input does. */
-  onSend: (message: string) => Promise<void>;
+  onSend: (message: string, targetSessionPath?: string) => Promise<void>;
   sendShortcut: ShortcutBinding | undefined;
 }): React.JSX.Element {
   const quotes = useAppStore((state) => state.quotesBySession.get(sessionPath) ?? NO_QUOTES);
   const hasGlobalComment = useAppStore((state) => state.globalCommentBySession.has(sessionPath));
   const [sending, setSending] = useState(false);
+  const [pendingSend, setPendingSend] = useState<{
+    message: string;
+    quotes: MessageQuote[];
+    globalComment: string;
+  } | null>(null);
+  // Own state, not a field of `pendingSend`: the rows stay drawn while the
+  // dialog animates out after a choice clears `pendingSend`.
+  const [targetSideChats, setTargetSideChats] = useState<PiSessionInfo[]>(NO_SIDE_CHATS);
 
-  const handleSend = async (): Promise<void> => {
-    saveOpenQuoteEditors();
-    // From the store, not the render: the editors just saved into it.
+  const sendTo = async (
+    message: string,
+    sentQuotes: MessageQuote[],
+    sentGlobalComment: string,
+    targetSessionPath: string,
+  ): Promise<void> => {
     const store = useAppStore.getState();
-    const sentQuotes = store.quotesBySession.get(sessionPath) ?? [];
-    const sentGlobalComment = store.globalCommentBySession.get(sessionPath) ?? '';
-    if (sentQuotes.length === 0 && !sentGlobalComment) return;
     setSending(true);
     store.setSessionQuotes(sessionPath, []);
     store.setGlobalComment(sessionPath, '');
     try {
-      await onSend(formatQuotesMessage(sentQuotes, sentGlobalComment));
+      await onSend(message, targetSessionPath);
     } catch (error) {
       console.error('Failed to send quotes:', error);
       const addedWhileSending = useAppStore.getState().quotesBySession.get(sessionPath) ?? [];
@@ -217,7 +229,31 @@ export default React.memo(function QuotePanel({
       setSending(false);
     }
   };
-  const canSend = (quotes.length > 0 || hasGlobalComment) && !sending;
+
+  const handleSend = async (): Promise<void> => {
+    saveOpenQuoteEditors();
+    // From the store, not the render: the editors just saved into it.
+    const store = useAppStore.getState();
+    const sentQuotes = store.quotesBySession.get(sessionPath) ?? [];
+    const sentGlobalComment = store.globalCommentBySession.get(sessionPath) ?? '';
+    if (sentQuotes.length === 0 && !sentGlobalComment) return;
+    const message = formatQuotesMessage(sentQuotes, sentGlobalComment);
+    const sideChats = sideChatsOfParent(sessionPath);
+    if (sideChats.length > 0) {
+      setTargetSideChats(sideChats);
+      setPendingSend({ message, quotes: sentQuotes, globalComment: sentGlobalComment });
+      return;
+    }
+    await sendTo(message, sentQuotes, sentGlobalComment, sessionPath);
+  };
+
+  const handleTargetSelected = (targetSessionPath: string): void => {
+    const pending = pendingSend;
+    if (!pending) return;
+    setPendingSend(null);
+    void sendTo(pending.message, pending.quotes, pending.globalComment, targetSessionPath);
+  };
+  const canSend = (quotes.length > 0 || hasGlobalComment) && !sending && !pendingSend;
 
   // The panel stays mounted behind other tabs, so the shortcut only sends
   // when this Quotes tab is the visible one and the Send button can be seen.
@@ -280,6 +316,16 @@ export default React.memo(function QuotePanel({
           </span>
         </Button>
       </div>
+
+      <SendQuotesTargetDialog
+        open={pendingSend !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingSend(null);
+        }}
+        mainSessionPath={sessionPath}
+        sideChats={targetSideChats}
+        onSelect={handleTargetSelected}
+      />
     </div>
   );
 });

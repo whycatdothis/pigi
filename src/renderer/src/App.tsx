@@ -95,7 +95,7 @@ import TerminalPanel from './components/terminal/TerminalPanel';
 import ChatInput, { type ChatInputHandle } from './components/chatInput';
 import RightSidebar, { RightSidebarEqualGuide } from './components/rightSidebar/RightSidebar';
 import ChatSurface from './components/chat/ChatSurface';
-import { openSideChatSession } from './services/sideChatSession';
+import { openSideChatSession, sendToSideChat } from './services/sideChatSession';
 import LoginDialog from './components/app/LoginDialog';
 import WorkspaceHeader from './components/app/WorkspaceHeader';
 import { WelcomeScreen } from './components/app/WelcomeScreen';
@@ -126,6 +126,7 @@ import {
   RIGHT_SIDEBAR_EQUAL_RELEASE_PX,
   RIGHT_SIDEBAR_PREFERRED_WIDTH_PROPERTY,
   RIGHT_SIDEBAR_WIDTH_PROPERTY,
+  rightSidebarSplitWidth,
   sidebarToggleLeft,
   SIDEBAR_TOGGLE_CLEARANCE_PX,
   SIDEBAR_TRANSITION_CLASS_NAME,
@@ -528,6 +529,18 @@ function App(): React.JSX.Element {
     }
     return Math.round(size);
   };
+  const handleRightSidebarSplit = useCallback(
+    (rightFraction: number): void => {
+      setRightSidebarWidth(
+        rightSidebarSplitWidth({
+          windowWidth: window.innerWidth,
+          appSidebarWidth: sidebarExpanded ? sidebarWidth : 0,
+          rightFraction,
+        }),
+      );
+    },
+    [sidebarExpanded, sidebarWidth],
+  );
   const handleRightSidebarResizeStart = usePanelResize({
     containerRef: rightSidebarRef,
     property: RIGHT_SIDEBAR_PREFERRED_WIDTH_PROPERTY,
@@ -840,12 +853,21 @@ function App(): React.JSX.Element {
       }),
     [],
   );
-  const handleSendQuotes = useCallback((message: string): Promise<void> => {
-    // A file or diff review ends in the chat, where the agent answers it.
-    const panel = usePanelTabsStore.getState();
-    if (panel.activeTabBySide.left !== CHAT_TAB_ID) panel.activateTab(CHAT_TAB_ID);
-    return handleSendRef.current(message);
-  }, []);
+  const handleSendQuotes = useCallback(
+    (message: string, targetSessionPath?: string): Promise<void> => {
+      const current = useAppStore.getState().activeSessionPath;
+      if (current && targetSessionPath && targetSessionPath !== current) {
+        const marker = useAppStore.getState().sessions.get(targetSessionPath)?.sideChat;
+        const parent = marker?.parentSessionPath ?? current;
+        return sendToSideChat(parent, targetSessionPath, message);
+      }
+      // A file or diff review ends in the chat, where the agent answers it.
+      const panel = usePanelTabsStore.getState();
+      if (panel.activeTabBySide.left !== CHAT_TAB_ID) panel.activateTab(CHAT_TAB_ID);
+      return handleSendRef.current(message);
+    },
+    [],
+  );
 
   const handleFollowUp = useCallback(
     async (message: string, attachments: ChatAttachment[] = []): Promise<void> => {
@@ -1221,9 +1243,7 @@ function App(): React.JSX.Element {
   const handleCycleProjectSession = useCallback(
     (direction: -1 | 1) => {
       if (pendingSelectedPath) return;
-      const orderedSessions = getProjectSessions(activeCwd, projectSessions, sessions).filter(
-        (session) => !session.sideChat,
-      );
+      const orderedSessions = getProjectSessions(activeCwd, projectSessions, sessions);
       if (orderedSessions.length === 0) return;
       const currentIndex = isDraftChat
         ? -1
@@ -2120,7 +2140,10 @@ function App(): React.JSX.Element {
               style={rightSidebarLayoutStyle}
             >
               <div className="flex h-full w-(--right-sidebar-width) min-w-full shrink-0 border-l-[0.5px] border-foreground/27 bg-background">
-                <RightSidebar contentRef={rightSidebarContentRef} />
+                <RightSidebar
+                  contentRef={rightSidebarContentRef}
+                  onSelectSplit={handleRightSidebarSplit}
+                />
               </div>
               {rightSidebarOpen && (
                 <div

@@ -291,26 +291,28 @@ export default React.memo(function SessionToolbar({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <TooltipProvider delayDuration={400}>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              aria-label="Toggle right sidebar"
-              aria-pressed={rightSidebarOpen}
-              onClick={toggleRightSidebar}
-              className={`relative flex items-center justify-center rounded p-1 transition-colors size-7 hover:bg-muted @max-[220px]:hidden [-webkit-app-region:no-drag] ${rightSidebarOpen ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-            >
-              <PanelIcon side="right" />
-              {/* Pending quotes and comments are otherwise invisible while the sidebar is closed. */}
-              {hasPendingContext && !rightSidebarOpen && (
-                <span className="absolute top-1 right-1 size-1.5 rounded-full bg-[var(--system-accent)]" />
-              )}
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">Toggle right sidebar</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
+      {/* An open right sidebar carries this toggle on its own right edge. */}
+      {!rightSidebarOpen && (
+        <TooltipProvider delayDuration={400}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label="Toggle right sidebar"
+                onClick={toggleRightSidebar}
+                className="relative flex items-center justify-center rounded p-1 text-muted-foreground transition-colors size-7 hover:bg-muted hover:text-foreground @max-[220px]:hidden [-webkit-app-region:no-drag]"
+              >
+                <PanelIcon side="right" />
+                {/* Pending quotes and comments are otherwise invisible while the sidebar is closed. */}
+                {hasPendingContext && (
+                  <span className="absolute top-1 right-1 size-1.5 rounded-full bg-[var(--system-accent)]" />
+                )}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Toggle right sidebar</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      )}
     </div>
   );
 });
