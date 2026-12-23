@@ -1,6 +1,6 @@
 import { memo, useState } from 'react';
 import { superellipseRectPath } from '../../lib/squirclePath';
-import { SplitWidthIcon } from '../panelIcon';
+import { SplitResizeIcon } from '../panelIcon';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 
 /** Right-sidebar share of the width beside the app sidebar; the left side takes the rest. */
@@ -63,7 +63,7 @@ export const RightSidebarSplitMenu = memo(function RightSidebarSplitMenu({
           aria-label="Split width"
           className="flex size-7 shrink-0 items-center justify-center rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [-webkit-app-region:no-drag]"
         >
-          <SplitWidthIcon />
+          <SplitResizeIcon />
         </button>
       </PopoverTrigger>
       <PopoverContent
