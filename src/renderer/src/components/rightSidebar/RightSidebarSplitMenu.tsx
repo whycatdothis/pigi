@@ -101,7 +101,7 @@ export const RightSidebarSplitMenu = memo(function RightSidebarSplitMenu({
         onPointerEnter={cancelClose}
         onPointerLeave={scheduleClose}
         onOpenAutoFocus={(event) => event.preventDefault()}
-        className="w-fit flex-row gap-1 p-2"
+        className="w-fit flex-col gap-1 p-2"
       >
         {PANEL_SPLITS.map((split) => (
           <button
