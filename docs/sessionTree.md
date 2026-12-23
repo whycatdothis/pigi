@@ -139,7 +139,7 @@ reading as the small one in the row.
 
 ### 3.3 Session tree dialog
 
-A centered modal (`App.tsx` level, next to `SessionSwitcher`), `min(880px,
+A centered modal (`App.tsx` level, next to `CommandPalette`), `min(880px,
 92vw)` by 76vh, no title bar and no close button: the top is the search field
 plus a row of kind filters, the rest is the tree.
 
@@ -512,7 +512,7 @@ another session
   while its process runs, and the store entry carries `parentSessionPath` for
   exactly this window, so the connector is right from the first frame instead of
   only after the sidebar's next listing.
-- `SessionSwitcher` (⌘R) stays flat.
+- `CommandPalette` (⌘K / ⌃R) stays flat.
 
 ### 3.9 Scroll behavior
 

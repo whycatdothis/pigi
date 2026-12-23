@@ -6,5 +6,5 @@
   "src/renderer/src/services/remoteCommands.ts": 891,
   "src/renderer/src/state/appStore.ts": 917,
   "src/renderer/src/state/transcriptController.ts": 1741,
-  "src/shared/ipcContract.ts": 1081
+  "src/shared/ipcContract.ts": 1103
 }

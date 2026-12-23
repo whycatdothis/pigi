@@ -20,6 +20,7 @@ import {
   type CreateSessionOptions,
   type ListProjectSessionsCommand,
   type ModelInfo,
+  type SessionMessageSearchResult,
   type SessionWorkerCommand,
   type SessionWorkerResponse,
   type SessionListResult,
@@ -55,6 +56,7 @@ interface SessionWorkerRequest<TReply, TResult> {
   idPrefix: string;
   timeoutError: string;
   read: (reply: TReply) => TResult;
+  timeoutMs?: number;
 }
 
 const RENAME_SESSION_REQUEST: SessionWorkerRequest<
@@ -89,6 +91,19 @@ const READ_SESSION_MESSAGES_REQUEST: SessionWorkerRequest<
     cacheWarmEntries: reply.cacheWarmEntries,
     error: reply.error,
   }),
+};
+
+const SEARCH_SESSION_MESSAGES_REQUEST: SessionWorkerRequest<
+  Extract<SessionWorkerResponse, { type: 'session_message_search_result' }>,
+  SessionMessageSearchResult
+> = {
+  idPrefix: 'search-session-messages',
+  timeoutError: 'search session messages timed out',
+  // The first search builds the in-memory index by reading every listed
+  // session file once; later searches only re-read files a turn touched.
+  timeoutMs: 30000,
+  read: (reply) =>
+    reply.success ? { success: true, hits: reply.hits } : { success: false, error: reply.error },
 };
 
 /** Reads and writes share one reply shape, so they share one kind. */
@@ -160,7 +175,7 @@ async function requestFromSessionWorker<TReply, TResult>(
     const timer = setTimeout(() => {
       pendingSessionWorkerRequests.delete(command.requestId);
       resolve(failureResult<TResult>(definition.timeoutError));
-    }, SESSION_WORKER_REQUEST_TIMEOUT_MS);
+    }, definition.timeoutMs ?? SESSION_WORKER_REQUEST_TIMEOUT_MS);
     pendingSessionWorkerRequests.set(command.requestId, {
       settle: (result) => resolve(result as TResult),
       timer,
@@ -309,6 +324,9 @@ function spawnSessionWorkerProcess(): void {
         break;
       case 'session_messages_result':
         settleRequest(READ_SESSION_MESSAGES_REQUEST, message, message.requestId);
+        break;
+      case 'session_message_search_result':
+        settleRequest(SEARCH_SESSION_MESSAGES_REQUEST, message, message.requestId);
         break;
       case 'settings_result':
         settleRequest(PI_SETTINGS_REQUEST, message, message.requestId);
@@ -650,6 +668,31 @@ export function registerIpcHandlers(): void {
         requestId,
         sessionPath,
         name,
+      }));
+    },
+  );
+
+  ipcMain.handle(
+    PiChannel.SearchSessionMessages,
+    async (_e, sessionPaths: unknown, query: unknown) => {
+      if (
+        !Array.isArray(sessionPaths) ||
+        sessionPaths.some((path) => typeof path !== 'string' || path.length === 0)
+      ) {
+        return { success: false, error: 'sessionPaths must be an array of non-empty strings' };
+      }
+      const uniquePaths = [...new Set(sessionPaths)];
+      if (uniquePaths.length > 5000) {
+        return { success: false, error: 'sessionPaths must contain at most 5000 paths' };
+      }
+      if (typeof query !== 'string' || query.length > 500) {
+        return { success: false, error: 'query must be a string of at most 500 characters' };
+      }
+      return requestFromSessionWorker(SEARCH_SESSION_MESSAGES_REQUEST, (requestId) => ({
+        type: 'search_session_messages',
+        requestId,
+        sessionPaths: uniquePaths,
+        query,
       }));
     },
   );

@@ -39,6 +39,7 @@ import {
   type FindDefinitionResult,
   type ProjectFilesChanged,
   type ProjectFileSearchResult,
+  type SessionMessageSearchResult,
   type PathCompletionResult,
   type ProjectSessionsChunk,
   type ProjectStateResult,
@@ -358,6 +359,13 @@ const piApi = {
     limit?: number,
   ): Promise<ProjectFileSearchResult> =>
     ipcRenderer.invoke(PiChannel.SearchProjectFiles, cwd, query, limit),
+
+  /** Full-text search across the listed sessions' user and assistant messages. */
+  searchSessionMessages: (
+    sessionPaths: string[],
+    query: string,
+  ): Promise<SessionMessageSearchResult> =>
+    ipcRenderer.invoke(PiChannel.SearchSessionMessages, sessionPaths, query),
 
   /** List directory entries that complete a typed path. */
   completePath: (cwd: string, token: string): Promise<PathCompletionResult> =>

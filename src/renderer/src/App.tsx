@@ -99,9 +99,8 @@ import { openSideChatSession } from './services/sideChatSession';
 import LoginDialog from './components/app/LoginDialog';
 import WorkspaceHeader from './components/app/WorkspaceHeader';
 import { WelcomeScreen } from './components/app/WelcomeScreen';
-import FileSearchPalette from './components/files/FileSearchPalette';
 import type { FileLineTarget } from './components/files/FileViewer';
-import SessionSwitcher from './components/session/SessionSwitcher';
+import CommandPalette, { type PaletteTab } from './components/palette/CommandPalette';
 import PanelTabView from './components/tabs/PanelTabView';
 import RightPanelDropZone from './components/tabs/RightPanelDropZone';
 import { PanelWorkspaceContext } from './components/tabs/PanelWorkspaceContext';
@@ -113,11 +112,7 @@ import { cn } from './lib/utils';
 import { getProjectSessions } from './lib/projectSessions';
 import { WORKSPACE_TABS, type WorkspaceTab } from './lib/workspaceTabs';
 import { CHAT_TAB_ID } from './lib/panelTabs';
-import {
-  filesPanelSideForWindow,
-  focusedPanelIsFiles,
-  usePanelTabsStore,
-} from './state/panelTabsStore';
+import { focusedPanelIsFiles, usePanelTabsStore } from './state/panelTabsStore';
 import {
   TERMINAL_HEIGHT_PROPERTY,
   TERMINAL_HEIGHT_VALUE,
@@ -176,7 +171,6 @@ function App(): React.JSX.Element {
     setProjectSessionList,
     mergeProjectSessionList,
     navigationBackStack,
-    navigationForwardStack,
     pushNavigationHistory,
     removeFromNavigationHistory,
     terminalOpen,
@@ -210,7 +204,6 @@ function App(): React.JSX.Element {
       setProjectSessionList: state.setProjectSessionList,
       mergeProjectSessionList: state.mergeProjectSessionList,
       navigationBackStack: state.navigationBackStack,
-      navigationForwardStack: state.navigationForwardStack,
       pushNavigationHistory: state.pushNavigationHistory,
       removeFromNavigationHistory: state.removeFromNavigationHistory,
       terminalOpen: state.terminalOpen,
@@ -244,15 +237,11 @@ function App(): React.JSX.Element {
     installUpdate: handleInstallUpdate,
   } = useUpdateInstall();
 
-  const [switcherOpen, setSwitcherOpen] = useState(false);
-  const [switcherAutoPreselect, setSwitcherAutoPreselect] = useState(false);
-  // The switcher is rendered outside <main>, so resolve the portal target when
-  // it opens rather than reading mainRef during render.
-  const [switcherContainer, setSwitcherContainer] = useState<HTMLElement | null>(null);
-  const [fileSearchOpen, setFileSearchOpen] = useState(false);
-  // Resolved when the palette opens: a ref cannot be read during render, and
-  // the palette portals into the main area rather than the whole window.
-  const [fileSearchContainer, setFileSearchContainer] = useState<HTMLElement | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteInitialTab, setPaletteInitialTab] = useState<PaletteTab>('sessions');
+  const [paletteAutoPreselect, setPaletteAutoPreselect] = useState(false);
+  // A fresh key per open resets the query and lands on the requested tab.
+  const [paletteKey, setPaletteKey] = useState(0);
   // Re-opening the current file bumps this revision, so the viewer re-reads it
   // instead of showing what the agent changed since it was opened.
   const [fileRevision, setFileRevision] = useState(0);
@@ -1374,14 +1363,18 @@ function App(): React.JSX.Element {
     setFileRevision((revision) => revision + 1);
   }, []);
 
-  const handleOpenFileSearch = useCallback(() => {
-    closeSettings();
-    const filesSide = filesPanelSideForWindow(useAppStore.getState().rightSidebarOpen);
-    setFileSearchContainer(
-      filesSide === 'right' ? (rightSidebarContentRef.current ?? mainRef.current) : mainRef.current,
-    );
-    setFileSearchOpen(true);
-  }, [closeSettings]);
+  const openPalette = useCallback(
+    (tab: PaletteTab, autoSelectPrevious = false) => {
+      closeSettings();
+      setPaletteInitialTab(tab);
+      setPaletteAutoPreselect(autoSelectPrevious);
+      setPaletteOpen(true);
+      setPaletteKey((key) => key + 1);
+    },
+    [closeSettings],
+  );
+
+  const handleOpenFileSearch = useCallback(() => openPalette('files'), [openPalette]);
 
   const shortcutActions = useMemo(
     () => ({
@@ -1421,18 +1414,15 @@ function App(): React.JSX.Element {
       'sidebar.toggle': () => {
         useAppStore.getState().toggleSidebar();
       },
+      'navigation.openPalette': () => {
+        openPalette('sessions');
+      },
       'navigation.openSwitcher': () => {
-        closeSettings();
-        setSwitcherContainer(mainRef.current);
-        setSwitcherAutoPreselect(false);
-        setSwitcherOpen(true);
+        openPalette('sessions');
       },
       'navigation.closeOrSelectSwitcher': () => {
-        // Ctrl+Tab: preselect previous session so immediate release switches
-        closeSettings();
-        setSwitcherContainer(mainRef.current);
-        setSwitcherAutoPreselect(true);
-        setSwitcherOpen(true);
+        // Ctrl+Tab: preselect previous session so immediate release switches.
+        openPalette('sessions', true);
       },
       'navigation.prev': () => {
         closeSettings();
@@ -1486,6 +1476,7 @@ function App(): React.JSX.Element {
       handleCycleProjectSession,
       handleSelectWorkspaceTab,
       handleOpenFileSearch,
+      openPalette,
       handleStepFileHistory,
       findSessionByPath,
       toggleTerminal,
@@ -1536,7 +1527,7 @@ function App(): React.JSX.Element {
     [handleNewSessionForProject],
   );
 
-  /** A switcher task pick: resume its latest chat, or start one when it has none. */
+  /** A palette task pick: resume its latest chat, or start one when it has none. */
   const handleSelectTaskFromSwitcher = useCallback(
     (taskPath: string) => {
       const latest = (projectSessions[taskPath] ?? [])
@@ -1546,6 +1537,44 @@ function App(): React.JSX.Element {
       else handleNewSessionForProject(taskPath);
     },
     [projectSessions, handleResumeSession, handleNewSessionForProject],
+  );
+
+  /** A palette project pick: open its latest chat, or start one when it has none. */
+  const handleSelectProjectFromPalette = useCallback(
+    (projectPath: string) => {
+      const latest = (projectSessions[projectPath] ?? [])
+        .filter((session) => !session.isSubagent && !session.sideChat)
+        .sort((a, b) => (b.modified || b.created).localeCompare(a.modified || a.created))[0];
+      if (latest) void handleResumeSession(latest);
+      else handleNewSessionForProject(projectPath);
+    },
+    [projectSessions, handleResumeSession, handleNewSessionForProject],
+  );
+
+  const handleSwitchSessionFromPalette = useCallback(
+    (sessionPath: string) => {
+      const session = findSessionByPath(sessionPath);
+      if (session) {
+        void handleResumeSession(session);
+        return;
+      }
+      const entry = useAppStore.getState().sessions.get(sessionPath);
+      if (!entry) return;
+      void handleResumeSession({
+        path: entry.sessionPath,
+        id: entry.persistedSessionId,
+        cwd: entry.cwd,
+        name: entry.title,
+        parentSessionPath: entry.parentSessionPath,
+        isSubagent: entry.isSubagent,
+        sideChat: entry.sideChat,
+        created: entry.createdAt,
+        modified: entry.createdAt,
+        messageCount: entry.messageCount,
+        firstMessage: entry.title,
+      });
+    },
+    [findSessionByPath, handleResumeSession],
   );
 
   const handleLogin = useCallback(async () => {
@@ -2116,34 +2145,24 @@ function App(): React.JSX.Element {
               />
             )}
 
-            <SessionSwitcher
+            <CommandPalette
+              key={paletteKey}
+              open={paletteOpen}
+              onOpenChange={setPaletteOpen}
+              initialTab={paletteInitialTab}
+              autoSelectPrevious={paletteAutoPreselect}
               projectSessions={projectSessions}
-              navigationBackStack={navigationBackStack}
-              navigationForwardStack={navigationForwardStack}
-              activeSessionPath={activeSessionPath}
-              onSwitch={(sessionPath) => {
-                const session = findSessionByPath(sessionPath);
-                if (session) {
-                  void handleResumeSession(session);
-                }
-              }}
+              sessions={sessions}
               tasks={tasks}
+              recentProjects={recentProjects}
+              navigationBackStack={navigationBackStack}
+              activeProjectPath={activeProject?.path ?? null}
+              activeSessionPath={activeSessionPath}
+              workspaceProjectPath={workspaceProjectPath}
+              onSwitchSession={handleSwitchSessionFromPalette}
+              onSelectFile={handleOpenWorkspaceFile}
               onSelectTask={handleSelectTaskFromSwitcher}
-              open={switcherOpen}
-              onOpenChange={setSwitcherOpen}
-              container={switcherContainer}
-              autoSelectPrevious={switcherAutoPreselect}
-            />
-
-            <FileSearchPalette
-              // A project switch remounts the palette, so results from the
-              // project just left can never be opened under the new one.
-              key={workspaceProjectPath ?? ''}
-              open={fileSearchOpen}
-              onOpenChange={setFileSearchOpen}
-              projectPath={workspaceProjectPath}
-              container={fileSearchContainer}
-              onSelect={handleOpenWorkspaceFile}
+              onSelectProject={handleSelectProjectFromPalette}
             />
 
             <SessionTreeHelpDialog open={tree.helpOpen} onOpenChange={tree.onHelpOpenChange} />

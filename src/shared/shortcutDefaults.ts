@@ -37,13 +37,18 @@ export const SHORTCUT_DEFAULTS: ShortcutEntry[] = [
     defaultBinding: { key: 'b', meta: true },
   },
   {
+    id: 'navigation.openPalette',
+    label: 'Command palette',
+    defaultBinding: { key: 'k', meta: true },
+  },
+  {
     id: 'navigation.openSwitcher',
     label: 'Session switcher',
     defaultBinding: { key: 'r', ctrl: true },
   },
   {
     id: 'navigation.closeOrSelectSwitcher',
-    label: 'Session switcher (Ctrl+Tab)',
+    label: 'Quick session switch (Ctrl+Tab)',
     defaultBinding: { key: 'Tab', ctrl: true },
   },
   {

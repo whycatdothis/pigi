@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Command palette (`⌘K`, `⌃R`) replaces the session switcher and file search: search sessions, all session messages, files, tasks and projects from one centered panel. Sessions open on their last-run order, show running/error state, and message matches display surrounding text with the match highlighted.
+
+### Changed
+
+- `⌘P` opens the command palette on its Files tab, while `Ctrl+Tab` reuses it to switch back to the previous session.
+
 ## [0.6.35] - 2026-12-22
 
 ### Added

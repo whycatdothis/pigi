@@ -27,6 +27,7 @@ import type {
   FindDefinitionResult,
   ProjectFilesChanged,
   ProjectFileSearchResult,
+  SessionMessageSearchResult,
   PathCompletionResult,
   ProjectStateResult,
   ListTasksResult,
@@ -82,6 +83,10 @@ interface PiApi {
     query: string,
     limit?: number,
   ) => Promise<ProjectFileSearchResult>;
+  searchSessionMessages: (
+    sessionPaths: string[],
+    query: string,
+  ) => Promise<SessionMessageSearchResult>;
   completePath: (cwd: string, token: string) => Promise<PathCompletionResult>;
   listProjectDirectory: (cwd: string, path: string) => Promise<ProjectDirectoryResult>;
   watchProjectFiles: (cwd: string, directories: string[], filePath: string | null) => void;

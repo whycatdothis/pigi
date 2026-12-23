@@ -367,6 +367,17 @@ export type SessionListResult =
   | { success: true; requestId: string }
   | { success: false; error?: string };
 
+/** One session whose message text contains the query. */
+export interface SessionMessageHit {
+  sessionPath: string;
+  snippet: string;
+  role: 'user' | 'assistant';
+}
+
+export type SessionMessageSearchResult =
+  | { success: true; hits: SessionMessageHit[] }
+  | { success: false; error: string };
+
 export interface ProjectSessionsChunk {
   requestId: string;
   cwd: string;
@@ -767,6 +778,8 @@ export enum PiChannel {
   RenamePersistedSession = 'pi:rename_persisted_session',
   /** renderer → main: read messages from a session file without spawning a utility process */
   ReadSessionMessages = 'pi:read_session_messages',
+  /** renderer → main: full-text search across the listed sessions' messages */
+  SearchSessionMessages = 'pi:search_session_messages',
   /** renderer → main: open a URL in the system browser */
   OpenExternal = 'pi:open_external',
   /** renderer → main: open a native picker for chat attachments */
@@ -952,6 +965,13 @@ export interface ReadSessionMessagesCommand {
   sessionPath: string;
 }
 
+export interface SearchSessionMessagesCommand {
+  type: 'search_session_messages';
+  requestId: string;
+  sessionPaths: string[];
+  query: string;
+}
+
 export interface ReloadCatalogCommand {
   type: 'reload_catalog';
 }
@@ -975,6 +995,7 @@ export type SessionWorkerCommand =
   | ListProjectSessionsCommand
   | RenameSessionCommand
   | ReadSessionMessagesCommand
+  | SearchSessionMessagesCommand
   | ReloadCatalogCommand
   | ReadSettingsCommand
   | WriteSettingsCommand;
@@ -1003,6 +1024,7 @@ export type SessionWorkerResponse =
       cacheWarmEntries?: CacheWarmEntry[];
       error?: string;
     }
+  | ({ type: 'session_message_search_result'; requestId: string } & SessionMessageSearchResult)
   | { type: 'catalog_updated'; models: ModelInfo[] }
   | ({ type: 'settings_result'; requestId: string } & PiSettingsResult);
 
