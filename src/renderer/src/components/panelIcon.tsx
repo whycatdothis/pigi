@@ -38,19 +38,28 @@ export function PanelIcon({
   );
 }
 
-/** Two panes, divided down the middle, each with an arrow into it. */
-export function SplitResizeIcon(): React.JSX.Element {
+const SPLIT_LEADING_PANE_PATH = superellipseRectPath({
+  x: 4.5,
+  y: 6,
+  width: 4.5,
+  height: 12,
+  radius: 1.5,
+});
+const SPLIT_TRAILING_PANE_PATH = superellipseRectPath({
+  x: 10.5,
+  y: 6,
+  width: 9,
+  height: 12,
+  radius: 1.5,
+});
+
+/** Right-sidebar width icon: a third beside two thirds, the sidebar's pane shaded. */
+export function SplitWidthIcon(): React.JSX.Element {
   return (
     <svg viewBox="0 0 24 24" fill="none" aria-hidden className="size-4 shrink-0">
+      <path d={SPLIT_LEADING_PANE_PATH} fill="currentColor" fillOpacity={0.2} />
+      <path d={SPLIT_TRAILING_PANE_PATH} fill="currentColor" fillOpacity={0.45} />
       <path d={PANEL_OUTLINE_PATH} stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-      <path d="M12 6v12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      <path
-        d="M9 10.5 6.75 12 9 13.5M15 10.5 17.25 12 15 13.5"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
     </svg>
   );
 }
