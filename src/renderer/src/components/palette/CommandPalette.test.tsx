@@ -438,7 +438,22 @@ describe('CommandPalette', () => {
     expect(onSelectFile).toHaveBeenCalledWith('/work/pigi/src/app.ts');
   });
 
-  it('caps the All tab at ten rows per section while keeping full tab lists', async () => {
+  it('jumps to the last result when pressing ArrowUp from the first result', async () => {
+    const { onSwitchSession } = renderPalette();
+    const options = await screen.findAllByRole('option');
+    expect(options[0]).toHaveAttribute('aria-selected', 'true');
+    const input = screen.getByPlaceholderText('Search sessions and all messages…');
+
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    await waitFor(() =>
+      expect(options[options.length - 1]).toHaveAttribute('aria-selected', 'true'),
+    );
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSwitchSession).toHaveBeenCalledWith('/sessions/task.jsonl');
+  });
+
+  it('caps the All tab at five sessions while keeping full tab lists', async () => {
     const sessions = Array.from(
       { length: 12 },
       (_, index): PiSessionInfo => ({
@@ -458,11 +473,11 @@ describe('CommandPalette', () => {
       'Search sessions, messages, files, tasks and projects…',
     );
     fireEvent.change(input, { target: { value: 'needle' } });
-    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(10));
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(5));
     const headings = [...document.querySelectorAll('[cmdk-group-heading]')].map(
       (heading) => heading.textContent,
     );
-    expect(headings).toEqual(['Sessions (top 10)']);
+    expect(headings).toEqual(['Sessions (top 5)']);
 
     fireEvent.click(screen.getByRole('tab', { name: /Sessions/ }));
     await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(12));

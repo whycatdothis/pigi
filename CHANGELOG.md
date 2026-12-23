@@ -9,6 +9,7 @@
 ### Changed
 
 - Typing in the command palette no longer runs searches on every keystroke; filtering and file or message queries wait briefly for typing to pause, keeping input responsive with large session lists.
+- Command palette rows are more compact with project and task labels inline and aligned project/time columns, the All tab shows the top five sessions, pressing ArrowUp from the first result jumps to the last result, and the dialog can grow to near the full app height.
 
 ## [0.6.36] - 2026-12-23
 

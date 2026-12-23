@@ -1,5 +1,6 @@
 import { Fragment, memo } from 'react';
-import { IconEyeOff, IconFolder, IconListCheck } from '@tabler/icons-react';
+import { IconEyeOff, IconListCheck } from '@tabler/icons-react';
+import { FolderClosed } from 'lucide-react';
 import type { ProjectDirectory, SessionMessageHit, TaskInfo } from '../../../../shared/ipcContract';
 import { cn, formatRelativeTime } from '../../lib/utils';
 import { FileIcon } from '../fileIcon';
@@ -46,28 +47,30 @@ function SessionOptionImpl({
       value={value}
       onSelect={() => onSelect(value)}
       showCheckIcon={false}
-      className="px-3 py-2"
+      className="px-2.5 py-1"
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-0">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-body">
-            <FuzzyText result={titleResult} fallback={session.title} />
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-body">
+              <FuzzyText result={titleResult} fallback={session.title} />
+            </span>
+            <SessionStatusMark status={session.status} />
+            {session.path === activeSessionPath && (
+              <span className="shrink-0 text-caption text-muted-foreground">Current</span>
+            )}
           </span>
-          <SessionStatusMark status={session.status} />
-          {session.path === activeSessionPath && (
-            <span className="shrink-0 text-caption text-muted-foreground">Current</span>
-          )}
-          <span className="shrink-0 text-caption text-muted-foreground">
-            {formatRelativeTime(session.modified, relativeTimeBase)}
+          <span className="flex shrink-0 items-center gap-1">
+            <span className="w-20 truncate text-right text-caption text-muted-foreground">
+              <FuzzyText result={projectResult} fallback={session.projectName} />
+            </span>
+            <span className="w-9 shrink-0 text-right text-caption text-muted-foreground tabular-nums">
+              {formatRelativeTime(session.modified, relativeTimeBase)}
+            </span>
           </span>
         </div>
-        <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
-          <span className="shrink-0">
-            <FuzzyText result={projectResult} fallback={session.projectName} />
-          </span>
-        </span>
         {messageHit && (
-          <span className="line-clamp-2 min-w-0 text-caption text-muted-foreground">
+          <span className="line-clamp-1 min-w-0 text-caption text-muted-foreground">
             <span className="font-medium text-foreground">
               {messageHit.role === 'user' ? 'You' : 'Assistant'}
             </span>
@@ -95,7 +98,7 @@ function FileOptionImpl({
       value={value}
       onSelect={() => onSelect(value)}
       showCheckIcon={false}
-      className="px-3 py-1.5"
+      className="px-2.5 py-1"
     >
       <FileIcon path={file} />
       <span className="min-w-0 flex-1 truncate text-body">{name}</span>
@@ -124,7 +127,7 @@ function TaskOptionImpl({
       value={value}
       onSelect={() => onSelect(value)}
       showCheckIcon={false}
-      className={cn('px-3 py-2', task.hidden && 'opacity-60')}
+      className={cn('px-2.5 py-1', task.hidden && 'opacity-60')}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         {task.emoji === null ? (
@@ -132,15 +135,15 @@ function TaskOptionImpl({
         ) : (
           <span className="size-4 shrink-0 text-center leading-none">{task.emoji}</span>
         )}
-        <div className="flex min-w-0 flex-1 flex-col gap-0">
-          <span className="min-w-0 flex-1 truncate text-body">
-            <FuzzyText result={result} fallback={task.name} />
-          </span>
-          <span className="text-caption text-muted-foreground">
-            {task.hidden ? 'Hidden task' : 'Task'}
-          </span>
-        </div>
-        {task.hidden && <IconEyeOff className="size-4 shrink-0 text-muted-foreground" />}
+        <span className="min-w-0 flex-1 truncate text-body">
+          <FuzzyText result={result} fallback={task.name} />
+        </span>
+        {task.hidden && (
+          <>
+            <span className="shrink-0 text-caption text-muted-foreground">Hidden</span>
+            <IconEyeOff className="size-4 shrink-0 text-muted-foreground" />
+          </>
+        )}
       </div>
     </CommandItem>
   );
@@ -157,24 +160,19 @@ function ProjectOptionImpl({
   activeProjectPath: string | null;
   onSelect: (value: string) => void;
 }): React.JSX.Element {
-  const { project, nameResult, pathResult } = row;
+  const { project, nameResult } = row;
   const value = paletteValue('project', project.path);
   return (
     <CommandItem
       value={value}
       onSelect={() => onSelect(value)}
       showCheckIcon={false}
-      className="px-3 py-2"
+      className="px-2.5 py-1"
     >
-      <IconFolder className="size-4 shrink-0 text-muted-foreground" />
-      <div className="flex min-w-0 flex-1 flex-col gap-0">
-        <span className="min-w-0 flex-1 truncate text-body">
-          <FuzzyText result={nameResult} fallback={project.name} />
-        </span>
-        <span className="min-w-0 truncate text-caption text-muted-foreground">
-          <FuzzyText result={pathResult} fallback={project.path} />
-        </span>
-      </div>
+      <FolderClosed className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate text-body">
+        <FuzzyText result={nameResult} fallback={project.name} />
+      </span>
       {project.path === activeProjectPath && (
         <span className="shrink-0 text-caption text-muted-foreground">Current</span>
       )}

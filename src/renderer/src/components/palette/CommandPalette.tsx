@@ -26,6 +26,7 @@ import {
 import {
   COMMAND_LIST_ID,
   MAX_ALL_SECTION_ROWS,
+  MAX_ALL_SESSION_ROWS,
   MAX_FILE_ROWS,
   MAX_PROJECT_ROWS,
   MAX_SESSION_ROWS,
@@ -365,7 +366,7 @@ export default function CommandPalette({
     ((activeTab === 'files' || activeTab === 'all') && workspaceProjectPath !== null);
 
   const shownSessionRows = useMemo(
-    () => (activeTab === 'all' ? sessionRows.slice(0, MAX_ALL_SECTION_ROWS) : sessionRows),
+    () => (activeTab === 'all' ? sessionRows.slice(0, MAX_ALL_SESSION_ROWS) : sessionRows),
     [activeTab, sessionRows],
   );
   const shownFileRows = useMemo(
@@ -588,14 +589,15 @@ export default function CommandPalette({
       onOpenChange={onOpenChange}
       title="Command palette"
       description="Search sessions, messages, files, tasks and projects"
-      className="top-[12vh] flex w-[min(760px,calc(100vw-4rem))] max-w-none translate-y-0 flex-col rounded-surface-xl! p-0 shadow-popover"
+      className="top-[6vh] flex w-[min(760px,calc(100vw-4rem))] max-w-none translate-y-0 flex-col rounded-surface-xl! p-0 shadow-popover"
     >
       <Command
         value={selectedValue}
         onValueChange={setSelection}
         shouldFilter={false}
+        loop
         onKeyDown={handleCommandKeyDown}
-        className="flex max-h-[min(70vh,660px)] flex-col bg-transparent p-0"
+        className="flex max-h-[calc(100vh-12vh)] flex-col bg-transparent p-0"
       >
         <div className="flex items-center gap-3 px-4 py-3.5">
           <IconSearch className="size-5 shrink-0 text-muted-foreground" />
@@ -653,7 +655,7 @@ export default function CommandPalette({
         <CommandList
           id={COMMAND_LIST_ID}
           ref={listRef}
-          className="no-scrollbar max-h-[min(52vh,460px)] scroll-py-1 overflow-x-hidden overflow-y-auto px-2 py-2"
+          className="no-scrollbar max-h-[calc(100vh-12vh-106px)] scroll-py-1 overflow-x-hidden overflow-y-auto px-2 py-1"
         >
           {activeTab === 'all' &&
             (allSectionSpecs.length === 0 ? (

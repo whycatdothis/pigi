@@ -21,6 +21,7 @@ export const PALETTE_TABS: Array<{
 ];
 
 export const MAX_SESSION_ROWS = 50;
+export const MAX_ALL_SESSION_ROWS = 5;
 export const MAX_ALL_SECTION_ROWS = 10;
 export const MAX_FILE_ROWS = 30;
 export const MAX_TASK_ROWS = 50;
