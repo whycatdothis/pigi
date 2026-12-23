@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- The command palette is capped at 70% of the app height instead of stretching nearly full window height.
+
 ## [0.6.37] - 2026-12-23
 
 ### Added

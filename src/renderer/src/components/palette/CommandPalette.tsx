@@ -597,7 +597,7 @@ export default function CommandPalette({
         shouldFilter={false}
         loop
         onKeyDown={handleCommandKeyDown}
-        className="flex max-h-[calc(100vh-12vh)] flex-col bg-transparent p-0"
+        className="flex max-h-[70vh] flex-col bg-transparent p-0"
       >
         <div className="flex items-center gap-3 px-4 py-3.5">
           <IconSearch className="size-5 shrink-0 text-muted-foreground" />
@@ -655,7 +655,7 @@ export default function CommandPalette({
         <CommandList
           id={COMMAND_LIST_ID}
           ref={listRef}
-          className="no-scrollbar max-h-[calc(100vh-12vh-106px)] scroll-py-1 overflow-x-hidden overflow-y-auto px-2 py-1"
+          className="no-scrollbar max-h-[calc(70vh-112px)] scroll-py-1 overflow-x-hidden overflow-y-auto px-2 py-1"
         >
           {activeTab === 'all' &&
             (allSectionSpecs.length === 0 ? (
