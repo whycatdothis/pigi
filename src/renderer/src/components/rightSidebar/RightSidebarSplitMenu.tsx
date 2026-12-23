@@ -22,27 +22,33 @@ const PANEL_SPLITS: PanelSplit[] = [
   { id: 'right-full', label: 'Right full width', rightFraction: 1 },
 ];
 
-const PREVIEW_FRAME = { x: 1.5, y: 1.5, width: 23, height: 15, radius: 2.5 };
-const PREVIEW_INSET = 1.5;
+const PREVIEW_FRAME = { x: 1, y: 2.5, width: 24, height: 13, radius: 2.5 };
+const PREVIEW_PANES = { x: 3, y: 4.5, width: 20, height: 9, radius: 1 };
+const PREVIEW_GAP = 2;
 const PREVIEW_FRAME_PATH = superellipseRectPath(PREVIEW_FRAME);
 
-/** The split drawn as a tiny window: the shaded pane is the right sidebar. */
+/** The split drawn as a window holding two blocks: the block widths are the
+ *  ratio, and the darker one is the right sidebar. */
 function SplitPreview({ rightFraction }: { rightFraction: number }): React.JSX.Element {
-  const splitX = PREVIEW_FRAME.x + PREVIEW_FRAME.width * (1 - rightFraction);
-  const paneWidth = PREVIEW_FRAME.x + PREVIEW_FRAME.width - PREVIEW_INSET - splitX;
-  const paneTop = PREVIEW_FRAME.y + PREVIEW_INSET;
-  const paneHeight = PREVIEW_FRAME.height - PREVIEW_INSET * 2;
+  const paneTotal = PREVIEW_PANES.width - (rightFraction < 1 ? PREVIEW_GAP : 0);
+  const leftWidth = paneTotal * (1 - rightFraction);
+  const rightWidth = paneTotal * rightFraction;
+  const rightX = PREVIEW_PANES.x + leftWidth + (leftWidth > 0 ? PREVIEW_GAP : 0);
   return (
     <svg viewBox="0 0 26 18" fill="none" aria-hidden className="size-5 shrink-0">
-      <rect
-        x={splitX}
-        y={paneTop}
-        width={paneWidth}
-        height={paneHeight}
-        fill="currentColor"
-        fillOpacity={0.45}
-      />
       <path d={PREVIEW_FRAME_PATH} stroke="currentColor" strokeWidth="1.5" />
+      {leftWidth > 0 && (
+        <path
+          d={superellipseRectPath({ ...PREVIEW_PANES, width: leftWidth })}
+          fill="currentColor"
+          fillOpacity={0.18}
+        />
+      )}
+      <path
+        d={superellipseRectPath({ ...PREVIEW_PANES, x: rightX, width: rightWidth })}
+        fill="currentColor"
+        fillOpacity={0.55}
+      />
     </svg>
   );
 }
