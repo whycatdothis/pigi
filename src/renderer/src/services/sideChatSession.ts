@@ -1,6 +1,7 @@
 import type { PiSessionInfo } from '../../../shared/ipcContract';
 import { useAppStore } from '../state/appStore';
 import { usePanelTabsStore } from '../state/panelTabsStore';
+import { isRightSidebarSessionLive } from '../state/rightSidebarSessions';
 import {
   disposeTranscriptSession,
   getTranscriptController,
@@ -194,7 +195,8 @@ export async function createSideChatSession(parentSessionPath: string): Promise<
   }
 }
 
-function focusSideChatTab(sessionPath: string): boolean {
+function focusSideChatTab(parentSessionPath: string | null, sessionPath: string): boolean {
+  if (!isRightSidebarSessionLive(parentSessionPath)) return false;
   let panel = usePanelTabsStore.getState();
   const right = panel.tabsBySide.right.find(
     (tab) => tab.type === 'sideChat' && tab.sessionPath === sessionPath,
@@ -275,7 +277,7 @@ export function openSideChatSession(
   const inFlight = openingSideChats.get(session.path);
   if (inFlight) {
     return inFlight.then(() => {
-      if (activate) focusSideChatTab(session.path);
+      if (activate) focusSideChatTab(session.sideChat?.parentSessionPath ?? null, session.path);
     });
   }
   const task = openSideChatSessionNow(session, activate).finally(() => {
@@ -294,14 +296,18 @@ async function openSideChatSessionNow(session: PiSessionInfo, activate: boolean)
   );
   if (existing) {
     await ensureSideChatSessionLoaded(session, sideChat);
-    if (activate) focusSideChatTab(session.path);
+    if (activate) focusSideChatTab(sideChat.parentSessionPath, session.path);
     return;
   }
 
   await ensureSideChatSessionLoaded(session, sideChat);
-  const latest = usePanelTabsStore.getState();
-  latest.addTab('sideChat', 'right', { sessionPath: session.path, activate });
-  if (activate) useAppStore.getState().setRightSidebarOpen(true);
+  // A session switch during the await leaves this tab for the parent's own
+  // right sidebar; inserting it here would show it in another session.
+  if (isRightSidebarSessionLive(sideChat.parentSessionPath)) {
+    const latest = usePanelTabsStore.getState();
+    latest.addTab('sideChat', 'right', { sessionPath: session.path, activate });
+    if (activate) useAppStore.getState().setRightSidebarOpen(true);
+  }
   void listProjectSessions([session.cwd]);
 }
 
@@ -378,8 +384,10 @@ export async function openPreviousSideChats(parentSessionPath: string): Promise<
   let openedRight = false;
   let firstError: unknown;
   for (const chat of chats) {
+    if (!isRightSidebarSessionLive(parentSessionPath)) break;
     try {
       await openSideChatSession(chat, { activate: false });
+      if (!isRightSidebarSessionLive(parentSessionPath)) break;
       const panel = usePanelTabsStore.getState();
       const inRight = panel.tabsBySide.right.some(
         (tab) => tab.type === 'sideChat' && tab.sessionPath === chat.path,
@@ -389,7 +397,7 @@ export async function openPreviousSideChats(parentSessionPath: string): Promise<
       );
       if (inRight) openedRight = true;
       if (focusPending && (inRight || inLeft)) {
-        if (focusSideChatTab(chat.path)) openedRight = true;
+        if (focusSideChatTab(parentSessionPath, chat.path)) openedRight = true;
         focusPending = false;
       }
     } catch (error) {
@@ -397,7 +405,9 @@ export async function openPreviousSideChats(parentSessionPath: string): Promise<
       console.error('Failed to open side chat:', error);
     }
   }
-  if (openedRight) useAppStore.getState().setRightSidebarOpen(true);
+  if (openedRight && isRightSidebarSessionLive(parentSessionPath)) {
+    useAppStore.getState().setRightSidebarOpen(true);
+  }
   if (firstError) {
     throw firstError instanceof Error ? firstError : new Error('Failed to open side chats');
   }

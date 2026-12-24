@@ -4,6 +4,7 @@ import type { CreatablePanelTabType, PanelSide } from '../lib/panelTabs';
 import { useAppStore } from '../state/appStore';
 import { usePanelTabsStore } from '../state/panelTabsStore';
 import { createSideChatSession } from '../services/sideChatSession';
+import { isRightSidebarSessionLive } from '../state/rightSidebarSessions';
 
 export function usePanelTabActions(activeCwd: string): {
   createTab: (side: PanelSide, type: CreatablePanelTabType) => void;
@@ -21,6 +22,9 @@ export function usePanelTabActions(activeCwd: string): {
     sideChatCreatingRef.current = true;
     try {
       const created = await createSideChatSession(parentSessionPath);
+      // The user may have left the parent session while the side chat forked;
+      // its tab belongs to that session's own right sidebar, never this one's.
+      if (!isRightSidebarSessionLive(parentSessionPath)) return;
       usePanelTabsStore.getState().addTab('sideChat', side, {
         sessionPath: created.sessionPath,
       });

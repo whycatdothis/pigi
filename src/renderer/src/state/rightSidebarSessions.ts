@@ -17,22 +17,51 @@ export function rightSidebarSessionKey(sessionPath: string | null): string {
   return sessionPath ?? DRAFT_SESSION_KEY;
 }
 
+/**
+ * Saved sidebars live for the renderer's lifetime: an inactive session's tabs
+ * keep their terminal surfaces and side chat sessions alive, like tabs of a
+ * hidden panel.
+ */
 const snapshots = new Map<string, RightSidebarSessionState>();
+
+/** Set by `adoptDraftRightSidebar` so the handoff keeps the draft's tabs. */
+let adoptedSessionKey: string | null = null;
 
 function defaults(): RightSidebarSessionState {
   return { open: true, width: RIGHT_SIDEBAR_DEFAULT_WIDTH, tabs: [], activeTabId: null };
 }
 
-/** Stores the live right sidebar under `key`. */
-export function rememberRightSidebar(key: string): void {
+function live(): RightSidebarSessionState {
   const tabs = usePanelTabsStore.getState();
   const app = useAppStore.getState();
-  snapshots.set(key, {
+  return {
     open: app.rightSidebarOpen,
     width: app.rightSidebarWidth,
     tabs: tabs.tabsBySide.right,
     activeTabId: tabs.activeTabBySide.right,
-  });
+  };
+}
+
+/** Whether `sessionPath`'s right sidebar is the live one on screen. */
+export function isRightSidebarSessionLive(sessionPath: string | null): boolean {
+  return (
+    rightSidebarSessionKey(sessionPath) ===
+    rightSidebarSessionKey(useAppStore.getState().activeSessionPath)
+  );
+}
+
+/**
+ * The draft chat's right sidebar belongs to the session its first message just
+ * created, so that session inherits it instead of starting empty.
+ */
+export function adoptDraftRightSidebar(sessionPath: string): void {
+  adoptedSessionKey = rightSidebarSessionKey(sessionPath);
+  snapshots.delete(DRAFT_SESSION_KEY);
+}
+
+/** Stores the live right sidebar under `key`. */
+export function rememberRightSidebar(key: string): void {
+  snapshots.set(key, live());
 }
 
 /** Loads the right sidebar saved under `key`, or the first-run one. */
@@ -48,6 +77,9 @@ export function restoreRightSidebar(key: string): void {
 /** Swaps the right sidebar from the one session to another. */
 export function switchRightSidebarSession(previousKey: string, nextKey: string): void {
   if (previousKey === nextKey) return;
+  const adopted = adoptedSessionKey === nextKey && previousKey === DRAFT_SESSION_KEY;
+  adoptedSessionKey = null;
+  if (adopted) return;
   rememberRightSidebar(previousKey);
   restoreRightSidebar(nextKey);
 }
@@ -55,4 +87,5 @@ export function switchRightSidebarSession(previousKey: string, nextKey: string):
 /** Test seam: forgets every session's right sidebar. */
 export function forgetRightSidebarSessions(): void {
   snapshots.clear();
+  adoptedSessionKey = null;
 }

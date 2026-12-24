@@ -1,12 +1,4 @@
-import {
-  useEffect,
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { useEffect, useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import {
@@ -139,7 +131,8 @@ import {
   SIDEBAR_TRANSITION_CLASS_NAME,
 } from './lib/layoutConstants';
 import { usePanelResize } from './hooks/usePanelResize';
-import { rightSidebarSessionKey, switchRightSidebarSession } from './state/rightSidebarSessions';
+import { adoptDraftRightSidebar } from './state/rightSidebarSessions';
+import { useRightSidebarSession } from './hooks/useRightSidebarSession';
 import { usePanelTabActions } from './hooks/usePanelTabActions';
 import { usePanelWorkspaceValue } from './hooks/usePanelWorkspaceValue';
 import { useGitBranch } from './hooks/useGitBranch';
@@ -550,7 +543,7 @@ function App(): React.JSX.Element {
         }),
       );
     },
-    [sidebarExpanded, sidebarWidth],
+    [sidebarExpanded, sidebarWidth, setRightSidebarWidth],
   );
   const handleRightSidebarResizeStart = usePanelResize({
     containerRef: rightSidebarRef,
@@ -583,16 +576,7 @@ function App(): React.JSX.Element {
     useAppStore.getState().setPlatform(detectPlatform());
   }, []);
 
-  // The right sidebar belongs to the session it was opened in: save it before
-  // the new session's tabs paint, so no session ever shows another's tabs.
-  const rightSidebarSessionKeyRef = useRef(rightSidebarSessionKey(activeSessionPath));
-  useLayoutEffect(() => {
-    const nextKey = rightSidebarSessionKey(activeSessionPath);
-    const previousKey = rightSidebarSessionKeyRef.current;
-    if (previousKey === nextKey) return;
-    rightSidebarSessionKeyRef.current = nextKey;
-    switchRightSidebarSession(previousKey, nextKey);
-  }, [activeSessionPath]);
+  useRightSidebarSession(activeSessionPath, rightSidebarRef);
 
   useEffect(() => {
     return onProjectSessionsChunk((chunk) => {
@@ -811,6 +795,7 @@ function App(): React.JSX.Element {
         // session activates, without waiting for the first agent event round-trip.
         useAppStore.getState().updateSession(sessionPath, { status: 'streaming' });
         pushNavigationHistory(sessionPath);
+        adoptDraftRightSidebar(sessionPath);
         setActiveSession(sessionPath);
 
         // Send the prompt (and any additional messages typed while spawning)

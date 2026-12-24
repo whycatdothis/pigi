@@ -168,8 +168,9 @@ A session list row with that marker opens a `sideChat` tab in the right sidebar
 (activating an existing tab instead of switching the main chat); an existing
 side chat hydrates only messages timestamped at or after its marker, hiding
 the copied parent history. The tab label shows the session title, and while the
-active session has attached side chats that are not all open, the right tab bar
-shows an `open previous sidechats` button that opens (or focuses) all of them. Escape abort
+active session has attached side chats that are not all open, the first entry of
+the right panel's new-tab menu and the first button of its empty sidebar read
+`Open previous sidechats` and open (or focus) all of them. Escape abort
 scopes carry the owning `sessionPath`; `useEscapeAbortScope` fires only for the
 focused chat when it is active and busy, so with many chats open only the
 focused one stops.
@@ -882,13 +883,27 @@ measure any of it (see `docs/testing.md`).
 
 `components/rightSidebar/RightSidebar.tsx` is a tabbed panel toggled from the
 session/workspace header. Its tabs are the right side of `panelTabsStore`; each
-tab renders through `PanelTabView` and stays mounted while open. Whether it is
-open is one flag for every session (`rightSidebarOpen`): it starts open on
-launch with an empty tab strip, adding a quote creates a Quotes tab in the
+tab renders through `PanelTabView` and stays mounted while open.
+
+The sidebar belongs to the session it was opened in: `state/rightSidebarSessions.ts`
+keeps each session's open state (`rightSidebarOpen`), width (`rightSidebarWidth`
+in the app store), tabs and active tab, with the draft chat under its own key.
+`hooks/useRightSidebarSession.ts` saves the session being left and restores the
+one being entered in a layout effect, so the new session paints with its own
+sidebar, and it switches the width transition off for that frame — a session
+with a different width or open state arrives settled instead of animating.
+The draft chat's sidebar moves to the session its first message creates, and
+the "open previous sidechats" hints are the first entry of the new-tab menu and
+the first button of the empty sidebar. Saved sidebars live for the renderer's
+lifetime; the tabs inside them unmount while their session is inactive, so
+panel-local state (expanded folders, scroll position) resets on return while
+terminals and side chats keep their process through their controllers.
+
+It starts open on launch with an empty tab strip, an empty right sidebar offers
+a button for every tab type, and adding a quote creates a Quotes tab in the
 background if none exists without changing the active tab or opening a closed
-sidebar, and switching sessions keeps it as it is. The Quotes tab shows an
-empty hint without a session; other tab types use the active project/working
-directory they were created with.
+sidebar. The Quotes tab shows an empty hint without a session; other tab types
+use the active project/working directory they were created with.
 
 ## Quotes
 

@@ -5,7 +5,9 @@ import { defaultPanelTabsState } from '../lib/panelTabs';
 import { useAppStore } from './appStore';
 import { usePanelTabsStore } from './panelTabsStore';
 import {
+  adoptDraftRightSidebar,
   forgetRightSidebarSessions,
+  isRightSidebarSessionLive,
   rightSidebarSessionKey,
   switchRightSidebarSession,
 } from './rightSidebarSessions';
@@ -93,5 +95,51 @@ describe('right sidebar per session', () => {
 
     expect(useAppStore.getState().rightSidebarWidth).toBe(420);
     expect(usePanelTabsStore.getState().tabsBySide.right).toHaveLength(1);
+  });
+});
+
+describe('right sidebar draft handoff', () => {
+  const draft = rightSidebarSessionKey(null);
+  const created = rightSidebarSessionKey('/sessions/new.jsonl');
+
+  it('hands the draft chat right sidebar to the session its first message creates', () => {
+    useAppStore.setState({ rightSidebarOpen: false, rightSidebarWidth: 480 });
+    usePanelTabsStore.getState().addTab('files', 'right');
+    adoptDraftRightSidebar('/sessions/new.jsonl');
+
+    switchRightSidebarSession(draft, created);
+
+    expect(useAppStore.getState().rightSidebarOpen).toBe(false);
+    expect(useAppStore.getState().rightSidebarWidth).toBe(480);
+    expect(usePanelTabsStore.getState().tabsBySide.right.map((tab) => tab.type)).toEqual(['files']);
+
+    switchRightSidebarSession(created, draft);
+    expect(useAppStore.getState().rightSidebarOpen).toBe(true);
+    expect(usePanelTabsStore.getState().tabsBySide.right).toEqual([]);
+  });
+
+  it('swaps the draft chat normally into a session that already had a sidebar', () => {
+    usePanelTabsStore.getState().addTab('git', 'right');
+    switchRightSidebarSession(sessionB, draft);
+    usePanelTabsStore.getState().addTab('files', 'right');
+
+    switchRightSidebarSession(draft, sessionB);
+    expect(usePanelTabsStore.getState().tabsBySide.right.map((tab) => tab.type)).toEqual(['git']);
+
+    switchRightSidebarSession(sessionB, draft);
+    expect(usePanelTabsStore.getState().tabsBySide.right.map((tab) => tab.type)).toEqual(['files']);
+  });
+});
+
+describe('isRightSidebarSessionLive', () => {
+  it('is true only for the session on screen, the draft included', () => {
+    useAppStore.setState({ activeSessionPath: '/sessions/a.jsonl' });
+    expect(isRightSidebarSessionLive('/sessions/a.jsonl')).toBe(true);
+    expect(isRightSidebarSessionLive('/sessions/b.jsonl')).toBe(false);
+    expect(isRightSidebarSessionLive(null)).toBe(false);
+
+    useAppStore.setState({ activeSessionPath: null });
+    expect(isRightSidebarSessionLive(null)).toBe(true);
+    expect(isRightSidebarSessionLive('/sessions/a.jsonl')).toBe(false);
   });
 });

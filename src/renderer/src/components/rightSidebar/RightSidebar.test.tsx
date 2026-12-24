@@ -118,6 +118,20 @@ describe('RightSidebar side chat hint', () => {
     expect(items[0].textContent).toBe('Open previous sidechats');
   });
 
+  it('leaves the hint out of the new tab menu once every attached side chat is live', async () => {
+    useAppStore.setState({ projectSessions: { '/repo': [sideChatInfo(1)] } });
+    useAppStore.getState().addSession('/sessions/side-1.jsonl', '/repo');
+    usePanelTabsStore
+      .getState()
+      .addTab('sideChat', 'right', { sessionPath: '/sessions/side-1.jsonl' });
+    render(<RightSidebar contentRef={{ current: null }} onSelectSplit={vi.fn()} />);
+    const trigger = screen.getByRole('button', { name: 'New tab' });
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(trigger);
+    const items = await screen.findAllByRole('menuitem');
+    expect(items[0].textContent).toBe('Terminal');
+  });
+
   it('hides the hint when the active session has no side chats', () => {
     render(<RightSidebar contentRef={{ current: null }} onSelectSplit={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Open previous sidechats' })).toBeNull();

@@ -59,7 +59,7 @@ beforeEach(() => {
   });
   useAppStore.setState({
     sessions: new Map(),
-    activeSessionPath: null,
+    activeSessionPath: parentSessionPath,
     projectSessions: {},
     rightSidebarOpen: false,
   });
@@ -201,7 +201,10 @@ describe('openSideChatSession', () => {
       messageCount: 0,
       firstMessage: 'hi',
     });
-    useAppStore.setState({ projectSessions: { '/repo': [make(2), make(1)] } });
+    useAppStore.setState({
+      projectSessions: { '/repo': [make(2), make(1)] },
+      activeSessionPath: parent,
+    });
 
     await openPreviousSideChats(parent);
 
@@ -315,6 +318,32 @@ describe('openSideChatSession', () => {
         (tab) => tab.type === 'sideChat' && tab.sessionPath === session.path,
       );
     expect(tabs).toHaveLength(1);
+    disposeTranscriptSession(session.path);
+  });
+  it('drops the tab when the user leaves the parent session while it opens', async () => {
+    const startedAt = new Date(2000).toISOString();
+    const session: PiSessionInfo = {
+      path: '/sessions/left-mid-open.jsonl',
+      id: 'left-mid-open',
+      cwd: '/repo',
+      name: 'Main chat-sidechat1',
+      parentSessionPath,
+      sideChat: { parentSessionPath, index: 1, startedAt },
+      created: startedAt,
+      modified: startedAt,
+      messageCount: 0,
+      firstMessage: 'hi',
+    };
+    useAppStore.getState().addSession('/sessions/other.jsonl', '/repo');
+    vi.mocked(resumeSession).mockImplementation(async () => {
+      useAppStore.setState({ activeSessionPath: '/sessions/other.jsonl' });
+      return session.path;
+    });
+
+    await openSideChatSession(session);
+
+    expect(usePanelTabsStore.getState().tabsBySide.right).toEqual([]);
+    expect(useAppStore.getState().rightSidebarOpen).toBe(false);
     disposeTranscriptSession(session.path);
   });
 });
