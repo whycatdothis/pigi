@@ -206,7 +206,7 @@ const PRINTERS: { [M in RemoteMethod]: (result: RemoteResults[M]) => void } = {
   },
   'session.abort': ({ path, aborted }) =>
     note(aborted ? `stopped ${path}` : `${path} was not running`),
-  'subagent.run': (result) => out(result.reply ?? result.path),
+  'subagent.run': (result) => out(result.path),
 };
 
 /** Human output; `--json` prints the result as it came instead. */
@@ -288,38 +288,28 @@ async function run(argv: string[]): Promise<number> {
       return EXIT_OK;
     }
 
-    const child: { created?: RemoteSessionCreated } = {};
     client.listen((notification, line) => {
       if (notification !== SUBAGENT_STARTED_NOTIFICATION) return;
-      child.created = fromServer<{ params: RemoteSessionCreated }>(line).params;
       // On stderr even with --json: whatever fails later, the caller can reach the child.
-      note(`subagent ${describeCreated(child.created)}`);
+      note(
+        `subagent ${describeCreated(fromServer<{ params: RemoteSessionCreated }>(line).params)}`,
+      );
       // Agents keep reaching for sleep/poll; say plainly how the result arrives.
-      if (!params.wait) {
-        note(
-          params.detach
-            ? 'detached: no notice will be posted; check on it with pigi session status'
-            : 'no need to poll: this session is notified when the subagent finishes',
-        );
-      }
+      note(
+        params.detach
+          ? 'detached: no notice will be posted; check on it with pigi session status'
+          : 'no need to poll: this session is notified when the subagent finishes',
+      );
     });
     const calledAt = Date.now();
     let answer = await client.call(method, params);
-    // Waits the reloaded window took on itself: a subagent's, which stops it at
-    // its timeout or when this call goes away, or a `session wait`.
+    // A wait the reloaded window took on itself, which it stops at its timeout
+    // or when this call goes away.
     const waitParams: (CliParams & { path: string }) | null =
-      method === 'session.wait'
-        ? { ...params, path: String(params.path) }
-        : method === 'subagent.run' && params.wait && child.created
-          ? { path: child.created.path, stop: true }
-          : null;
+      method === 'session.wait' ? { ...params, path: String(params.path) } : null;
     if ('error' in answer && answer.error.data?.code === 'WINDOW_RELOADED' && waitParams) {
       const deadline = typeof params.timeout === 'number' ? calledAt + params.timeout * 1000 : null;
-      const waited = await waitAcrossReloads(client, waitParams, deadline);
-      answer =
-        'error' in waited || !child.created
-          ? waited
-          : { result: { ...child.created, ...waited.result } };
+      answer = await waitAcrossReloads(client, waitParams, deadline);
     }
     if ('error' in answer) {
       const { error } = answer;

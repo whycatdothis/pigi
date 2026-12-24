@@ -167,7 +167,7 @@ export const REMOTE_METHODS = {
   'subagent.run': {
     command: 'subagent',
     description:
-      'Run a task in a fresh child session of this one and post its outcome back when it finishes; pass --wait to block for the reply instead',
+      'Run a task in a fresh child session of this one and return at once; its outcome is posted back as a notice when it finishes',
     positional: ['task'],
     params: {
       task: { type: 'string', required: true, description: 'the task; - reads stdin' },
@@ -181,17 +181,7 @@ export const REMOTE_METHODS = {
       thinkingLevel: THINKING_PARAM,
       detach: {
         type: 'boolean',
-        description: 'print the child path and return without waiting or notifying',
-      },
-      wait: {
-        type: 'boolean',
-        description: 'block until the child finishes and print its reply; no notice is posted',
-      },
-      timeout: {
-        type: 'number',
-        min: 1,
-        max: MAX_TIMEOUT_SECONDS,
-        description: 'seconds after which the subagent is stopped; only with --wait',
+        description: 'print the child path and return without notifying',
       },
     },
   },
@@ -273,8 +263,6 @@ export interface RemoteParams {
     model?: string;
     thinkingLevel?: ThinkingLevel;
     detach?: boolean;
-    wait?: boolean;
-    timeout?: number;
   };
 }
 
@@ -291,8 +279,7 @@ export interface RemoteResults {
   'session.status': RemoteSessionStatus;
   /** `aborted` is false when the session was not running. */
   'session.abort': { path: string; aborted: boolean };
-  /** `reply` and `stopReason` only with `--wait`. */
-  'subagent.run': RemoteSessionCreated & Partial<RemoteSessionReply>;
+  'subagent.run': RemoteSessionCreated;
 }
 
 /** Server → client notification sent once the child exists, before it runs. */
@@ -315,6 +302,7 @@ export const RemoteErrorCode = {
   SESSION_FAILED: -32003,
   /** `session wait` gave up; the session is still running (CLI exit 4). */
   TIMEOUT: -32004,
+  /** The session is running, so it cannot take this request now. */
   SESSION_BUSY: -32005,
   /**
    * The window reloaded or closed under a request it had taken; sessions run

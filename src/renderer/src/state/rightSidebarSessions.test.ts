@@ -7,6 +7,7 @@ import { usePanelTabsStore } from './panelTabsStore';
 import {
   enterSessionCreatedFromDraft,
   forgetRightSidebarSessions,
+  hasSideChatTab,
   isRightSidebarSessionLive,
   rightSidebarSessionKey,
   switchRightSidebarSession,
@@ -119,6 +120,19 @@ describe('right sidebar draft handoff', () => {
     expect(usePanelTabsStore.getState().tabsBySide.right).toEqual([]);
   });
 
+  it('keeps the draft sidebar when the user leaves the draft while it spawns', () => {
+    usePanelTabsStore.getState().addTab('files', 'right');
+    useAppStore.setState({ activeSessionPath: sessionB });
+    switchRightSidebarSession(draft, sessionB);
+    expect(usePanelTabsStore.getState().tabsBySide.right).toEqual([]);
+
+    enterSessionCreatedFromDraft('/sessions/new.jsonl');
+    expect(useAppStore.getState().activeSessionPath).toBe('/sessions/new.jsonl');
+
+    switchRightSidebarSession(sessionB, created);
+    expect(usePanelTabsStore.getState().tabsBySide.right.map((tab) => tab.type)).toEqual(['files']);
+  });
+
   it('swaps the draft chat normally into a session that already had a sidebar', () => {
     usePanelTabsStore.getState().addTab('git', 'right');
     switchRightSidebarSession(sessionB, draft);
@@ -148,5 +162,31 @@ describe('isRightSidebarSessionLive', () => {
     useAppStore.setState({ activeSessionPath: 'C:\\Users\\me\\a.jsonl' });
     expect(isRightSidebarSessionLive('c:\\users\\me\\A.jsonl')).toBe(true);
     expect(isRightSidebarSessionLive('/sessions/a.jsonl')).toBe(false);
+  });
+});
+
+describe('hasSideChatTab', () => {
+  const sideChatPath = '/sessions/side-1.jsonl';
+
+  it('finds the tab in the live sidebar and in saved ones, but not when gone', () => {
+    expect(hasSideChatTab(sideChatPath)).toBe(false);
+
+    usePanelTabsStore.getState().addTab('sideChat', 'right', { sessionPath: sideChatPath });
+    expect(hasSideChatTab(sideChatPath)).toBe(true);
+
+    switchRightSidebarSession(rightSidebarSessionKey(null), sessionB);
+    expect(hasSideChatTab(sideChatPath)).toBe(true);
+
+    usePanelTabsStore.setState({ tabsBySide: { left: [], right: [] } });
+    expect(hasSideChatTab(sideChatPath)).toBe(true);
+  });
+});
+
+describe('rightSidebarSessionKey', () => {
+  it('canonicalizes Windows paths so one session keeps one sidebar', () => {
+    expect(rightSidebarSessionKey('C:\\Users\\me\\a.jsonl')).toBe(
+      rightSidebarSessionKey('c:\\users\\me\\A.jsonl'),
+    );
+    expect(rightSidebarSessionKey(null)).toBe('');
   });
 });

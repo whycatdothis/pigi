@@ -740,6 +740,18 @@ const HANDLERS: { [M in HandledMethod]: Handler<M> } = {
   'session.wait': async ({ path, timeout, stop }, { signal }) => {
     const session = await resolveSession(path, signal);
     await openSession(session.path);
+    // A child started by `pigi subagent` reports back on its own, and its reply
+    // would be waited out by a bash call the parent should have ended: models
+    // reach for the wait, so it refuses instead of blocking. Once the notice has
+    // arrived the child is idle and an ordinary wait reads the reply at once.
+    const notice = pendingSubagentNotices().find((pending) => pending.childPath === session.path);
+    if (notice && !isIdle(session.path)) {
+      fail(
+        'SESSION_BUSY',
+        `subagent ${notice.childId} is still running; its outcome will be posted to the session that started it as a notice — end the turn instead of waiting`,
+        { path: session.path },
+      );
+    }
     return waitForIdle(session.path, signal, { timeoutSeconds: timeout, stop });
   },
 
@@ -771,17 +783,9 @@ const HANDLERS: { [M in HandledMethod]: Handler<M> } = {
   },
 
   'subagent.run': async (
-    { task, parent, model, thinkingLevel, detach, wait, timeout },
+    { task, parent, model, thinkingLevel, detach },
     { signal, notify: sendNotification },
   ) => {
-    if (!wait && timeout !== undefined) {
-      fail('INVALID_PARAMS', '--timeout needs the call to wait; pass --wait with it', {
-        param: 'timeout',
-      });
-    }
-    if (wait && detach) {
-      fail('INVALID_PARAMS', 'pass --wait or --detach, not both', { param: 'wait' });
-    }
     const parentSession = await resolveSession(parent, signal);
     if (parentSession.isSubagent) {
       fail('INVALID_PARAMS', 'a subagent cannot start subagents; do the task in this session', {
@@ -799,24 +803,17 @@ const HANDLERS: { [M in HandledMethod]: Handler<M> } = {
     }
     sendNotification(SUBAGENT_STARTED_NOTIFICATION, created);
     await promptSession(created.path, task);
-    // Default: return at once, and the parent gets its own turn when the
-    // child finishes instead of holding this call open.
-    if (!wait) {
-      if (!detach) {
-        armSubagentNotice({
-          childPath: created.path,
-          childId: created.id,
-          parentPath: parentSession.path,
-          title,
-        });
-      }
-      return created;
+    // Always at once: the parent gets its own turn when the child finishes
+    // instead of holding this call open.
+    if (!detach) {
+      armSubagentNotice({
+        childPath: created.path,
+        childId: created.id,
+        parentPath: parentSession.path,
+        title,
+      });
     }
-    // `stop`: a caller that is gone (its bash call aborted) takes the reason to run with it.
-    return {
-      ...created,
-      ...(await waitForIdle(created.path, signal, { timeoutSeconds: timeout, stop: true })),
-    };
+    return created;
   },
 };
 

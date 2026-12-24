@@ -131,7 +131,7 @@ import {
   SIDEBAR_TRANSITION_CLASS_NAME,
 } from './lib/layoutConstants';
 import { usePanelResize } from './hooks/usePanelResize';
-import { enterSessionCreatedFromDraft } from './state/rightSidebarSessions';
+import { enterSessionCreatedFromDraft, hasSideChatTab } from './state/rightSidebarSessions';
 import { useRightSidebarSession } from './hooks/useRightSidebarSession';
 import { usePanelTabActions } from './hooks/usePanelTabActions';
 import { usePanelWorkspaceValue } from './hooks/usePanelWorkspaceValue';
@@ -679,11 +679,7 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     return window.piApi.onProcessExit(({ sessionPath }) => {
-      const panel = usePanelTabsStore.getState();
-      const openSideChat = [...panel.tabsBySide.left, ...panel.tabsBySide.right].some(
-        (tab) => tab.type === 'sideChat' && tab.sessionPath === sessionPath,
-      );
-      if (openSideChat) detachTranscriptSession(sessionPath);
+      if (hasSideChatTab(sessionPath)) detachTranscriptSession(sessionPath);
       else disposeTranscriptSession(sessionPath);
       removeFromNavigationHistory(sessionPath);
       removeSession(sessionPath);

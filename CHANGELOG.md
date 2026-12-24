@@ -4,9 +4,10 @@
 
 ### Changed
 
-- The right sidebar is per session: each session remembers whether it was open, its width and its tabs, and switching sessions shows that session's own sidebar.
+- The right sidebar is per session: each session remembers whether it was open, its width and its tabs, switching sessions shows that session's own sidebar at once without animating the width, and a side chat tab kept in an inactive session's sidebar keeps its transcript.
 - Reopening a session's previous side chats moved from a header button into the first entry of the new-tab menu and the first button of an empty right sidebar, so it no longer squeezes the tab strip.
 - Choosing where quotes go happens in a small popup above the Send button, with each session on one line behind a short Main or Side label and long titles cut off.
+- `pigi subagent` has no `--wait` (or `--timeout`) any more: it always returns as soon as the child starts and posts the outcome to the parent as a notice, so a bash call never sits open for a subagent. `pigi session wait` on a child that is still running and has its notice coming now refuses instead of blocking, naming the child and saying to end the turn; the bundled skill says the same.
 
 ## [0.6.38] - 2026-12-23
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { act, render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '../testing/jsdomSetup';
@@ -10,9 +10,18 @@ import { usePanelTabsStore } from '../state/panelTabsStore';
 import { forgetRightSidebarSessions } from '../state/rightSidebarSessions';
 import { useRightSidebarSession } from './useRightSidebarSession';
 
-function Probe({ sessionPath }: { sessionPath: string | null }): React.JSX.Element {
+function Probe({
+  sessionPath,
+  onLayout,
+}: {
+  sessionPath: string | null;
+  onLayout?: () => void;
+}): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
   useRightSidebarSession(sessionPath, ref);
+  useLayoutEffect(() => {
+    onLayout?.();
+  });
   return <div ref={ref} />;
 }
 
@@ -48,6 +57,19 @@ describe('useRightSidebarSession', () => {
     expect(useAppStore.getState().rightSidebarOpen).toBe(false);
     expect(useAppStore.getState().rightSidebarWidth).toBe(480);
     expect(usePanelTabsStore.getState().tabsBySide.right.map((tab) => tab.type)).toEqual(['files']);
+  });
+
+  it('swaps before paint, in the same commit as the session change', () => {
+    const layouts: string[][] = [];
+    const record = (): void => {
+      layouts.push(usePanelTabsStore.getState().tabsBySide.right.map((tab) => tab.type));
+    };
+    const view = render(<Probe sessionPath="/sessions/a.jsonl" onLayout={record} />);
+    act(() => usePanelTabsStore.getState().addTab('files', 'right'));
+    layouts.length = 0;
+
+    act(() => view.rerender(<Probe sessionPath="/sessions/b.jsonl" onLayout={record} />));
+    expect(layouts[0]).toEqual([]);
   });
 
   it('switches the width transition off while the swap lands, then back on', () => {

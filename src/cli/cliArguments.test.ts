@@ -20,9 +20,10 @@ describe('parseCliArguments', () => {
     expect(invocation.kind).toBe('usage_error');
   });
 
-  it('blocks for the reply with --wait', () => {
-    expect(parseCliArguments(['subagent', 'review this', '--wait'], context)).toMatchObject({
-      params: { task: 'review this', wait: true, parent: '/sessions/a.jsonl' },
+  it('refuses to block for a subagent: there is no --wait', () => {
+    expect(parseCliArguments(['subagent', 'review this', '--wait'], context)).toEqual({
+      kind: 'usage_error',
+      message: 'unknown option --wait for subagent',
     });
   });
 

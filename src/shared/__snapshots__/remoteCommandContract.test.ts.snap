@@ -100,8 +100,6 @@ exports[`remote command contract > keeps its surface 1`] = `
         "model: string",
         "thinkingLevel: string --thinking",
         "detach: boolean",
-        "wait: boolean",
-        "timeout: number",
       ],
       "positional": [
         "task",

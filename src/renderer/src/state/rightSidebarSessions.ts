@@ -15,7 +15,7 @@ export interface RightSidebarSessionState {
 const DRAFT_SESSION_KEY = '';
 
 export function rightSidebarSessionKey(sessionPath: string | null): string {
-  return sessionPath ?? DRAFT_SESSION_KEY;
+  return sessionPath === null ? DRAFT_SESSION_KEY : pathKey(sessionPath);
 }
 
 /**
@@ -45,9 +45,19 @@ function live(): RightSidebarSessionState {
 
 /** Whether `sessionPath`'s right sidebar is the live one on screen. */
 export function isRightSidebarSessionLive(sessionPath: string | null): boolean {
-  const active = useAppStore.getState().activeSessionPath;
-  if (sessionPath === null || active === null) return sessionPath === active;
-  return pathKey(sessionPath) === pathKey(active);
+  return (
+    rightSidebarSessionKey(sessionPath) ===
+    rightSidebarSessionKey(useAppStore.getState().activeSessionPath)
+  );
+}
+
+/** Whether any session's sidebar, live or saved, still holds this side chat's tab. */
+export function hasSideChatTab(sessionPath: string): boolean {
+  const sides = usePanelTabsStore.getState().tabsBySide;
+  const saved = [...snapshots.values()].map((state) => state.tabs);
+  return [sides.left, sides.right, ...saved].some((tabs) =>
+    tabs.some((tab) => tab.type === 'sideChat' && tab.sessionPath === sessionPath),
+  );
 }
 
 /**
@@ -56,8 +66,15 @@ export function isRightSidebarSessionLive(sessionPath: string | null): boolean {
  * empty. Adopting and activating are one step so the two cannot drift apart.
  */
 export function enterSessionCreatedFromDraft(sessionPath: string): void {
-  adoptedSessionKey = rightSidebarSessionKey(sessionPath);
-  snapshots.delete(DRAFT_SESSION_KEY);
+  const key = rightSidebarSessionKey(sessionPath);
+  if (useAppStore.getState().activeSessionPath === null) {
+    adoptedSessionKey = key;
+    snapshots.delete(DRAFT_SESSION_KEY);
+  } else {
+    const draftSidebar = snapshots.get(DRAFT_SESSION_KEY);
+    snapshots.delete(DRAFT_SESSION_KEY);
+    if (draftSidebar) snapshots.set(key, draftSidebar);
+  }
   useAppStore.getState().setActiveSession(sessionPath);
 }
 
