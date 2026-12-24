@@ -1,4 +1,12 @@
-import { useEffect, useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useEffect,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import {
@@ -120,7 +128,6 @@ import {
   SIDEBAR_MIN_WIDTH,
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_WIDTH_PROPERTY,
-  RIGHT_SIDEBAR_DEFAULT_WIDTH,
   RIGHT_SIDEBAR_MIN_WIDTH,
   RIGHT_SIDEBAR_EQUAL_SNAP_PX,
   RIGHT_SIDEBAR_EQUAL_RELEASE_PX,
@@ -132,6 +139,7 @@ import {
   SIDEBAR_TRANSITION_CLASS_NAME,
 } from './lib/layoutConstants';
 import { usePanelResize } from './hooks/usePanelResize';
+import { rightSidebarSessionKey, switchRightSidebarSession } from './state/rightSidebarSessions';
 import { usePanelTabActions } from './hooks/usePanelTabActions';
 import { usePanelWorkspaceValue } from './hooks/usePanelWorkspaceValue';
 import { useGitBranch } from './hooks/useGitBranch';
@@ -151,7 +159,6 @@ const LAST_SESSION_PATH_AT_LAUNCH = loadLastSessionPath();
 function App(): React.JSX.Element {
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
   const sidebarRef = useRef<HTMLDivElement>(null);
-  const [rightSidebarWidth, setRightSidebarWidth] = useState(RIGHT_SIDEBAR_DEFAULT_WIDTH);
   const [rightSidebarEqualGuide, setRightSidebarEqualGuide] = useState(false);
   const rightSidebarSnapLatchedRef = useRef(false);
   const rightSidebarRef = useRef<HTMLDivElement>(null);
@@ -180,6 +187,8 @@ function App(): React.JSX.Element {
     terminalHeight,
     sidebarExpanded,
     rightSidebarOpen,
+    rightSidebarWidth,
+    setRightSidebarWidth,
     platform,
     settingsOpen,
     packagesOpen,
@@ -213,6 +222,8 @@ function App(): React.JSX.Element {
       terminalHeight: state.terminalHeight,
       sidebarExpanded: state.sidebarExpanded,
       rightSidebarOpen: state.rightSidebarOpen,
+      rightSidebarWidth: state.rightSidebarWidth,
+      setRightSidebarWidth: state.setRightSidebarWidth,
       platform: state.platform,
       settingsOpen: state.settingsOpen,
       packagesOpen: state.packagesOpen,
@@ -571,6 +582,17 @@ function App(): React.JSX.Element {
   useEffect(() => {
     useAppStore.getState().setPlatform(detectPlatform());
   }, []);
+
+  // The right sidebar belongs to the session it was opened in: save it before
+  // the new session's tabs paint, so no session ever shows another's tabs.
+  const rightSidebarSessionKeyRef = useRef(rightSidebarSessionKey(activeSessionPath));
+  useLayoutEffect(() => {
+    const nextKey = rightSidebarSessionKey(activeSessionPath);
+    const previousKey = rightSidebarSessionKeyRef.current;
+    if (previousKey === nextKey) return;
+    rightSidebarSessionKeyRef.current = nextKey;
+    switchRightSidebarSession(previousKey, nextKey);
+  }, [activeSessionPath]);
 
   useEffect(() => {
     return onProjectSessionsChunk((chunk) => {

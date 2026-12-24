@@ -4,6 +4,8 @@
 
 ### Changed
 
+- The right sidebar is per session: each session remembers whether it was open, its width and its tabs, and switching sessions shows that session's own sidebar.
+- Reopening a session's previous side chats moved from a header button into the first entry of the new-tab menu and the first button of an empty right sidebar, so it no longer squeezes the tab strip.
 - Choosing where quotes go happens in a small popup above the Send button, with each session on one line behind a short Main or Side label and long titles cut off.
 
 ## [0.6.38] - 2026-12-23

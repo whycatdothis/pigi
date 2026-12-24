@@ -58,15 +58,40 @@ function sideChatInfo(index: number): PiSessionInfo {
 }
 
 describe('RightSidebar side chat hint', () => {
-  it('shows the open previous sidechats button when the active session has side chats', () => {
+  it('leads the empty state with reopening the session side chats', () => {
     useAppStore.setState({ projectSessions: { '/repo': [sideChatInfo(1)] } });
     render(<RightSidebar contentRef={{ current: null }} onSelectSplit={vi.fn()} />);
-    const button = screen.getByRole('button', { name: 'open previous sidechats' });
-    fireEvent.click(button);
+    const labels = ['Open previous sidechats', 'Terminal', 'Files', 'Git', 'Side chat', 'Quotes'];
+    expect(
+      screen
+        .getAllByRole('button')
+        .map((button) => button.textContent.trim())
+        .filter((text) => labels.includes(text)),
+    ).toEqual(labels);
+    fireEvent.click(screen.getByRole('button', { name: 'Open previous sidechats' }));
     expect(openPreviousSideChats).toHaveBeenCalledWith(parent);
   });
 
-  it('hides the button once every attached side chat is already open and live', () => {
+  it('leads the new tab menu with reopening the session side chats', async () => {
+    useAppStore.setState({ projectSessions: { '/repo': [sideChatInfo(1)] } });
+    render(<RightSidebar contentRef={{ current: null }} onSelectSplit={vi.fn()} />);
+    const trigger = screen.getByRole('button', { name: 'New tab' });
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(trigger);
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Open previous sidechats',
+      'Terminal',
+      'Files',
+      'Git',
+      'Side chat',
+      'Quotes',
+    ]);
+    fireEvent.click(items[0]);
+    expect(openPreviousSideChats).toHaveBeenCalledWith(parent);
+  });
+
+  it('drops the hint once every attached side chat is already open and live', () => {
     useAppStore.setState({ projectSessions: { '/repo': [sideChatInfo(1), sideChatInfo(2)] } });
     useAppStore.getState().addSession('/sessions/side-1.jsonl', '/repo');
     useAppStore.getState().addSession('/sessions/side-2.jsonl', '/repo');
@@ -77,21 +102,25 @@ describe('RightSidebar side chat hint', () => {
       .getState()
       .addTab('sideChat', 'left', { sessionPath: '/sessions/side-2.jsonl' });
     render(<RightSidebar contentRef={{ current: null }} onSelectSplit={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: 'open previous sidechats' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open previous sidechats' })).toBeNull();
   });
 
-  it('shows the button again when an open side chat tab lost its live session', () => {
+  it('keeps the hint in the new tab menu when an open side chat tab lost its live session', async () => {
     useAppStore.setState({ projectSessions: { '/repo': [sideChatInfo(1)] } });
     usePanelTabsStore
       .getState()
       .addTab('sideChat', 'right', { sessionPath: '/sessions/side-1.jsonl' });
     render(<RightSidebar contentRef={{ current: null }} onSelectSplit={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'open previous sidechats' })).toBeInTheDocument();
+    const trigger = screen.getByRole('button', { name: 'New tab' });
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(trigger);
+    const items = await screen.findAllByRole('menuitem');
+    expect(items[0].textContent).toBe('Open previous sidechats');
   });
 
-  it('hides the button when the active session has no side chats', () => {
+  it('hides the hint when the active session has no side chats', () => {
     render(<RightSidebar contentRef={{ current: null }} onSelectSplit={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: 'open previous sidechats' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open previous sidechats' })).toBeNull();
   });
 });
 

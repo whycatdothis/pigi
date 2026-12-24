@@ -1,6 +1,6 @@
 import { create, type StateCreator } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
-import { TERMINAL_DEFAULT_HEIGHT } from '../lib/layoutConstants';
+import { RIGHT_SIDEBAR_DEFAULT_WIDTH, TERMINAL_DEFAULT_HEIGHT } from '../lib/layoutConstants';
 import type { SettingsSectionId } from '../lib/settingsSections';
 import { DEFAULT_SETTINGS_SECTION } from '../lib/settingsSections';
 import type {
@@ -197,6 +197,9 @@ interface AppState {
   rightSidebarOpen: boolean;
   setRightSidebarOpen: (open: boolean) => void;
   toggleRightSidebar: () => void;
+  /** The right sidebar's preferred width; each session keeps its own (see state/rightSidebarSessions). */
+  rightSidebarWidth: number;
+  setRightSidebarWidth: (width: number) => void;
 
   // Tool block view mode and diagram theme live in the settings store
   // (persisted preferences).
@@ -787,6 +790,8 @@ const createAppState: StateCreator<AppState> = (set) => ({
   rightSidebarOpen: true,
   setRightSidebarOpen: (open) => set({ rightSidebarOpen: open }),
   toggleRightSidebar: () => set((state) => ({ rightSidebarOpen: !state.rightSidebarOpen })),
+  rightSidebarWidth: RIGHT_SIDEBAR_DEFAULT_WIDTH,
+  setRightSidebarWidth: (rightSidebarWidth) => set({ rightSidebarWidth }),
 
   platform: 'unknown',
   setPlatform: (platform) => set({ platform }),

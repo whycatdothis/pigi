@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { IconLoader2, IconMessageCircle, IconPlus, IconX } from '@tabler/icons-react';
+import {
+  IconLoader2,
+  IconMessageCircle,
+  IconMessageCirclePlus,
+  IconPlus,
+  IconX,
+} from '@tabler/icons-react';
 import {
   normalizeInsertIndex,
   PANEL_TAB_DRAG_MIME,
@@ -69,12 +75,15 @@ export default function PanelTabBar({
   quoteCount = 0,
   chat,
   onNewTab,
+  onOpenPreviousSideChats,
   className,
 }: {
   side: PanelSide;
   quoteCount?: number;
   chat?: PanelTabChatOptions;
   onNewTab: (type: CreatablePanelTabType) => void;
+  /** When set, the new-tab menu leads with reopening this session's side chats. */
+  onOpenPreviousSideChats?: () => void;
   className?: string;
 }): React.JSX.Element {
   const tabs = usePanelTabsStore((state) => state.tabsBySide[side]);
@@ -383,6 +392,12 @@ export default function PanelTabBar({
           sideOffset={6}
           className="menu-content w-44 bg-popover/50 backdrop-blur-md"
         >
+          {onOpenPreviousSideChats && (
+            <DropdownMenuItem onSelect={onOpenPreviousSideChats}>
+              <IconMessageCirclePlus size={16} className="shrink-0" />
+              Open previous sidechats
+            </DropdownMenuItem>
+          )}
           {PANEL_TAB_ITEMS.map(({ type, label }) => (
             <DropdownMenuItem key={type} onSelect={() => onNewTab(type)}>
               {panelTabIcon({ type })}

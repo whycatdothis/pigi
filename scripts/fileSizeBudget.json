@@ -1,10 +1,10 @@
 {
   "src/main/projects/gitDiff.ts": 863,
-  "src/processes/utility/piAgent.ts": 1200,
-  "src/renderer/src/App.tsx": 2387,
+  "src/processes/utility/piAgent.ts": 1161,
+  "src/renderer/src/App.tsx": 2266,
   "src/renderer/src/components/chatInput/index.tsx": 1052,
   "src/renderer/src/services/remoteCommands.ts": 891,
-  "src/renderer/src/state/appStore.ts": 917,
+  "src/renderer/src/state/appStore.ts": 921,
   "src/renderer/src/state/transcriptController.ts": 1741,
-  "src/shared/ipcContract.ts": 1107
+  "src/shared/ipcContract.ts": 1105
 }

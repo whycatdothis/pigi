@@ -1,4 +1,4 @@
-import { memo, type RefObject } from 'react';
+import { memo, useCallback, type RefObject } from 'react';
 import { IconMessageCirclePlus } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { useAppStore } from '../../state/appStore';
@@ -14,6 +14,9 @@ import {
   hasUnopenedSideChatsForParent,
   openPreviousSideChats,
 } from '../../services/sideChatSession';
+
+const EMPTY_STATE_ITEM_CLASS_NAME =
+  'flex items-center gap-2 rounded-control px-3 py-1.5 text-ui text-muted-foreground transition-colors hover:bg-muted hover:text-foreground';
 
 /** The right panel: its own freely created tabs, each mounted while open. */
 export default memo(function RightSidebar({
@@ -34,7 +37,7 @@ export default memo(function RightSidebar({
     workspace.sessionPath ? (state.quotesBySession.get(workspace.sessionPath)?.length ?? 0) : 0,
   );
   const parentSessionPath = workspace.sessionPath;
-  const hasUnopenedSideChats = useAppStore((state) => {
+  const hasPreviousSideChats = useAppStore((state) => {
     if (!parentSessionPath) return false;
     const liveOpenPaths = new Set(
       [...leftTabs, ...tabs].flatMap((tab) =>
@@ -46,6 +49,13 @@ export default memo(function RightSidebar({
     return hasUnopenedSideChatsForParent(state, parentSessionPath, liveOpenPaths);
   });
 
+  const openPrevious = useCallback((): void => {
+    if (!parentSessionPath) return;
+    void openPreviousSideChats(parentSessionPath).catch((error) => {
+      toast.error(error instanceof Error ? error.message : 'Failed to open previous side chats');
+    });
+  }, [parentSessionPath]);
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-background">
       <div className="flex h-9 shrink-0 items-center border-b-[0.5px] border-foreground/27 [-webkit-app-region:drag]">
@@ -53,25 +63,9 @@ export default memo(function RightSidebar({
           side="right"
           quoteCount={quoteCount}
           onNewTab={(type) => workspace.createTab('right', type)}
+          onOpenPreviousSideChats={hasPreviousSideChats ? openPrevious : undefined}
           className="min-w-0 shrink"
         />
-        {parentSessionPath && hasUnopenedSideChats && (
-          <button
-            type="button"
-            title="Open previous sidechats"
-            onClick={() => {
-              void openPreviousSideChats(parentSessionPath).catch((error) => {
-                toast.error(
-                  error instanceof Error ? error.message : 'Failed to open previous side chats',
-                );
-              });
-            }}
-            className="mr-1 flex shrink-0 items-center gap-1 rounded-control px-2 py-1 text-caption text-muted-foreground transition-colors [-webkit-app-region:no-drag] hover:bg-muted hover:text-foreground"
-          >
-            <IconMessageCirclePlus className="size-3.5 shrink-0" />
-            <span className="whitespace-nowrap">open previous sidechats</span>
-          </button>
-        )}
         {/* An open right sidebar carries the toggle and the width presets on
             its own right edge, where they are out of the chat's reach. */}
         {rightSidebarOpen && (
@@ -92,12 +86,18 @@ export default memo(function RightSidebar({
       <div ref={contentRef} className="relative min-h-0 flex-1">
         {tabs.length === 0 && (
           <div className="grid h-full place-content-center gap-1 px-4">
+            {hasPreviousSideChats && (
+              <button type="button" onClick={openPrevious} className={EMPTY_STATE_ITEM_CLASS_NAME}>
+                <IconMessageCirclePlus size={16} className="shrink-0" />
+                <span>Open previous sidechats</span>
+              </button>
+            )}
             {PANEL_TAB_ITEMS.map(({ type, label }) => (
               <button
                 key={type}
                 type="button"
                 onClick={() => workspace.createTab('right', type)}
-                className="flex items-center gap-2 rounded-control px-3 py-1.5 text-ui text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className={EMPTY_STATE_ITEM_CLASS_NAME}
               >
                 {panelTabIcon({ type })}
                 <span>{label}</span>
