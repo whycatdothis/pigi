@@ -51,23 +51,57 @@ describe('useRightSidebarSession', () => {
   });
 
   it('switches the width transition off while the swap lands, then back on', () => {
-    const frames: FrameRequestCallback[] = [];
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-      frames.push(callback);
-      return frames.length;
-    });
+    const frames = stubFrames();
     const view = render(<Probe sessionPath="/sessions/a.jsonl" />);
     const element = view.container.firstElementChild;
     expect(element).not.toBeNull();
     act(() => useAppStore.setState({ rightSidebarWidth: 480 }));
 
     act(() => view.rerender(<Probe sessionPath="/sessions/b.jsonl" />));
+    expect(element?.hasAttribute('data-panel-swapping')).toBe(true);
+
+    act(() => frames.flush());
+    expect(element?.hasAttribute('data-panel-swapping')).toBe(true);
+    act(() => frames.flush());
+    expect(element?.hasAttribute('data-panel-swapping')).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the transition off for a rapid second switch and never touches a drag', () => {
+    const frames = stubFrames();
+    const view = render(<Probe sessionPath="/sessions/a.jsonl" />);
+    const element = view.container.firstElementChild;
+    expect(element).not.toBeNull();
+    element?.setAttribute('data-panel-resizing', '');
+
+    act(() => view.rerender(<Probe sessionPath="/sessions/b.jsonl" />));
+    act(() => frames.flush());
+    act(() => view.rerender(<Probe sessionPath="/sessions/c.jsonl" />));
+    act(() => frames.flush());
+    expect(element?.hasAttribute('data-panel-swapping')).toBe(true);
     expect(element?.hasAttribute('data-panel-resizing')).toBe(true);
 
-    act(() => frames.shift()?.(0));
+    act(() => frames.flush());
+    expect(element?.hasAttribute('data-panel-swapping')).toBe(false);
     expect(element?.hasAttribute('data-panel-resizing')).toBe(true);
-    act(() => frames.shift()?.(0));
-    expect(element?.hasAttribute('data-panel-resizing')).toBe(false);
     vi.unstubAllGlobals();
   });
 });
+
+function stubFrames(): { flush: () => void } {
+  const pending = new Map<number, FrameRequestCallback>();
+  let nextId = 1;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    const id = nextId++;
+    pending.set(id, callback);
+    return id;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => void pending.delete(id));
+  return {
+    flush: () => {
+      const callbacks = [...pending.entries()];
+      pending.clear();
+      for (const [, callback] of callbacks) callback(0);
+    },
+  };
+}

@@ -131,7 +131,7 @@ import {
   SIDEBAR_TRANSITION_CLASS_NAME,
 } from './lib/layoutConstants';
 import { usePanelResize } from './hooks/usePanelResize';
-import { adoptDraftRightSidebar } from './state/rightSidebarSessions';
+import { enterSessionCreatedFromDraft } from './state/rightSidebarSessions';
 import { useRightSidebarSession } from './hooks/useRightSidebarSession';
 import { usePanelTabActions } from './hooks/usePanelTabActions';
 import { usePanelWorkspaceValue } from './hooks/usePanelWorkspaceValue';
@@ -795,8 +795,7 @@ function App(): React.JSX.Element {
         // session activates, without waiting for the first agent event round-trip.
         useAppStore.getState().updateSession(sessionPath, { status: 'streaming' });
         pushNavigationHistory(sessionPath);
-        adoptDraftRightSidebar(sessionPath);
-        setActiveSession(sessionPath);
+        enterSessionCreatedFromDraft(sessionPath);
 
         // Send the prompt (and any additional messages typed while spawning)
         const messages = draftNodes
@@ -2140,7 +2139,7 @@ function App(): React.JSX.Element {
               data-panel-side="right"
               inert={!rightSidebarOpen}
               className={cn(
-                'relative flex h-full shrink-0 overflow-clip transition-[width] data-[panel-resizing]:transition-none',
+                'relative flex h-full shrink-0 overflow-clip transition-[width] data-[panel-resizing]:transition-none data-[panel-swapping]:transition-none',
                 SIDEBAR_TRANSITION_CLASS_NAME,
                 rightSidebarOpen ? 'w-(--right-sidebar-width)' : 'w-0',
               )}

@@ -1,4 +1,5 @@
 import { RIGHT_SIDEBAR_DEFAULT_WIDTH } from '../lib/layoutConstants';
+import { pathKey } from '../lib/pathKey';
 import type { PanelTab } from '../lib/panelTabs';
 import { useAppStore } from './appStore';
 import { usePanelTabsStore } from './panelTabsStore';
@@ -24,7 +25,7 @@ export function rightSidebarSessionKey(sessionPath: string | null): string {
  */
 const snapshots = new Map<string, RightSidebarSessionState>();
 
-/** Set by `adoptDraftRightSidebar` so the handoff keeps the draft's tabs. */
+/** Set by `enterSessionCreatedFromDraft` so the handoff keeps the draft's tabs. */
 let adoptedSessionKey: string | null = null;
 
 function defaults(): RightSidebarSessionState {
@@ -44,19 +45,20 @@ function live(): RightSidebarSessionState {
 
 /** Whether `sessionPath`'s right sidebar is the live one on screen. */
 export function isRightSidebarSessionLive(sessionPath: string | null): boolean {
-  return (
-    rightSidebarSessionKey(sessionPath) ===
-    rightSidebarSessionKey(useAppStore.getState().activeSessionPath)
-  );
+  const active = useAppStore.getState().activeSessionPath;
+  if (sessionPath === null || active === null) return sessionPath === active;
+  return pathKey(sessionPath) === pathKey(active);
 }
 
 /**
- * The draft chat's right sidebar belongs to the session its first message just
- * created, so that session inherits it instead of starting empty.
+ * Enters the session the draft chat's first message just created: the draft's
+ * right sidebar belongs to it, so it inherits the tabs instead of starting
+ * empty. Adopting and activating are one step so the two cannot drift apart.
  */
-export function adoptDraftRightSidebar(sessionPath: string): void {
+export function enterSessionCreatedFromDraft(sessionPath: string): void {
   adoptedSessionKey = rightSidebarSessionKey(sessionPath);
   snapshots.delete(DRAFT_SESSION_KEY);
+  useAppStore.getState().setActiveSession(sessionPath);
 }
 
 /** Stores the live right sidebar under `key`. */

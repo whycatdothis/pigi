@@ -15,6 +15,7 @@
  * Pure: the sidebar renders what `flattenLineage` hands it.
  */
 import type { PiSessionInfo } from '../../../shared/ipcContract';
+import { pathKey } from './pathKey';
 
 export interface LineageNode {
   session: PiSessionInfo;
@@ -57,15 +58,6 @@ export interface SubagentGroupRow extends RowGeometry {
 }
 
 export type LineageRow = SessionLineageRow | SubagentGroupRow;
-
-/**
- * A path's identity for lineage lookups. Windows paths are case-insensitive,
- * so `C:\Users\me\x.jsonl` and `c:\users\me\X.jsonl` are the same file; POSIX
- * paths are compared as they are.
- */
-function pathKey(path: string): string {
-  return /^[a-zA-Z]:[\\/]|^\\\\/.test(path) ? path.toLowerCase() : path;
-}
 
 /** Latest activity in a session's subtree: what a block is ordered by. */
 function activityTime(session: PiSessionInfo): number {

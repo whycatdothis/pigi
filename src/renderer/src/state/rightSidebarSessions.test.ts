@@ -5,7 +5,7 @@ import { defaultPanelTabsState } from '../lib/panelTabs';
 import { useAppStore } from './appStore';
 import { usePanelTabsStore } from './panelTabsStore';
 import {
-  adoptDraftRightSidebar,
+  enterSessionCreatedFromDraft,
   forgetRightSidebarSessions,
   isRightSidebarSessionLive,
   rightSidebarSessionKey,
@@ -105,7 +105,8 @@ describe('right sidebar draft handoff', () => {
   it('hands the draft chat right sidebar to the session its first message creates', () => {
     useAppStore.setState({ rightSidebarOpen: false, rightSidebarWidth: 480 });
     usePanelTabsStore.getState().addTab('files', 'right');
-    adoptDraftRightSidebar('/sessions/new.jsonl');
+    enterSessionCreatedFromDraft('/sessions/new.jsonl');
+    expect(useAppStore.getState().activeSessionPath).toBe('/sessions/new.jsonl');
 
     switchRightSidebarSession(draft, created);
 
@@ -140,6 +141,12 @@ describe('isRightSidebarSessionLive', () => {
 
     useAppStore.setState({ activeSessionPath: null });
     expect(isRightSidebarSessionLive(null)).toBe(true);
+    expect(isRightSidebarSessionLive('/sessions/a.jsonl')).toBe(false);
+  });
+
+  it('treats Windows path case variants as the same session', () => {
+    useAppStore.setState({ activeSessionPath: 'C:\\Users\\me\\a.jsonl' });
+    expect(isRightSidebarSessionLive('c:\\users\\me\\A.jsonl')).toBe(true);
     expect(isRightSidebarSessionLive('/sessions/a.jsonl')).toBe(false);
   });
 });

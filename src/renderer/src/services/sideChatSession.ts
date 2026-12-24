@@ -11,6 +11,7 @@ import {
 } from '../hooks/useTranscript';
 import { sendSessionMessage } from '../hooks/useSessionChat';
 import { latestForkableEntry } from '../lib/latestForkableEntry';
+import { pathKey } from '../lib/pathKey';
 import {
   createSession,
   destroySession,
@@ -33,10 +34,6 @@ export interface SideChatCreation {
 /** Numbers reserved by in-flight creations, so two quick creates cannot collide. */
 const reservedIndexesByParent = new Map<string, Set<number>>();
 const openingSideChats = new Map<string, Promise<void>>();
-
-function pathKey(path: string): string {
-  return /^[a-zA-Z]:[\\/]|^\\\\/.test(path) ? path.toLowerCase() : path;
-}
 
 function parentTitle(parentSessionPath: string, fallback: string): string {
   const state = useAppStore.getState();
