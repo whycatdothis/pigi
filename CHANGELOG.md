@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Choosing where quotes go happens in a small popup above the Send button, with each session on one line behind a short Main or Side label and long titles cut off.
+
 ## [0.6.38] - 2026-12-23
 
 ### Added

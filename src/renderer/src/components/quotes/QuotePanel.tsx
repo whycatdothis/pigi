@@ -7,7 +7,7 @@ import { bindingMatches } from '../../hooks/useKeyboardShortcuts';
 import { saveOpenQuoteEditors } from '../../lib/openQuoteEditors';
 import { formatQuotesMessage, NO_QUOTES, type MessageQuote } from '../../lib/messageQuotes';
 import { sideChatsOfParent } from '../../services/sideChatSession';
-import { SendQuotesTargetDialog } from './SendQuotesTargetDialog';
+import { SendQuotesTargetPopover } from './SendQuotesTargetPopover';
 import { ShortcutKbd } from '../../shortcuts/shortcutKbd';
 import { Button } from '../ui/button';
 import { PRIMARY_BUTTON_KBD_CLASS_NAME } from '../ui/kbd';
@@ -296,36 +296,36 @@ export default React.memo(function QuotePanel({
       </div>
 
       <div className="flex shrink-0 justify-center border-t-[0.5px] border-foreground/27 px-3 py-2">
-        <Button
-          type="button"
-          className="w-3/5 max-w-60"
-          disabled={!canSend}
-          onClick={() => void handleSend()}
+        <SendQuotesTargetPopover
+          open={pendingSend !== null}
+          onOpenChange={(open) => {
+            if (!open) setPendingSend(null);
+          }}
+          mainSessionPath={sessionPath}
+          sideChats={targetSideChats}
+          onSelect={handleTargetSelected}
         >
-          {/* The label is the button's only in-flow child, so it stays centered;
-              the hint hangs off the label's trailing edge, out of flow, and no
-              layout shifts when it fades in. */}
-          <span className="relative inline-flex items-center">
-            Send
-            {sendShortcut && (
-              <ShortcutKbd
-                binding={sendShortcut}
-                className={`${PRIMARY_BUTTON_KBD_CLASS_NAME} absolute inset-y-0 left-full my-auto ml-1.5 opacity-0 transition-opacity group-hover/button:opacity-100 group-focus-visible/button:opacity-100`}
-              />
-            )}
-          </span>
-        </Button>
+          <Button
+            type="button"
+            className="w-3/5 max-w-60"
+            disabled={!canSend}
+            onClick={() => void handleSend()}
+          >
+            {/* The label is the button's only in-flow child, so it stays centered;
+                the hint hangs off the label's trailing edge, out of flow, and no
+                layout shifts when it fades in. */}
+            <span className="relative inline-flex items-center">
+              Send
+              {sendShortcut && (
+                <ShortcutKbd
+                  binding={sendShortcut}
+                  className={`${PRIMARY_BUTTON_KBD_CLASS_NAME} absolute inset-y-0 left-full my-auto ml-1.5 opacity-0 transition-opacity group-hover/button:opacity-100 group-focus-visible/button:opacity-100`}
+                />
+              )}
+            </span>
+          </Button>
+        </SendQuotesTargetPopover>
       </div>
-
-      <SendQuotesTargetDialog
-        open={pendingSend !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingSend(null);
-        }}
-        mainSessionPath={sessionPath}
-        sideChats={targetSideChats}
-        onSelect={handleTargetSelected}
-      />
     </div>
   );
 });

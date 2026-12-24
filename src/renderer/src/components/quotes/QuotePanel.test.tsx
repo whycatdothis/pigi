@@ -207,12 +207,12 @@ describe('QuotePanel side chat target', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Send/ }));
     expect(onSend).not.toHaveBeenCalled();
 
-    expect(await screen.findByText('Main session')).toBeInTheDocument();
+    expect(await screen.findByText('Main')).toBeInTheDocument();
     expect(screen.getByText(mainTitle)).toBeInTheDocument();
-    expect(screen.getByText('Side chat 1')).toBeInTheDocument();
+    expect(screen.getByText('Side 1')).toBeInTheDocument();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Side chat 1/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Side 1/ }));
     });
     expect(onSend).toHaveBeenCalledWith(
       'Comments on quotes:\n1. > quoted',
