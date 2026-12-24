@@ -133,9 +133,9 @@ export const REMOTE_METHODS = {
       text: { type: 'string', required: true, description: 'prompt text; - reads stdin' },
     },
   },
-  'session.wait': {
-    command: 'session wait',
-    description: 'Wait until a session is idle and print its last reply',
+  'session.result': {
+    command: 'session result',
+    description: 'Print a session’s last reply once it is idle',
     positional: ['path'],
     params: {
       path: SESSION_PARAM,
@@ -143,11 +143,12 @@ export const REMOTE_METHODS = {
         type: 'number',
         min: 1,
         max: MAX_TIMEOUT_SECONDS,
-        description: 'seconds to wait before giving up',
+        description:
+          'seconds before giving up on a session still running; 0 checks without waiting',
       },
       stop: {
         type: 'boolean',
-        description: 'stop the session when the timeout runs out or the wait is cancelled',
+        description: 'stop the session when the timeout runs out or the call is cancelled',
       },
     },
   },
@@ -254,7 +255,7 @@ export interface RemoteParams {
     thinkingLevel?: ThinkingLevel;
   };
   'session.prompt': { path: string; text: string };
-  'session.wait': { path: string; timeout?: number; stop?: boolean };
+  'session.result': { path: string; timeout?: number; stop?: boolean };
   'session.status': { path: string };
   'session.abort': { path: string };
   'subagent.run': {
@@ -275,7 +276,7 @@ export interface RemoteResults {
   'session.list': { sessions: RemoteSessionSummary[] };
   'session.create': RemoteSessionCreated;
   'session.prompt': { path: string };
-  'session.wait': RemoteSessionReply;
+  'session.result': RemoteSessionReply;
   'session.status': RemoteSessionStatus;
   /** `aborted` is false when the session was not running. */
   'session.abort': { path: string; aborted: boolean };
@@ -300,9 +301,8 @@ export const RemoteErrorCode = {
   NOT_FOUND: -32002,
   /** The session errored or was aborted; `data` carries the partial reply. */
   SESSION_FAILED: -32003,
-  /** `session wait` gave up; the session is still running (CLI exit 4). */
+  /** `session result` gave up; the session is still running (CLI exit 4). */
   TIMEOUT: -32004,
-  /** The session is running, so it cannot take this request now. */
   SESSION_BUSY: -32005,
   /**
    * The window reloaded or closed under a request it had taken; sessions run

@@ -415,7 +415,7 @@ function sessionExited(path: string): RemoteError {
 /**
  * Resolves once the transcript leaves `idle`, or with the error that stopped
  * the prompt first. Waiting for the start makes `session prompt` followed by
- * `session wait` safe: the wait never sees the idle state before the run.
+ * `session result` safe: it never sees the idle state before the run.
  */
 function waitForRunStart(path: string, start: () => Promise<void>): Promise<void> {
   const controller = getTranscriptController(path);
@@ -592,7 +592,7 @@ function whenSubagentSettles(childPath: string): Promise<boolean> {
   });
 }
 
-/** Whether the child left an assistant message: a `pigi session wait` has something to print. */
+/** Whether the child left an assistant message: a `pigi session result` has something to print. */
 async function childHasReply(childPath: string): Promise<boolean> {
   try {
     const { messages } = await readSessionMessages(childPath);
@@ -737,13 +737,12 @@ const HANDLERS: { [M in HandledMethod]: Handler<M> } = {
     return { path: session.path };
   },
 
-  'session.wait': async ({ path, timeout, stop }, { signal }) => {
+  'session.result': async ({ path, timeout, stop }, { signal }) => {
     const session = await resolveSession(path, signal);
     await openSession(session.path);
-    // A child started by `pigi subagent` reports back on its own, and its reply
-    // would be waited out by a bash call the parent should have ended: models
-    // reach for the wait, so it refuses instead of blocking. Once the notice has
-    // arrived the child is idle and an ordinary wait reads the reply at once.
+    // A child started by `pigi subagent` reports back on its own, and holding
+    // this call open for it is the bash call the notice exists to avoid. Once
+    // the notice has arrived the child is idle and the reply reads at once.
     const notice = pendingSubagentNotices().find((pending) => pending.childPath === session.path);
     if (notice && !isIdle(session.path)) {
       fail(
@@ -880,7 +879,7 @@ export function installRemoteCommands(): () => void {
   resumeSubagentNotices();
 
   // Requests still running keep their sessions: a reload fails the request in
-  // main, and the caller can `pigi session wait` on the path it was given.
+  // main, and the caller can `pigi session result` on the path it was given.
   return () => {
     offCommand();
     offCancel();

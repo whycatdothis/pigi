@@ -189,7 +189,7 @@ const PRINTERS: { [M in RemoteMethod]: (result: RemoteResults[M]) => void } = {
     out(created.path);
   },
   'session.prompt': () => {},
-  'session.wait': ({ reply }) => out(reply),
+  'session.result': ({ reply }) => out(reply),
   'session.status': (status) => {
     out(`${status.running ? 'running' : 'idle'} · ${status.messageCount} messages`);
     out(`title: ${oneLine(status.title, TITLE_COLUMN_LENGTH)}`);
@@ -225,20 +225,20 @@ function printResult<M extends RemoteMethod>(
 
 /**
  * A window reload fails the call in flight, not the session: it runs on in its
- * own process, so wait for it again on the same connection, as often as the
- * window reloads. A window that does not come back ends it.
+ * own process, so ask for the result again on the same connection, as often as
+ * the window reloads. A window that does not come back ends it.
  */
-async function waitAcrossReloads(
+async function resultAcrossReloads(
   client: RemoteClient,
-  waitParams: CliParams & { path: string },
+  resultParams: CliParams & { path: string },
   deadline: number | null,
 ): Promise<{ result: RemoteSessionReply } | { error: RemoteError }> {
-  const { path } = waitParams;
+  const { path } = resultParams;
   for (;;) {
-    note(`the pigi window reloaded; waiting for ${path} again`);
-    const params: CliParams = { ...waitParams };
+    note(`the pigi window reloaded; asking ${path} for its result again`);
+    const params: CliParams = { ...resultParams };
     if (deadline !== null) params.timeout = Math.max(0, (deadline - Date.now()) / 1000);
-    const answer = await client.call('session.wait', params);
+    const answer = await client.call('session.result', params);
     if (!('error' in answer)) return answer;
     const { code } = answer.error.data ?? {};
     if (code === 'WINDOW_RELOADED') continue;
@@ -246,7 +246,7 @@ async function waitAcrossReloads(
       return {
         error: remoteError(
           'TIMEOUT',
-          `the pigi window did not come back; ${path} may still be running: pigi session wait ${path}`,
+          `the pigi window did not come back; ${path} may still be running: pigi session result ${path}`,
           { path },
         ),
       };
@@ -303,13 +303,13 @@ async function run(argv: string[]): Promise<number> {
     });
     const calledAt = Date.now();
     let answer = await client.call(method, params);
-    // A wait the reloaded window took on itself, which it stops at its timeout
-    // or when this call goes away.
-    const waitParams: (CliParams & { path: string }) | null =
-      method === 'session.wait' ? { ...params, path: String(params.path) } : null;
-    if ('error' in answer && answer.error.data?.code === 'WINDOW_RELOADED' && waitParams) {
+    // A result the reloaded window took on itself, which it gives up on at its
+    // timeout or when this call goes away.
+    const resultParams: (CliParams & { path: string }) | null =
+      method === 'session.result' ? { ...params, path: String(params.path) } : null;
+    if ('error' in answer && answer.error.data?.code === 'WINDOW_RELOADED' && resultParams) {
       const deadline = typeof params.timeout === 'number' ? calledAt + params.timeout * 1000 : null;
-      answer = await waitAcrossReloads(client, waitParams, deadline);
+      answer = await resultAcrossReloads(client, resultParams, deadline);
     }
     if ('error' in answer) {
       const { error } = answer;

@@ -48,7 +48,7 @@ describe('subagent notices', () => {
 
     expect(text).toContain('pigi: subagent 0199c1d2-0000-7000-8000-000000000001');
     expect(text).toContain('("Review the diff") finished');
-    expect(text).toContain('pigi session wait 0199c1d2-0000-7000-8000-000000000001');
+    expect(text).toContain('pigi session result 0199c1d2-0000-7000-8000-000000000001');
     // The reply is never inlined, which is the point of the notice.
     expect(text.length).toBeLessThan(300);
   });
@@ -68,6 +68,6 @@ describe('subagent notices', () => {
     const text = subagentNoticeText(notice, { failure: 'it produced no reply', readable: false });
 
     expect(text).toContain('failed: it produced no reply');
-    expect(text).not.toContain('pigi session wait');
+    expect(text).not.toContain('pigi session result');
   });
 });

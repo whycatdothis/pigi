@@ -33,23 +33,23 @@ describe('remote command contract', () => {
   });
 
   it('rejects a param the method does not take, naming it', () => {
-    const parsed = parseRemoteParams('session.wait', { path: '/s.jsonl', follow: true });
+    const parsed = parseRemoteParams('session.result', { path: '/s.jsonl', follow: true });
 
     expect(parsed).toMatchObject({
       ok: false,
       error: { code: RemoteErrorCode.UNSUPPORTED_PARAM, data: { param: 'follow' } },
     });
-    expect(parseRemoteParams('session.wait', { path: '/s', constructor: 1 })).toMatchObject({
+    expect(parseRemoteParams('session.result', { path: '/s', constructor: 1 })).toMatchObject({
       ok: false,
       error: { code: RemoteErrorCode.UNSUPPORTED_PARAM, data: { param: 'constructor' } },
     });
   });
 
   it('checks types, values and required params', () => {
-    expect(parseRemoteParams('session.wait', { path: '/s', timeout: '5' }).ok).toBe(false);
+    expect(parseRemoteParams('session.result', { path: '/s', timeout: '5' }).ok).toBe(false);
     expect(parseRemoteParams('session.create', { thinkingLevel: 'huge' }).ok).toBe(false);
     expect(parseRemoteParams('session.prompt', { path: '/s' }).ok).toBe(false);
-    expect(parseRemoteParams('session.wait', { path: '/s', timeout: 5 })).toEqual({
+    expect(parseRemoteParams('session.result', { path: '/s', timeout: 5 })).toEqual({
       ok: true,
       params: { path: '/s', timeout: 5 },
     });

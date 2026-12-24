@@ -60,8 +60,8 @@ exports[`remote command contract > keeps its surface 1`] = `
       ],
     },
     {
-      "command": "session wait",
-      "method": "session.wait",
+      "command": "session result",
+      "method": "session.result",
       "params": [
         "path: string!",
         "timeout: number",

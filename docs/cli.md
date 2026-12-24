@@ -58,7 +58,7 @@ that arrives with no window reopens it first, as `code` does. Requests wait
 ### Main-process load
 
 Main does async socket I/O and parses small JSON envelopes, microseconds per
-request. Streaming never crosses main: `session.wait` answers once when the
+request. Streaming never crosses main: `session.result` answers once when the
 agent ends. Guards, because a blocked main stalls window dragging, menus and
 every renderer IPC:
 
@@ -148,7 +148,7 @@ methods }`. The CLI calls it first and reports "pigi is too old"
 
 `0` success · `1` the request failed, including the session erroring or being
 aborted and pigi closing the connection mid-request · `2` usage error · `3` pigi
-could not be reached, so nothing ran · `4` still running: `session wait
+could not be reached, so nothing ran · `4` still running: `session result
 --timeout` ran out (`--timeout 0` polls without waiting), or the window did not
 come back after a reload (§13).
 
@@ -166,7 +166,7 @@ pigi session create [--parent <session> | --parent-self] [--cwd <dir>]
                     [--model <provider/id>] [--thinking <level>]
                                              → new session path on stdout
 pigi session prompt <session> "<text>"       returns once the run has started
-pigi session wait <session> [--timeout <s>] [--stop]
+pigi session result <session> [--timeout <s>] [--stop]
                                              → final assistant reply on stdout
 pigi session status <session>                running, message count, latest tool call and text
 pigi session abort <session>                 stop a running session
@@ -183,7 +183,7 @@ pigi subagent "<task>" [--model <provider/id>] [--thinking <level>]
 - `-` as the text or task reads it from stdin; relative paths resolve against
   the caller's working directory.
 - `subagent` prints the child's id and path on stderr as it starts, also with
-  `--json`, so a caller can always come back to it with `session wait` once the
+  `--json`, so a caller can always come back to it with `session result` once the
   notice has arrived.
 - `subagent` is asynchronous, in one call: it returns as soon as the child has
   started, and the parent session is told once the child finishes (§10). The
@@ -192,15 +192,17 @@ pigi subagent "<task>" [--model <provider/id>] [--thinking <level>]
   flag to block on the child; models reach for one, and the whole point is that
   the parent stops holding the call open. `--detach` returns the same way but
   no notice is posted.
-- `session wait` refuses (`SESSION_BUSY`, exit 1) to block on a subagent that
-  is still running and has a notice coming: its outcome is already on the way,
-  and a parent waiting for it is the bash call this avoids. Once the notice has
-  arrived the child is idle and `session wait <child>` reads its reply at once,
-  as the notice tells the parent to.
-- `session wait --timeout <s>` limits the wait: exit 4 when it runs out with the
-  session still running (`--timeout 0` polls without waiting), and `--stop`
-  aborts the session when the timeout runs out or the wait is cancelled.
-- `prompt` and `wait` attach to a listed session the window has not opened
+- `session result` prints a session's last reply once it is idle; the command
+  is named for what it returns, not for a wait. `--timeout <s>` limits how long
+  it holds on to a session that is still running: exit 4 when it runs out
+  (`--timeout 0` checks without waiting), and `--stop` aborts the session when
+  the timeout runs out or the call is cancelled.
+- `session result` refuses (`SESSION_BUSY`, exit 1) to hold on to a subagent
+  that is still running and has a notice coming: its outcome is already on the
+  way, and a parent waiting for it is the bash call this avoids. Once the notice
+  has arrived the child is idle and `session result <child>` reads its reply at
+  once, as the notice tells the parent to.
+- `prompt` and `result` attach to a listed session the window has not opened
   (after a reload, say), as selecting it would, without selecting it.
 
 - Background-created sessions **never change the selected session**; a subagent
@@ -347,7 +349,7 @@ somewhere the caller can see it.
 
 - The renderer watches the child it started; when the child is idle (or its
   process is gone) it writes one line into the parent session: which child,
-  `finished` or `failed: <reason>`, and `pigi session wait <child id>` for the
+  `finished` or `failed: <reason>`, and `pigi session result <child id>` for the
   reply — or says the child produced nothing, when it died before its first
   message, in which case that command has nothing to read. The reply is never
   inlined — it is the reason the child exists, and it can be as long as the
@@ -374,7 +376,7 @@ somewhere the caller can see it.
   idle and then notifies. A notice is written once the child's run has started,
   so a reload in the moment between creating the child and that start fails the
   CLI call (exit 1) and leaves no notice: the child runs on and
-  `pigi session wait` still reads it.
+  `pigi session result` still reads it.
 - A pending notice gets one delivery attempt. A parent session that no longer
   exists, or a message that cannot be written, is logged and the notice
   dropped: retrying a notice forever would hide the failure instead of
@@ -448,7 +450,7 @@ A bundled `pigi-cli` skill, loaded on demand, rather than a line in
 `PIGI_SYSTEM_PROMPT` that every session pays for. It presents `pigi` as the
 general way to operate the app and sends agents to `pigi --help` for the
 current command set, which grows. Beyond that it describes today's commands
-and their mechanics only (the notice, abort, why `session wait` refuses a
+and their mechanics only (the notice, abort, why `session result` refuses a
 running child, no nesting, exit codes) and leaves flags to
 `pigi <command> --help`, so it does not
 drift from the contract. It does make one recommendation — start the subagent
@@ -462,19 +464,19 @@ skills, not here.
 
 ## 13. Failure behavior
 
-| Case                                 | Behavior                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A aborts the bash call (CLI killed)  | Socket closes → main tells the renderer → the child session is aborted, unless the call already returned (default or `--detach`)                                                                                                                                                                                                                                                            |
-| Renderer reloads mid-request         | Pending requests fail with `WINDOW_RELOADED`; sessions keep running. A `session wait` waits again on the same connection, for as many reloads as come, keeping its timeout and abort-on-cancel (`--stop`). A child still in its first turn has no file yet; lookup falls back to main's running processes. A window that does not come back: exit 4, `pigi session wait <path>` to continue |
-| Renderer crashes mid-request         | Same as a reload                                                                                                                                                                                                                                                                                                                                                                            |
-| No window (macOS)                    | Main reopens the window, then relays                                                                                                                                                                                                                                                                                                                                                        |
-| Created session never prompted       | Idle, it can be closed when other sessions finish (the pool keeps three idle); prompt it right away                                                                                                                                                                                                                                                                                         |
-| Parent stopped when the child ends   | Its process is resumed and the notice is written into it (§10), which starts a new turn: ending a turn costs nothing                                                                                                                                                                                                                                                                        |
-| Parent is running when it ends       | The notice is queued as a follow-up and starts a turn once the current one ends; the parent is never interrupted                                                                                                                                                                                                                                                                            |
-| A notice cannot be written           | One attempt: it is logged and dropped rather than retried, so a deduplication bug cannot loop; the child stays in `pigi session list --subagent`                                                                                                                                                                                                                                            |
-| Renderer reloaded while a child runs | The pending notice is in localStorage; the next renderer resumes the child and delivers when it is idle                                                                                                                                                                                                                                                                                     |
-| pigi quits while a child runs        | The child dies with the app; the notice survives and the next start delivers it, with whatever the child left behind                                                                                                                                                                                                                                                                        |
-| pigi not running                     | Exit code 3 with a clear message                                                                                                                                                                                                                                                                                                                                                            |
+| Case                                 | Behavior                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A aborts the bash call (CLI killed)  | Socket closes → main tells the renderer → the child session is aborted, unless the call already returned (default or `--detach`)                                                                                                                                                                                                                                                               |
+| Renderer reloads mid-request         | Pending requests fail with `WINDOW_RELOADED`; sessions keep running. A `session result` asks again on the same connection, for as many reloads as come, keeping its timeout and abort-on-cancel (`--stop`). A child still in its first turn has no file yet; lookup falls back to main's running processes. A window that does not come back: exit 4, `pigi session result <path>` to continue |
+| Renderer crashes mid-request         | Same as a reload                                                                                                                                                                                                                                                                                                                                                                               |
+| No window (macOS)                    | Main reopens the window, then relays                                                                                                                                                                                                                                                                                                                                                           |
+| Created session never prompted       | Idle, it can be closed when other sessions finish (the pool keeps three idle); prompt it right away                                                                                                                                                                                                                                                                                            |
+| Parent stopped when the child ends   | Its process is resumed and the notice is written into it (§10), which starts a new turn: ending a turn costs nothing                                                                                                                                                                                                                                                                           |
+| Parent is running when it ends       | The notice is queued as a follow-up and starts a turn once the current one ends; the parent is never interrupted                                                                                                                                                                                                                                                                               |
+| A notice cannot be written           | One attempt: it is logged and dropped rather than retried, so a deduplication bug cannot loop; the child stays in `pigi session list --subagent`                                                                                                                                                                                                                                               |
+| Renderer reloaded while a child runs | The pending notice is in localStorage; the next renderer resumes the child and delivers when it is idle                                                                                                                                                                                                                                                                                        |
+| pigi quits while a child runs        | The child dies with the app; the notice survives and the next start delivers it, with whatever the child left behind                                                                                                                                                                                                                                                                           |
+| pigi not running                     | Exit code 3 with a clear message                                                                                                                                                                                                                                                                                                                                                               |
 
 ## 14. Phases
 

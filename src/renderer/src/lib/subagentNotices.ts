@@ -68,7 +68,7 @@ export function forgetSubagentNotice(childPath: string): void {
 export interface SubagentOutcome {
   /** What went wrong, or null when it stopped normally. */
   failure: string | null;
-  /** Whether a `pigi session wait` can print anything: it has an assistant message. */
+  /** Whether a `pigi session result` can print anything: it has an assistant message. */
   readable: boolean;
 }
 
@@ -88,7 +88,7 @@ export function subagentNoticeText(
       ? 'finished'
       : `failed: ${clipText(toSingleLine(outcome.failure), REASON_LENGTH)}`;
   const read = outcome.readable
-    ? `What it produced is not included here; read it with: pigi session wait ${notice.childId}`
+    ? `What it produced is not included here; read it with: pigi session result ${notice.childId}`
     : 'There is nothing to read.';
   return `pigi: subagent ${notice.childId} ("${title}") ${result}. ${read}`;
 }

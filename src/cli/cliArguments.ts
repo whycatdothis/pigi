@@ -67,7 +67,7 @@ export function generalHelp(): string {
     'A <path> argument takes a session file, id or unique id prefix.',
     '',
     'Exit codes: 0 success, 1 failed, 2 usage error, 3 pigi not reachable,',
-    '4 still running (session wait --timeout ran out, or the pigi window',
+    '4 still running (session result --timeout ran out, or the pigi window',
     'did not come back after a reload).',
   );
   return lines.join('\n');
