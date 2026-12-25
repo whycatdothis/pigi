@@ -9,6 +9,7 @@ export interface PaletteSession {
   cwd: string;
   modified: string;
   status: AgentStatus | null;
+  unread: boolean;
 }
 
 function sessionTitle(session: PiSessionInfo): string {
@@ -24,11 +25,13 @@ export function buildPaletteSessions({
   sessions,
   tasks,
   recentProjects,
+  unreadSessionPaths,
 }: {
   projectSessions: Record<string, PiSessionInfo[]>;
   sessions: Map<string, SessionEntry>;
   tasks: TaskInfo[];
   recentProjects: ProjectDirectory[];
+  unreadSessionPaths: ReadonlySet<string>;
 }): PaletteSession[] {
   const namesByPath = new Map<string, string>();
   for (const project of recentProjects) namesByPath.set(project.path, project.name);
@@ -49,6 +52,7 @@ export function buildPaletteSessions({
         cwd: session.cwd,
         modified: session.modified || session.created,
         status: sessions.get(session.path)?.status ?? null,
+        unread: unreadSessionPaths.has(session.path),
       });
     }
   }
@@ -61,6 +65,7 @@ export function buildPaletteSessions({
       cwd: entry.cwd,
       modified: entry.createdAt,
       status: entry.status,
+      unread: unreadSessionPaths.has(entry.sessionPath),
     });
   }
   return rows.sort((a, b) => b.modified.localeCompare(a.modified));

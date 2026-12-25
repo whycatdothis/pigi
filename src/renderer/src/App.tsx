@@ -163,6 +163,7 @@ function App(): React.JSX.Element {
   const {
     activeSessionPath,
     sessions,
+    unreadSessionPaths,
     addSession,
     addSessionEntry,
     setActiveSession,
@@ -197,6 +198,7 @@ function App(): React.JSX.Element {
     useShallow((state) => ({
       activeSessionPath: state.activeSessionPath,
       sessions: state.sessions,
+      unreadSessionPaths: state.unreadSessionPaths,
       addSession: state.addSession,
       addSessionEntry: state.addSessionEntry,
       setActiveSession: state.setActiveSession,
@@ -2178,6 +2180,7 @@ function App(): React.JSX.Element {
               autoSelectPrevious={paletteAutoPreselect}
               projectSessions={projectSessions}
               sessions={sessions}
+              unreadSessionPaths={unreadSessionPaths}
               tasks={tasks}
               recentProjects={recentProjects}
               navigationBackStack={navigationBackStack}

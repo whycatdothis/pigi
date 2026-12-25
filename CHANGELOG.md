@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- The command palette's session search matches messages only, no longer fuzzy-matching session titles.
+- Session rows in the command palette carry their relative time at the left edge, replaced there by the running spinner (no "Running"/"Tool" text) or the unread/error dot, and keep the project or task name at the far right.
+- A message match in the command palette always keeps the matched text highlighted in view, with clipped context on either side.
+- Left and right arrow keys switch the command palette's tabs, and two arrow buttons at the far right of the tab strip do the same.
+- The command palette's All tab group headings no longer add a "(top N)" suffix.
+
 ## [0.6.40] - 2026-12-25
 
 ### Changed

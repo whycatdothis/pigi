@@ -2,7 +2,7 @@ import { Fragment, memo } from 'react';
 import { IconEyeOff, IconListCheck } from '@tabler/icons-react';
 import { FolderClosed } from 'lucide-react';
 import type { ProjectDirectory, SessionMessageHit, TaskInfo } from '../../../../shared/ipcContract';
-import { cn, formatRelativeTime } from '../../lib/utils';
+import { cn } from '../../lib/utils';
 import { FileIcon } from '../fileIcon';
 import { CommandGroup, CommandItem, CommandSeparator } from '../ui/command';
 import { FuzzyText, SessionStatusMark, SnippetText } from './paletteDisplay';
@@ -11,8 +11,6 @@ import type { PaletteSession } from './paletteSessions';
 
 export interface SessionRow {
   session: PaletteSession;
-  titleResult: Fuzzysort.Result | null;
-  projectResult: Fuzzysort.Result | null;
   messageHit: SessionMessageHit | null;
 }
 
@@ -40,7 +38,7 @@ function SessionOptionImpl({
   query: string;
   onSelect: (value: string) => void;
 }): React.JSX.Element {
-  const { session, titleResult, projectResult, messageHit } = row;
+  const { session, messageHit } = row;
   const value = paletteValue('session', session.path);
   return (
     <CommandItem
@@ -49,32 +47,30 @@ function SessionOptionImpl({
       showCheckIcon={false}
       className="px-2.5 py-1"
     >
+      <span className="flex w-7 shrink-0 items-center justify-center">
+        <SessionStatusMark session={session} relativeTimeBase={relativeTimeBase} />
+      </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0">
         <div className="flex min-w-0 items-center gap-2">
           <span className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="min-w-0 flex-1 truncate text-body">
-              <FuzzyText result={titleResult} fallback={session.title} />
-            </span>
-            <SessionStatusMark status={session.status} />
+            <span className="min-w-0 flex-1 truncate text-body">{session.title}</span>
             {session.path === activeSessionPath && (
               <span className="shrink-0 text-caption text-muted-foreground">Current</span>
             )}
           </span>
-          <span className="flex shrink-0 items-center gap-1">
-            <span className="w-20 truncate text-right text-caption text-muted-foreground">
-              <FuzzyText result={projectResult} fallback={session.projectName} />
-            </span>
-            <span className="w-9 shrink-0 text-right text-caption text-muted-foreground tabular-nums">
-              {formatRelativeTime(session.modified, relativeTimeBase)}
-            </span>
+          <span className="w-20 shrink-0 truncate text-right text-caption text-muted-foreground">
+            {session.projectName}
           </span>
         </div>
         {messageHit && (
-          <span className="line-clamp-1 min-w-0 text-caption text-muted-foreground">
-            <span className="font-medium text-foreground">
-              {messageHit.role === 'user' ? 'You' : 'Assistant'}
+          <span className="flex min-w-0 items-baseline text-caption text-muted-foreground">
+            <span className="shrink-0 whitespace-pre">
+              <span className="font-medium text-foreground">
+                {messageHit.role === 'user' ? 'You' : 'Assistant'}
+              </span>
+              {': '}
             </span>
-            : <SnippetText snippet={messageHit.snippet} query={query} />
+            <SnippetText snippet={messageHit.snippet} query={query} />
           </span>
         )}
       </div>
@@ -186,7 +182,6 @@ export interface AllSectionSpec {
   key: 'sessions' | 'files' | 'tasks' | 'projects';
   label: string;
   values: string[];
-  truncated: boolean;
 }
 
 export function AllSections({
@@ -217,11 +212,7 @@ export function AllSections({
       {specs.map((section, index) => (
         <Fragment key={section.key}>
           {index > 0 && <CommandSeparator />}
-          <CommandGroup
-            heading={
-              section.truncated ? `${section.label} (top ${section.values.length})` : section.label
-            }
-          >
+          <CommandGroup heading={section.label}>
             {section.key === 'sessions' ? (
               <>
                 {sessionRows.map((row) => (

@@ -54,12 +54,18 @@ export function splitFilePath(path: string): { name: string; directory: string }
     : { name: path.slice(slash + 1), directory: path.slice(0, slash) };
 }
 
+export function stepPaletteTab(tab: PaletteTab, step: number): PaletteTab {
+  const index = PALETTE_TABS.findIndex((candidate) => candidate.id === tab);
+  const next = PALETTE_TABS[(index + step + PALETTE_TABS.length) % PALETTE_TABS.length];
+  return next?.id ?? tab;
+}
+
 export function placeholderFor(tab: PaletteTab): string {
   switch (tab) {
     case 'all':
-      return 'Search sessions, messages, files, tasks and projects…';
+      return 'Search messages, files, tasks and projects…';
     case 'sessions':
-      return 'Search sessions and all messages…';
+      return 'Search all messages…';
     case 'files':
       return 'Search files by name…';
     case 'tasks':

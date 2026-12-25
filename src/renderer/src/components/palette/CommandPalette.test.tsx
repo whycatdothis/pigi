@@ -90,6 +90,7 @@ function renderPalette({
   initialTab?: PaletteTab;
   projectSessions?: Record<string, PiSessionInfo[]>;
   sessions?: Map<string, SessionEntry>;
+  unreadSessionPaths?: ReadonlySet<string>;
   tasks?: TaskInfo[];
   recentProjects?: ProjectDirectory[];
   navigationBackStack?: string[];
@@ -113,6 +114,7 @@ function renderPalette({
       initialTab={initialTab}
       projectSessions={{ '/work/pigi': [sessionA, sessionB], '/tasks/roadmap': [taskSession] }}
       sessions={new Map()}
+      unreadSessionPaths={new Set()}
       tasks={[task]}
       recentProjects={[project]}
       navigationBackStack={[]}
@@ -137,7 +139,7 @@ describe('CommandPalette', () => {
     expect(options[1]).toHaveTextContent('Older session');
   });
 
-  it('shows the running state of a live session', async () => {
+  it('shows the running state of a live session as a spinner without text', async () => {
     renderPalette({
       sessions: new Map([
         [
@@ -146,7 +148,46 @@ describe('CommandPalette', () => {
         ],
       ]),
     });
-    expect(await screen.findByText('Running')).toBeInTheDocument();
+    const option = await screen.findByRole('option', { name: /Newer session/ });
+    expect(option.querySelector('[aria-label="Running"]')).not.toBeNull();
+    expect(option).not.toHaveTextContent('Running');
+  });
+
+  it('marks an unread session with a dot at the start of its row', async () => {
+    renderPalette({ unreadSessionPaths: new Set(['/sessions/b.jsonl']) });
+    const option = await screen.findByRole('option', { name: /Newer session/ });
+    const dot = option.querySelector('[aria-label="Unread"]');
+    expect(dot).not.toBeNull();
+    expect(option.firstElementChild?.contains(dot)).toBe(true);
+  });
+
+  it('searches messages instead of fuzzy matching session titles', async () => {
+    renderPalette();
+    const input = screen.getByPlaceholderText('Search all messages…');
+    fireEvent.change(input, { target: { value: 'newer' } });
+    expect(await screen.findByText('No results')).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Newer session/ })).not.toBeInTheDocument();
+  });
+
+  it('switches tabs with the arrow keys and the arrow buttons', async () => {
+    renderPalette();
+    const input = screen.getByPlaceholderText('Search all messages…');
+    fireEvent.change(input, { target: { value: 'needle' } });
+    fireEvent.keyDown(input, { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: /Sessions/ })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.change(input, { target: { value: '' } });
+
+    fireEvent.keyDown(input, { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: /Files/ })).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.keyDown(input, { key: 'ArrowLeft' });
+    expect(screen.getByRole('tab', { name: /Sessions/ })).toHaveAttribute('aria-selected', 'true');
+    expect(input).toHaveValue('');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Previous section' }));
+    expect(screen.getByRole('tab', { name: /All/ })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Next section' }));
+    expect(screen.getByRole('tab', { name: /Sessions/ })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('shows every section on the All tab before typing', async () => {
@@ -200,9 +241,7 @@ describe('CommandPalette', () => {
       recentProjects: [{ name: 'needle project', path: '/work/needle' }],
       workspaceProjectPath: '/work/needle',
     });
-    const input = screen.getByPlaceholderText(
-      'Search sessions, messages, files, tasks and projects…',
-    );
+    const input = screen.getByPlaceholderText('Search messages, files, tasks and projects…');
     fireEvent.change(input, { target: { value: 'needle' } });
 
     await waitFor(() => {
@@ -243,7 +282,7 @@ describe('CommandPalette', () => {
       ),
     );
     const { onSwitchSession } = renderPalette();
-    const input = screen.getByPlaceholderText('Search sessions and all messages…');
+    const input = screen.getByPlaceholderText('Search all messages…');
     fireEvent.change(input, { target: { value: 'needle' } });
 
     const option = await screen.findByRole('option', { name: /needle/ });
@@ -259,7 +298,7 @@ describe('CommandPalette', () => {
   it('debounces queries while typing', async () => {
     searchSessionMessages.mockResolvedValue({ success: true, hits: [], indexing: false });
     renderPalette();
-    const input = screen.getByPlaceholderText('Search sessions and all messages…');
+    const input = screen.getByPlaceholderText('Search all messages…');
     fireEvent.change(input, { target: { value: 'n' } });
     fireEvent.change(input, { target: { value: 'ne' } });
     fireEvent.change(input, { target: { value: 'needle' } });
@@ -277,7 +316,7 @@ describe('CommandPalette', () => {
 
   it('recovers when the query returns to the debounced value', async () => {
     renderPalette();
-    const input = screen.getByPlaceholderText('Search sessions and all messages…');
+    const input = screen.getByPlaceholderText('Search all messages…');
     fireEvent.change(input, { target: { value: 'zzz' } });
     expect(await screen.findByText('No results')).toBeInTheDocument();
     expect(searchSessionMessages).toHaveBeenCalledWith(null, 'zzz');
@@ -320,7 +359,7 @@ describe('CommandPalette', () => {
       ),
     );
     renderPalette();
-    const input = screen.getByPlaceholderText('Search sessions and all messages…');
+    const input = screen.getByPlaceholderText('Search all messages…');
     fireEvent.change(input, { target: { value: 'i̇stanbul' } });
     const option = await screen.findByRole('option', { name: /İstanbul/ });
     expect(option.querySelector('.bg-accent-subtle')).toHaveTextContent('İstanbul');
@@ -380,7 +419,7 @@ describe('CommandPalette', () => {
       ),
     );
     renderPalette();
-    const input = screen.getByPlaceholderText('Search sessions and all messages…');
+    const input = screen.getByPlaceholderText('Search all messages…');
     fireEvent.change(input, { target: { value: 'needle' } });
     expect(await screen.findByText('worker unavailable')).toBeInTheDocument();
   });
@@ -401,6 +440,7 @@ describe('CommandPalette', () => {
       initialTab: 'files' as PaletteTab,
       projectSessions: { '/work/pigi': [sessionA] },
       sessions: new Map<string, SessionEntry>(),
+      unreadSessionPaths: new Set<string>(),
       tasks: [task],
       recentProjects: [project],
       navigationBackStack: [],
@@ -426,9 +466,7 @@ describe('CommandPalette', () => {
       projectSessions: { '/work/pigi': [sessionA] },
     });
     await screen.findByRole('option', { name: /app\.ts/ });
-    const input = screen.getByPlaceholderText(
-      'Search sessions, messages, files, tasks and projects…',
-    );
+    const input = screen.getByPlaceholderText('Search messages, files, tasks and projects…');
     const options = screen.getAllByRole('option');
     expect(options[0]).toHaveAttribute('aria-selected', 'true');
 
@@ -442,7 +480,7 @@ describe('CommandPalette', () => {
     const { onSwitchSession } = renderPalette();
     const options = await screen.findAllByRole('option');
     expect(options[0]).toHaveAttribute('aria-selected', 'true');
-    const input = screen.getByPlaceholderText('Search sessions and all messages…');
+    const input = screen.getByPlaceholderText('Search all messages…');
 
     fireEvent.keyDown(input, { key: 'ArrowUp' });
     await waitFor(() =>
@@ -469,15 +507,13 @@ describe('CommandPalette', () => {
       tasks: [],
       recentProjects: [],
     });
-    const input = screen.getByPlaceholderText(
-      'Search sessions, messages, files, tasks and projects…',
-    );
+    const input = screen.getByPlaceholderText('Search messages, files, tasks and projects…');
     fireEvent.change(input, { target: { value: 'needle' } });
     await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(5));
     const headings = [...document.querySelectorAll('[cmdk-group-heading]')].map(
       (heading) => heading.textContent,
     );
-    expect(headings).toEqual(['Sessions (top 5)']);
+    expect(headings).toEqual(['Sessions']);
 
     fireEvent.click(screen.getByRole('tab', { name: /Sessions/ }));
     await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(12));

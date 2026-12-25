@@ -1,6 +1,6 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import fuzzysort from 'fuzzysort';
-import { IconLoader2, IconSearch } from '@tabler/icons-react';
+import { IconChevronLeft, IconChevronRight, IconLoader2, IconSearch } from '@tabler/icons-react';
 import type {
   PiSessionInfo,
   ProjectDirectory,
@@ -38,6 +38,7 @@ import {
   paletteValue,
   parsePaletteValue,
   placeholderFor,
+  stepPaletteTab,
   type PaletteTab,
 } from './paletteConfig';
 
@@ -59,6 +60,7 @@ interface CommandPaletteProps {
   autoSelectPrevious?: boolean;
   projectSessions: Record<string, PiSessionInfo[]>;
   sessions: Map<string, SessionEntry>;
+  unreadSessionPaths: ReadonlySet<string>;
   tasks: TaskInfo[];
   recentProjects: ProjectDirectory[];
   navigationBackStack: string[];
@@ -78,6 +80,7 @@ export default function CommandPalette({
   autoSelectPrevious = false,
   projectSessions,
   sessions,
+  unreadSessionPaths,
   tasks,
   recentProjects,
   navigationBackStack,
@@ -134,8 +137,9 @@ export default function CommandPalette({
         sessions,
         tasks,
         recentProjects,
+        unreadSessionPaths,
       }),
-    [projectSessions, sessions, tasks, recentProjects],
+    [projectSessions, sessions, tasks, recentProjects, unreadSessionPaths],
   );
 
   const sessionPathsKey = useMemo(
@@ -274,55 +278,22 @@ export default function CommandPalette({
     };
   }, [open, activeTab, workspaceProjectPath, trimmedQuery]);
 
-  const sessionTargets = useMemo(
-    () =>
-      paletteSessions.map((session) => ({
-        session,
-        title: session.title,
-        projectName: session.projectName,
-      })),
-    [paletteSessions],
-  );
-
   const sessionRows = useMemo((): SessionRow[] => {
     if (!trimmedQuery) {
-      return paletteSessions.slice(0, MAX_SESSION_ROWS).map((session) => ({
-        session,
-        titleResult: null,
-        projectResult: null,
-        messageHit: null,
-      }));
+      return paletteSessions
+        .slice(0, MAX_SESSION_ROWS)
+        .map((session) => ({ session, messageHit: null }));
     }
-    const results = fuzzysort.go(fuzzyQuery, sessionTargets, {
-      keys: ['title', 'projectName'],
-      limit: MAX_SESSION_ROWS,
-    });
     const rows: SessionRow[] = [];
-    const seen = new Set<string>();
-    for (const result of results) {
-      const session = result.obj.session;
-      seen.add(session.path);
-      rows.push({
-        session,
-        titleResult: result[0] ?? null,
-        projectResult: result[1] ?? null,
-        messageHit: messageHits.get(session.path) ?? null,
-      });
-    }
-    // paletteSessions is already newest-first, so message-only matches inherit
-    // the same last-run order behind the title matches.
+    // paletteSessions is already newest-first, so message matches keep last-run order.
     for (const session of paletteSessions) {
       if (rows.length >= MAX_SESSION_ROWS) break;
-      if (seen.has(session.path) || !messageHits.has(session.path)) continue;
-      rows.push({
-        session,
-        titleResult: null,
-        projectResult: null,
-        messageHit: messageHits.get(session.path) ?? null,
-      });
+      const messageHit = messageHits.get(session.path);
+      if (!messageHit) continue;
+      rows.push({ session, messageHit });
     }
     return rows;
-  }, [paletteSessions, sessionTargets, messageHits, trimmedQuery, fuzzyQuery]);
+  }, [paletteSessions, messageHits, trimmedQuery]);
 
   const taskRows = useMemo((): TaskRow[] => {
     if (!trimmedQuery) {
@@ -389,38 +360,24 @@ export default function CommandPalette({
         key: 'sessions' as const,
         label: 'Sessions',
         values: shownSessionRows.map((row) => paletteValue('session', row.session.path)),
-        truncated: sessionRows.length > shownSessionRows.length,
       },
       {
         key: 'files' as const,
         label: 'Files',
         values: shownFileRows.map((file) => paletteValue('file', file)),
-        truncated: fileRows.length > shownFileRows.length,
       },
       {
         key: 'tasks' as const,
         label: 'Tasks',
         values: shownTaskRows.map((row) => paletteValue('task', row.task.path)),
-        truncated: taskRows.length > shownTaskRows.length,
       },
       {
         key: 'projects' as const,
         label: 'Projects',
         values: shownProjectRows.map((row) => paletteValue('project', row.project.path)),
-        truncated: projectRows.length > shownProjectRows.length,
       },
     ].filter((section) => section.values.length > 0);
-  }, [
-    activeTab,
-    sessionRows,
-    fileRows,
-    taskRows,
-    projectRows,
-    shownSessionRows,
-    shownFileRows,
-    shownTaskRows,
-    shownProjectRows,
-  ]);
+  }, [activeTab, shownSessionRows, shownFileRows, shownTaskRows, shownProjectRows]);
 
   const visibleValues = useMemo(() => {
     switch (activeTab) {
@@ -522,9 +479,24 @@ export default function CommandPalette({
     setSelection('');
   }, []);
 
+  const switchTab = useCallback(
+    (step: number) => {
+      changeTab(stepPaletteTab(activeTab, step));
+    },
+    [activeTab, changeTab],
+  );
+
   const handleCommandKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
       if (event.metaKey || event.altKey) return;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        if (event.ctrlKey || event.shiftKey) return;
+        if (inputRef.current?.value) return;
+        event.preventDefault();
+        event.stopPropagation();
+        switchTab(event.key === 'ArrowLeft' ? -1 : 1);
+        return;
+      }
       if (event.key === 'Tab' && event.ctrlKey) {
         if (activeTab !== 'sessions' || visibleValues.length === 0) return;
         event.preventDefault();
@@ -541,12 +513,9 @@ export default function CommandPalette({
       if (event.key !== 'Tab' || event.ctrlKey) return;
       event.preventDefault();
       event.stopPropagation();
-      const index = PALETTE_TABS.findIndex((tab) => tab.id === activeTab);
-      const step = event.shiftKey ? -1 : 1;
-      const next = PALETTE_TABS[(index + step + PALETTE_TABS.length) % PALETTE_TABS.length];
-      if (next) changeTab(next.id);
+      switchTab(event.shiftKey ? -1 : 1);
     },
-    [activeTab, changeTab, selectedValue, visibleValues],
+    [activeTab, selectedValue, switchTab, visibleValues],
   );
 
   useEffect(() => {
@@ -588,7 +557,7 @@ export default function CommandPalette({
       open={open}
       onOpenChange={onOpenChange}
       title="Command palette"
-      description="Search sessions, messages, files, tasks and projects"
+      description="Search messages, files, tasks and projects"
       className="top-[6vh] flex w-[min(760px,calc(100vw-4rem))] max-w-none translate-y-0 flex-col rounded-surface-xl! p-0 shadow-popover"
     >
       <Command
@@ -620,37 +589,65 @@ export default function CommandPalette({
             </SpinningIcon>
           )}
         </div>
-        <div
-          role="tablist"
-          aria-label="Command palette sections"
-          className="flex items-center gap-1 border-b px-3 pb-2"
-        >
-          {PALETTE_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const active = tab.id === activeTab;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  changeTab(tab.id);
-                  inputRef.current?.focus();
-                }}
-                className={cn(
-                  'flex items-center gap-1.5 rounded-control px-2.5 py-1 text-ui transition-colors',
-                  active
-                    ? 'bg-accent-subtle text-[var(--system-accent)]'
-                    : 'text-muted-foreground hover:bg-accent-subtle/60 hover:text-foreground',
-                )}
-              >
-                <Icon className="size-4" />
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="flex items-center gap-1 border-b px-3 pb-2">
+          <div
+            role="tablist"
+            aria-label="Command palette sections"
+            className="flex min-w-0 items-center gap-1"
+          >
+            {PALETTE_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = tab.id === activeTab;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    changeTab(tab.id);
+                    inputRef.current?.focus();
+                  }}
+                  className={cn(
+                    'flex items-center gap-1.5 rounded-control px-2.5 py-1 text-ui transition-colors',
+                    active
+                      ? 'bg-accent-subtle text-[var(--system-accent)]'
+                      : 'text-muted-foreground hover:bg-accent-subtle/60 hover:text-foreground',
+                  )}
+                >
+                  <Icon className="size-4" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              aria-label="Previous section"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                switchTab(-1);
+                inputRef.current?.focus();
+              }}
+              className="rounded-control p-1 text-muted-foreground transition-colors hover:bg-accent-subtle/60 hover:text-foreground"
+            >
+              <IconChevronLeft className="size-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Next section"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                switchTab(1);
+                inputRef.current?.focus();
+              }}
+              className="rounded-control p-1 text-muted-foreground transition-colors hover:bg-accent-subtle/60 hover:text-foreground"
+            >
+              <IconChevronRight className="size-4" />
+            </button>
+          </div>
         </div>
         <CommandList
           id={COMMAND_LIST_ID}
