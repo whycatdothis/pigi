@@ -13,6 +13,7 @@ import { useAppStore } from '../../state/appStore';
 import { FIT_DEBOUNCE_MS, terminalController } from './terminalController';
 import { subscribeAppearance } from '../../appearance/applyAppearance';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
+import ResizeHandle from '../ui/resizeHandle';
 
 // Purpose-built drawer curve (fast start, clean settle) in both directions;
 // open is slightly slower than close for enter/exit asymmetry. Kept identical
@@ -154,13 +155,9 @@ export default function TerminalPanel({
         if (event.propertyName === 'transform' && slidIn) terminalController.focus();
       }}
     >
-      <div
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="Resize terminal"
-        className="absolute inset-x-0 top-0 z-10 h-2 cursor-row-resize"
-        onPointerDown={handleResizeStart}
-      />
+      {visible && (
+        <ResizeHandle ariaLabel="Resize terminal" edge="top" onPointerDown={handleResizeStart} />
+      )}
       <div className="flex shrink-0 items-center gap-1 h-10 px-2">
         {/* Tabs and the new-tab button share one scrollable row so "+" always sits
             right after the last tab; the close-panel X stays pinned at the far right. */}

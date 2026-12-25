@@ -9,7 +9,11 @@ import { useRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { shownPopovers } from '../testing/jsdomSetup';
-import { PANEL_RESIZING_ATTRIBUTE, usePanelResize } from './usePanelResize';
+import {
+  PANEL_RESIZING_ATTRIBUTE,
+  RESIZE_HANDLE_DRAGGING_ATTRIBUTE,
+  usePanelResize,
+} from './usePanelResize';
 
 const PROPERTY = '--panel-width';
 const START_SIZE = 300;
@@ -123,9 +127,12 @@ describe('usePanelResize', () => {
     expect(overlay()).not.toBeNull();
     expect(shownPopovers).toContain(overlay());
     expect(panel()).toHaveAttribute(PANEL_RESIZING_ATTRIBUTE);
+    expect(screen.getByTestId('handle')).toHaveAttribute(RESIZE_HANDLE_DRAGGING_ATTRIBUTE);
+    expect(document.body).not.toHaveAttribute('data-resize-dragging');
     window.dispatchEvent(new PointerEvent('pointerup', { pointerId: POINTER_ID }));
     expect(overlay()).toBeNull();
     expect(panel()).not.toHaveAttribute(PANEL_RESIZING_ATTRIBUTE);
+    expect(screen.getByTestId('handle')).not.toHaveAttribute(RESIZE_HANDLE_DRAGGING_ATTRIBUTE);
   });
 
   it('collapses below half the minimum and keeps the previous size', () => {

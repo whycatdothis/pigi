@@ -107,6 +107,7 @@ import { PanelWorkspaceContext } from './components/tabs/PanelWorkspaceContext';
 import PackagesPage from './components/packages/PackagesPage';
 import { reloadSessionResources } from './lib/sessionResourceReload';
 import { SidebarProvider } from './components/ui/sidebar';
+import ResizeHandle from './components/ui/resizeHandle';
 import { SidebarToggle } from './components/sidebar/sidebarToggle';
 import { cn } from './lib/utils';
 import { getProjectSessions } from './lib/projectSessions';
@@ -1918,17 +1919,15 @@ function App(): React.JSX.Element {
 
             {/* Outside <main>: its overflow-hidden clipped the half over the
               sidebar, and the diff viewer's sticky gutters painted over the rest. */}
-            {sidebarExpanded && (
-              <div className="relative z-20 w-0 shrink-0">
-                <div
-                  aria-label="Resize sidebar"
-                  role="separator"
-                  aria-orientation="vertical"
-                  className="absolute inset-y-0 -left-1 w-2 cursor-col-resize"
-                  onPointerDown={handleSidebarResizeStart}
-                />
-              </div>
-            )}
+            {/* Kept mounted while collapsed so a drag that collapses and reopens
+              the sidebar keeps the handle's dragging marker. */}
+            <div className={cn('relative z-20 w-0 shrink-0', !sidebarExpanded && 'invisible')}>
+              <ResizeHandle
+                ariaLabel="Resize sidebar"
+                edge="right"
+                onPointerDown={handleSidebarResizeStart}
+              />
+            </div>
             {/* `clip`, not `hidden`: the closed terminal waits translated below
               this box, and a `hidden` box still scrolls by script, so any
               `scrollIntoView` inside slid the header up and the terminal in. */}
@@ -2130,6 +2129,16 @@ function App(): React.JSX.Element {
             {/* Mirrors the left sidebar: the wrapper's width animates (reserving real
               space), and the content, anchored to the wrapper's left edge at its
               full width, slides in from the right without reflowing. */}
+            {/* A zero-width sibling before the sidebar, not a child: the sidebar
+              clips its overflow, so the grab strip reaches across the border.
+              Kept mounted while closed so the dragging marker survives a drag. */}
+            <div className={cn('relative z-30 w-0 shrink-0', !rightSidebarOpen && 'invisible')}>
+              <ResizeHandle
+                ariaLabel="Resize right sidebar"
+                edge="left"
+                onPointerDown={handleRightSidebarResizeStart}
+              />
+            </div>
             <div
               ref={rightSidebarRef}
               data-panel-side="right"
@@ -2147,15 +2156,6 @@ function App(): React.JSX.Element {
                   onSelectSplit={handleRightSidebarSplit}
                 />
               </div>
-              {rightSidebarOpen && (
-                <div
-                  aria-label="Resize right sidebar"
-                  role="separator"
-                  aria-orientation="vertical"
-                  className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize [-webkit-app-region:no-drag]"
-                  onPointerDown={handleRightSidebarResizeStart}
-                />
-              )}
             </div>
             {rightSidebarEqualGuide && <RightSidebarEqualGuide sidebarWidth={sidebarWidth} />}
 

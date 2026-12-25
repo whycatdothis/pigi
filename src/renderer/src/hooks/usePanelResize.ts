@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 
 export const PANEL_RESIZING_ATTRIBUTE = 'data-panel-resizing';
+/** Set on the pressed handle so only its grab line lights up for the drag. */
+export const RESIZE_HANDLE_DRAGGING_ATTRIBUTE = 'data-resize-dragging';
 /** Dragging below this fraction of the minimum collapses a collapsible panel. */
 const COLLAPSE_FRACTION_OF_MINIMUM = 0.5;
 /** Reopening needs this much more, so a hand resting on the threshold does not
@@ -49,6 +51,7 @@ export function usePanelResize({
       const container = containerRef.current;
       if (!container) return;
       event.preventDefault();
+      const handle = event.currentTarget;
       const pointerId = event.pointerId;
       const horizontal = edge === 'left' || edge === 'right';
       const direction = edge === 'left' || edge === 'top' ? -1 : 1;
@@ -108,6 +111,7 @@ export function usePanelResize({
         }
         onDraggingChange?.(false);
         container.removeAttribute(PANEL_RESIZING_ATTRIBUTE);
+        handle.removeAttribute(RESIZE_HANDLE_DRAGGING_ATTRIBUTE);
         cursorOverlay.remove();
         container.removeEventListener('transitionend', handleTransitionEnd);
         window.removeEventListener('pointermove', handlePointerMove);
@@ -133,6 +137,7 @@ export function usePanelResize({
 
       cleanupRef.current = finish;
       container.setAttribute(PANEL_RESIZING_ATTRIBUTE, '');
+      handle.setAttribute(RESIZE_HANDLE_DRAGGING_ATTRIBUTE, '');
       document.body.append(cursorOverlay);
       cursorOverlay.showPopover();
       onDraggingChange?.(true);

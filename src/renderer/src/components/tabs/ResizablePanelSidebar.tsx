@@ -7,6 +7,7 @@ import {
   TAB_SIDEBAR_WIDTH_PROPERTY,
 } from '../../lib/layoutConstants';
 import { cn } from '../../lib/utils';
+import ResizeHandle from '../ui/resizeHandle';
 
 export default function ResizablePanelSidebar({
   panelRef,
@@ -51,13 +52,7 @@ export default function ResizablePanelSidebar({
       )}
       style={style}
     >
-      <div
-        aria-label={ariaLabel}
-        role="separator"
-        aria-orientation="vertical"
-        className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize"
-        onPointerDown={handleResizeStart}
-      />
+      <ResizeHandle ariaLabel={ariaLabel} edge="left" onPointerDown={handleResizeStart} />
       {children}
     </div>
   );

@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Every panel divider — left sidebar, right sidebar, terminal and the Files and Git tree sidebars — is easier to grab: a wider 16px hit area and a theme-coloured line on the dragged edge that lights up on hover and stays lit while dragging.
+
 ## [0.6.39] - 2026-12-24
 
 ### Changed
