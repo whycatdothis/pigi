@@ -58,7 +58,7 @@ function SessionOptionImpl({
               <span className="shrink-0 text-caption text-muted-foreground">Current</span>
             )}
           </span>
-          <span className="w-20 shrink-0 truncate text-right text-caption text-muted-foreground">
+          <span className="w-30 shrink-0 truncate text-right text-caption text-muted-foreground">
             {session.projectName}
           </span>
         </div>

@@ -491,7 +491,7 @@ describe('CommandPalette', () => {
     expect(onSwitchSession).toHaveBeenCalledWith('/sessions/task.jsonl');
   });
 
-  it('caps the All tab at five sessions while keeping full tab lists', async () => {
+  it('caps the All tab at eight sessions while keeping full tab lists', async () => {
     const sessions = Array.from(
       { length: 12 },
       (_, index): PiSessionInfo => ({
@@ -509,7 +509,7 @@ describe('CommandPalette', () => {
     });
     const input = screen.getByPlaceholderText('Search messages, files, tasks and projects…');
     fireEvent.change(input, { target: { value: 'needle' } });
-    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(5));
+    expect(screen.getAllByRole('option')).toHaveLength(8);
     const headings = [...document.querySelectorAll('[cmdk-group-heading]')].map(
       (heading) => heading.textContent,
     );
@@ -517,6 +517,17 @@ describe('CommandPalette', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: /Sessions/ }));
     await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(12));
+  });
+
+  it('caps the All tab at five files', async () => {
+    searchProjectFiles.mockResolvedValue({
+      success: true,
+      files: Array.from({ length: 9 }, (_, index) => `/work/pigi/file-${index}.ts`),
+    });
+    renderPalette({ initialTab: 'all', projectSessions: {}, tasks: [], recentProjects: [] });
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(5));
+    expect(screen.getByRole('option', { name: /file-0\.ts/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /file-5\.ts/ })).not.toBeInTheDocument();
   });
 
   it('subtitles a task session with the display name, not the directory name', async () => {

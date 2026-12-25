@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- The command palette's All tab shows up to eight sessions and five files, session rows give more room to the project or task name, and the Projects tab uses the collapsed-sidebar project icon.
+
 ## [0.6.41] - 2026-12-25
 
 ### Changed

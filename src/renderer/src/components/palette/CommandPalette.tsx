@@ -25,6 +25,7 @@ import {
 } from './paletteRows';
 import {
   COMMAND_LIST_ID,
+  MAX_ALL_FILE_ROWS,
   MAX_ALL_SECTION_ROWS,
   MAX_ALL_SESSION_ROWS,
   MAX_FILE_ROWS,
@@ -341,7 +342,7 @@ export default function CommandPalette({
     [activeTab, sessionRows],
   );
   const shownFileRows = useMemo(
-    () => (activeTab === 'all' ? fileRows.slice(0, MAX_ALL_SECTION_ROWS) : fileRows),
+    () => (activeTab === 'all' ? fileRows.slice(0, MAX_ALL_FILE_ROWS) : fileRows),
     [activeTab, fileRows],
   );
   const shownTaskRows = useMemo(

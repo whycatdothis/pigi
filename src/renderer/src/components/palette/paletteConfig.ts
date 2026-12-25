@@ -1,10 +1,5 @@
-import {
-  IconFiles,
-  IconFolder,
-  IconLayoutGrid,
-  IconListCheck,
-  IconMessages,
-} from '@tabler/icons-react';
+import { IconFiles, IconLayoutGrid, IconListCheck, IconMessages } from '@tabler/icons-react';
+import { FolderClosed } from 'lucide-react';
 
 export type PaletteTab = 'all' | 'sessions' | 'files' | 'tasks' | 'projects';
 
@@ -17,11 +12,12 @@ export const PALETTE_TABS: Array<{
   { id: 'sessions', label: 'Sessions', icon: IconMessages },
   { id: 'files', label: 'Files', icon: IconFiles },
   { id: 'tasks', label: 'Tasks', icon: IconListCheck },
-  { id: 'projects', label: 'Projects', icon: IconFolder },
+  { id: 'projects', label: 'Projects', icon: FolderClosed },
 ];
 
 export const MAX_SESSION_ROWS = 50;
-export const MAX_ALL_SESSION_ROWS = 5;
+export const MAX_ALL_SESSION_ROWS = 8;
+export const MAX_ALL_FILE_ROWS = 5;
 export const MAX_ALL_SECTION_ROWS = 10;
 export const MAX_FILE_ROWS = 30;
 export const MAX_TASK_ROWS = 50;
